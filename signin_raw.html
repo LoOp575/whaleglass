@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+<meta name="color-scheme" content="dark"><style>html,body{background:#070807}html.crios .pgx-nav{position:relative!important}</style><script>/CriOS/.test(navigator.userAgent)&&document.documentElement.classList.add("crios")</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign in | pumpglass.com</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="/static/brand/favicon.png" /><link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png" />
+</head>
+<body>
+
+  <!-- pumpglass shared nav v1 (identical on every page) -->
+<style>
+.pgx-nav{display:block!important;margin:0!important;padding:0!important;height:auto!important;max-width:none!important;width:auto!important;justify-content:initial!important;position:sticky;top:0;z-index:100;background:#070807;border-bottom:1px solid #1E231E}
+.pgx-wrap{max-width:none;margin:0 auto;padding:0 24px;height:62px;display:flex;align-items:center;gap:36px}
+.pgx-nav .pgx-logo{display:flex;align-items:center;gap:8px;text-decoration:none;flex-shrink:0}
+.pgx-nav .pgx-logo .m{width:28px;height:28px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 7px rgba(62,230,134,.3));transform:translateY(-1.5px)}
+.pgx-nav .pgx-logo .m img{width:100%;height:100%;object-fit:contain}
+.pgx-nav .pgx-logo .w{display:inline-flex;align-items:center;font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;font-size:20px;letter-spacing:-.02em;line-height:1;color:#F2F5F2;margin-top:-7px}
+.pgx-nav .pgx-logo .w b{color:#96E75B;font-weight:700}
+.pgx-nav .pgx-logo .w i{color:#8A928A;font-weight:500;font-style:normal}
+.pgx-tabs{display:flex;align-items:stretch;height:100%;gap:4px;overflow-x:auto;scrollbar-width:none}
+.pgx-tabs::-webkit-scrollbar{display:none}
+.pgx-tab{position:relative;display:flex;align-items:center;padding:0 14px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;font-weight:700;letter-spacing:.9px;text-transform:uppercase;color:#6E746C;text-decoration:none;white-space:nowrap;transition:color .15s}
+.pgx-tab:hover{color:#E2E5E0}
+.pgx-tab .pgx-tr{margin-left:.6em}
+.pgx-tab .c{color:#96E75B;margin-right:6px;opacity:0}
+.pgx-tab.on{color:#E2E5E0}
+.pgx-tab.on .c{opacity:1;animation:pgxblink 1.1s steps(1) infinite}
+.pgx-tab.on::after{content:"";position:absolute;left:14px;right:14px;bottom:-1px;height:2px;background:#96E75B;box-shadow:0 0 10px rgba(150,231,91,.5)}
+@keyframes pgxblink{50%{opacity:0}}
+.pgx-tab .nw{display:none;margin-left:7px;padding:1px 4px 0;border-radius:3px;background:#96E75B;color:#070807;font-size:8.5px;font-weight:800;letter-spacing:.5px;line-height:1.35;animation:pgxnew 2.4s ease-in-out infinite}
+.pgx-tab.new .nw{display:inline-block}
+.pgx-tab.new{color:#C9CEC6}
+@keyframes pgxnew{0%,100%{box-shadow:0 0 0 0 rgba(150,231,91,0)}50%{box-shadow:0 0 10px 1px rgba(150,231,91,.55)}}
+@media (prefers-reduced-motion:reduce){.pgx-tab .nw{animation:none}}
+@media (prefers-reduced-motion:reduce){.pgx-tab.on .c{animation:none}}
+body.charts-page .pgx-wrap{max-width:none;padding:0 24px}
+body.shot-mode .pgx-nav{display:none!important}
+@media (max-width:760px){
+  .pgx-wrap{height:auto;flex-direction:column;align-items:stretch;gap:0;padding:0}
+  .pgx-nav .pgx-logo{height:54px;padding:0 14px}
+  .pgx-tabs{height:42px;border-top:1px solid #151915;padding:0 4px}
+  .pgx-tabs{justify-content:space-between}
+  .pgx-tab{padding:0 8px;font-size:10.5px;letter-spacing:.3px}
+  .pgx-tab .c{margin-right:4px}
+  .pgx-tab .pgx-tr{display:none}
+  .pgx-tab .nw{margin-left:5px;font-size:8px}
+  .pgx-tab.on::after{left:10px;right:10px}
+  body.charts-page .pgx-wrap{padding:0}
+}
+@media (max-width:760px){.pgx-tab .c{display:none}.pgx-tab{padding:0 6px!important}.pgx-tab.on::after{left:6px!important;right:6px!important}.pgx-tab:not([data-sec=heatmap]) .nw{display:none!important}}
+</style>
+<nav class="pgx-nav">
+  <div class="pgx-wrap">
+    <a class="pgx-logo" href="https://pumpglass.com">
+      <span class="m"><img src="/static/brand/logo-180.png" alt="PumpGlass"></span>
+      <span class="w"><b>pump</b>glass<i>.com</i></span>
+    </a>
+    <div class="pgx-tabs">
+      <a class="pgx-tab" data-sec="smart" href="/"><span class="c">&gt;</span>Smart Money<span class="pgx-tr">Tracker</span><span class="nw">NEW</span></a>
+      <a class="pgx-tab" data-sec="charts" href="/charts"><span class="c">&gt;</span>Charts<span class="nw">NEW</span></a>
+      <a class="pgx-tab" data-sec="pump" href="/pump-catcher"><span class="c">&gt;</span>Pump Catcher<span class="nw">NEW</span></a>
+      <a class="pgx-tab" data-sec="heatmap" href="/heatmap"><span class="c">&gt;</span>Heatmap<span class="nw">NEW</span></a>
+    </div>
+  </div>
+</nav>
+<script src="/static/pg-account.js?v=10"></script>
+<script>(function(){try{
+if(navigator.webdriver||/[?&]shot=1/.test(location.search))return;
+try{var q=new URLSearchParams(location.search);if(q.get("dev")==="1"){localStorage.setItem("pg_dev","1");}else if(q.get("dev")==="0"){localStorage.removeItem("pg_dev");}}catch(e){}
+try{var lg=document.querySelector(".pgx-logo")||document.querySelector(".pgx-nav a");if(lg){var tapN=0,tapT=0;
+lg.addEventListener("click",function(ev){var now=Date.now();tapN=(now-tapT<900)?tapN+1:1;tapT=now;
+if(tapN>=7){ev.preventDefault();tapN=0;var on=localStorage.getItem("pg_dev")==="1";
+if(on){localStorage.removeItem("pg_dev");}else{localStorage.setItem("pg_dev","1");}
+var n=document.createElement("div");n.textContent=on?"stats: this device is counted again":"stats: this device is no longer counted";
+n.style.cssText="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;background:#121612;border:1px solid #3A403A;color:#C9CEC6;font:12px monospace;padding:8px 14px;border-radius:8px";
+document.body.appendChild(n);setTimeout(function(){n.remove();},2500);}});}}catch(e){}
+if(localStorage.getItem("pg_dev")==="1")return;   /* this device is excluded from the stats */
+var E="/smart-money/api/h",L=location,ss=sessionStorage,ls=localStorage,first=false;
+var sid=ss.getItem("pg_sid");
+if(!sid){first=true;sid=Math.random().toString(36).slice(2,12);ss.setItem("pg_sid",sid);var u={},qs=new URLSearchParams(L.search);
+["source","medium","campaign"].forEach(function(k){var v=qs.get("utm_"+k);if(v)u[k]=v;});ss.setItem("pg_ref",document.referrer||"");ss.setItem("pg_utm",JSON.stringify(u));}
+var isNew=first&&!ls.getItem("pg_known");ls.setItem("pg_known","1");
+var ref=ss.getItem("pg_ref")||"",utm=JSON.parse(ss.getItem("pg_utm")||"{}");
+var pv=Math.random().toString(36).slice(2,12),sent=false,acc=0,since=null,timer=null;
+function post(o){var b=JSON.stringify(o);try{if(navigator.sendBeacon&&navigator.sendBeacon(E,new Blob([b],{type:"application/json"})))return;}catch(e){}
+try{fetch(E,{method:"POST",body:b,headers:{"Content-Type":"application/json"},keepalive:true});}catch(e){}}
+function view(){if(sent)return;sent=true;post({k:"v",pv:pv,s:sid,n:isNew?1:0,p:L.pathname,q:L.search.slice(1),r:ref,u:utm});}
+function onVis(){if(document.visibilityState==="visible"){if(!since)since=Date.now();if(!sent&&!timer)timer=setTimeout(view,2000);}
+else{if(since){acc+=Date.now()-since;since=null;}if(!sent&&timer){clearTimeout(timer);timer=null;}if(sent)post({k:"d",pv:pv,t:Math.round(acc/1000)});}}
+document.addEventListener("visibilitychange",onVis);addEventListener("pagehide",function(){if(since){acc+=Date.now()-since;since=null;}if(sent)post({k:"d",pv:pv,t:Math.round(acc/1000)});});onVis();
+window.pgTrack=function(e,m){if(sent||e)post({k:"e",e:e,s:sid,p:L.pathname,r:ref,u:utm,m:m||""});};
+document.addEventListener("click",function(ev){var a=ev.target.closest&&ev.target.closest("a,button,tr");if(!a)return;var h=a.getAttribute("href")||"";
+if(/t\.me\/pumpglasswhalesbot/i.test(h)){var mm=h.match(/start=src_([a-z]+)(?:_([A-Za-z0-9]+))?/);if(mm)pgTrack("notify_"+mm[1],(mm[2]||"").slice(0,30));}
+else if(/t\.me\/PumpGlassbot/i.test(h))pgTrack("get_access");
+else if(a.classList.contains("pgx-tab"))pgTrack("nav_"+a.getAttribute("data-sec"));
+else if(a.classList.contains("ec")&&a.closest(".pgx-exp"))pgTrack("explore_"+a.getAttribute("data-sec"));
+else if(a.id==="sgPng")pgTrack("png_signal");
+else if(a.getAttribute("data-a")==="png")pgTrack("png_chart");
+else if(a.id==="png-btn")pgTrack("png_file");
+
+else if(/^\/signal\//.test(h)||a.classList.contains("pc-link"))pgTrack("open_signal",(h.split("/")[2]||a.getAttribute("data-s")||"").slice(0,30));
+else if(a.hasAttribute("data-open"))pgTrack("open_token",(a.getAttribute("data-open")||"").slice(0,30));},true);
+}catch(e){}})();</script>
+<!-- /pumpglass shared nav v1 -->
+<script id="pg-warm">(function(){try{var c=navigator.connection;if(c&&(c.saveData||/2g/.test(c.effectiveType||"")))return;if(/[?&](shot|card)=1/.test(location.search)||!window.fetch||!window.DOMParser)return;var seen={};function warm(u){if(!u||seen[u]||u.indexOf("//")===0||u.charAt(0)!=="/")return;seen[u]=1;fetch(u,{credentials:"same-origin"}).catch(function(){});}function page(u){fetch(u,{credentials:"same-origin"}).then(function(r){return r.ok?r.text():"";}).then(function(t){if(!t)return;var d=new DOMParser().parseFromString(t,"text/html");var n=d.querySelectorAll("link[rel=stylesheet][href],script[src]");for(var i=0;i<n.length;i++)warm(n[i].getAttribute("href")||n[i].getAttribute("src"));}).catch(function(){});}function go(){var t=document.querySelectorAll(".pgx-tab"),k=0;for(var i=0;i<t.length;i++){var h=t[i].getAttribute("href");if(h&&h.charAt(0)==="/"&&!t[i].classList.contains("on")){(function(u,w){setTimeout(function(){page(u);},w);})(h,(k++)*400);}}warm("/smart-money/static/lwc.js");}function idle(){(window.requestIdleCallback||function(f){setTimeout(f,1500);})(go,{timeout:4000});}if(document.readyState==="complete")idle();else addEventListener("load",idle);}catch(e){}})();</script>
+<style>
+.sg{position:relative;z-index:2;font-family:'JetBrains Mono',ui-monospace,monospace;color:#E2E5E0;padding:64px 16px 96px;display:flex;justify-content:center}
+.sg-card{width:100%;max-width:400px;background:#0B0D0B;border:1px solid #2A2E29;border-radius:16px;padding:32px 28px 24px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
+.sg-logo{display:flex;justify-content:center}
+.sg-logo img{width:44px;height:44px;object-fit:contain;filter:drop-shadow(0 0 10px rgba(62,230,134,.3))}
+.sg-hd{text-align:center}
+.sg h1{margin:0;font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;font-size:26px;letter-spacing:-.02em;color:#F2F5F2}
+.sg-sub{margin:8px 0 0;font-size:12px;line-height:1.6;color:#8A928A}
+.sg-g{display:flex;justify-content:center;align-items:center;min-height:44px;height:44px;margin-top:6px}.sg-g>div{animation:sgIn .25s ease}@keyframes sgIn{from{opacity:0}to{opacity:1}}
+.sg-g iframe,.sg-gi iframe{color-scheme:light}
+.sg-gi{display:inline-flex;min-height:32px}
+.sg-tb{all:unset;box-sizing:border-box;width:100%;height:42px;border-radius:6px;background:#131314;border:1px solid #8E918F;display:flex;align-items:center;justify-content:center;gap:10px;font-family:Roboto,Arial,sans-serif;font-size:14px;font-weight:500;color:#E3E3E3!important;cursor:pointer;text-decoration:none}
+.sg-tb:hover{background:#1F1F20;border-color:#C4C7C5}
+.sg-legal{margin:0;font-size:11px;line-height:1.6;color:#656B63;text-align:center}
+.sg-legal a,.sg-lost a,.sg-out{color:#C9CEC6}
+.sg-lost{margin:0;border-top:1px solid #191C18;padding-top:14px;font-size:12px;color:#8A928A;text-align:center}
+.sg-wait{font-size:12px;line-height:1.6;color:#A2A79F;text-align:center}
+.sg-err{font-size:12px;line-height:1.6;color:#F2B5B5;text-align:center}
+.sg-who{display:flex;align-items:center;gap:14px}
+.sg-av{width:52px;height:52px;border-radius:50%;background:#3A4458;display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',system-ui,sans-serif;font-size:20px;color:#E2E5E0;overflow:hidden;flex-shrink:0}
+.sg-av img{width:100%;height:100%;object-fit:cover}
+.sg-name{font-size:15px;color:#F2F5F2;word-break:break-all}
+.sg-st{margin-top:6px;display:flex;align-items:center;gap:8px;font-size:12px;color:#8A928A}
+.sg-pro{font-size:11px;letter-spacing:.12em;color:#96E75B;border:1px solid #3A5528;border-radius:4px;padding:2px 7px}
+.sg-main{display:flex;align-items:center;justify-content:center;height:46px;border-radius:10px;background:#E2E5E0;color:#070807!important;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;text-decoration:none}
+.sg-main:hover{background:#FFFFFF}
+.sg-k{font-size:11px;letter-spacing:.14em;color:#656B63;margin-bottom:8px}
+.sg-list{border:1px solid #191C18;border-radius:10px}
+.sg-row{display:flex;align-items:center;gap:10px;padding:0 10px 0 14px;min-height:48px;border-top:1px solid #191C18}
+.sg-row:first-child{border-top:0}
+.sg-row .nm{font-size:13px;color:#C9CEC6}
+.sg-row .rt{margin-left:auto;display:flex;align-items:center}
+.sg-con{height:30px;padding:0 12px;border:1px solid #2E332D;border-radius:6px;display:inline-flex;align-items:center;font-size:12px;color:#E2E5E0!important;text-decoration:none}
+.sg-con:hover{border-color:#5E655C}
+.sg-note{margin:8px 0 0;font-size:11px;line-height:1.6;color:#8A928A}
+.sg-out{font-size:12px;text-align:center;margin-top:2px}
+.sg [hidden]{display:none!important}
+</style>
+<main class="sg" dir="ltr"><div class="sg-card"><div class="sg-logo"><img src="/static/brand/logo-180.png" alt="PumpGlass"></div><div class="sg-hd"><h1>Sign in to PumpGlass</h1><p class="sg-sub">Use Telegram or Google. Pro opens on any device you sign in from.</p></div><div class="sg-g" id="sg-gbtn"></div><script>function pgGInit(){var c=document.getElementById("sg-gbtn");google.accounts.id.initialize({client_id:"423708115360-d9o7v35p0492suutvsgurddtd63ihfl8.apps.googleusercontent.com",callback:function(r){window.pgGoogle(r);}});google.accounts.id.renderButton(c,{type:"standard",theme:"filled_black",size:"large",text:"continue_with",shape:"rectangular",logo_alignment:"center",width:Math.max(200,Math.min(400,c.offsetWidth)),locale:"en"});}</script><script src="https://accounts.google.com/gsi/client" async onload="pgGInit()"></script><a id="sg-tg" class="sg-tb" href="https://t.me/PumpGlassbot?start=login_FhsSeoVax0dNsdmh" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#2AABEE"/><path fill="#fff" d="M5.4 11.7 16.9 7.3c.5-.2 1 .1.8 1l-2 9.3c-.1.6-.5.8-1 .5l-3-2.2-1.5 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2 0-.3-.3-.1l-6.9 4.3-3-.9c-.6-.2-.7-.6.2-1.1z"/></svg>Continue with Telegram</a><a id="sg-open" class="sg-tb" href="https://t.me/PumpGlassbot" target="_blank" rel="noopener" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#2AABEE"/><path fill="#fff" d="M5.4 11.7 16.9 7.3c.5-.2 1 .1.8 1l-2 9.3c-.1.6-.5.8-1 .5l-3-2.2-1.5 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2 0-.3-.3-.1l-6.9 4.3-3-.9c-.6-.2-.7-.6.2-1.1z"/></svg>Open Telegram</a><style>.sg-qr{margin-top:12px;text-align:center}.sg-qrb{display:inline-block;padding:10px;background:#fff;border-radius:10px;line-height:0}.sg-qrb img,.sg-qrb canvas{width:180px;height:180px}.sg-qr p{color:#A2A79F;font-size:13px;margin:10px 0 10px}.sg-qrl{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.sg-qrl a{color:#96E75B!important;font-size:13px;text-decoration:none;border:1px solid #2A302A;border-radius:8px;padding:7px 12px}.sg-qrl a:hover{border-color:#96E75B}</style><div id="sg-qr" class="sg-qr" hidden><div class="sg-qrb" id="sg-qrc"></div><p>Scan with your phone camera to sign in</p><div class="sg-qrl"><a id="sg-qd" href="#" target="_blank" rel="noopener">Telegram Desktop</a><a id="sg-qw" href="#" target="_blank" rel="noopener">Telegram Web</a></div></div><div id="sg-wait" class="sg-wait" hidden>Tap Start in the bot, then come back to this page. It updates by itself.</div><div id="sg-err" class="sg-err" hidden>Sign-in did not complete. Try again.</div><p class="sg-legal">By continuing, you agree to the <a href="/terms">Terms of Use</a> and <a href="/privacy">Privacy Policy</a>.</p><p class="sg-lost">Lost access? <a href="https://t.me/PumpGlassbot" target="_blank" rel="noopener">Message @PumpGlassbot</a></p></div></main>
+<script>function pgPost(u,d){var f=document.createElement('form');f.method='POST';f.action=u;f.style.display='none';for(var k in d){var i=document.createElement('input');i.type='hidden';i.name=k;i.value=d[k];f.appendChild(i);}document.body.appendChild(f);f.submit();}</script><script>(function(){var nx="/signin";var b=document.getElementById('sg-tg'),o=document.getElementById('sg-open'),w=document.getElementById('sg-wait'),e=document.getElementById('sg-err'),t=null,rt=null,until=0,ready=true,got=Date.now();function getCode(){return fetch('/pro/login/tg/start',{method:'POST',credentials:'same-origin'}).then(function(r){return r.ok?r.json():Promise.reject();});}function load(){getCode().then(function(d){b.href=d.link;o.href=d.link;ready=true;got=Date.now();}).catch(function(){ready=false;});}function refresh(){if(rt)clearInterval(rt);rt=setInterval(load,240000);}function err(){var q0=document.getElementById('sg-qr');if(q0)q0.hidden=true;e.hidden=false;w.hidden=true;o.hidden=true;b.hidden=false;if(t){clearInterval(t);t=null;}ready=false;load();refresh();}function done(){location.replace('/pro/login/tg/finish?next='+encodeURIComponent(nx));}function poll(){if(Date.now()>until){err();return;}fetch('/pro/login/tg/check',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(d){if(d.status==='ok'){clearInterval(t);done();}else if(d.status==='expired'){err();}}).catch(function(){});}function wait(){e.hidden=true;w.hidden=false;if(rt){clearInterval(rt);rt=null;}until=Date.now()+180000;if(t)clearInterval(t);t=setInterval(poll,2000);}var desk=window.matchMedia&&matchMedia('(pointer:fine)').matches&&!/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);function qrDraw(link){var c=document.getElementById('sg-qrc');c.innerHTML='';try{new QRCode(c,{text:link,width:180,height:180,colorDark:'#000000',colorLight:'#ffffff'});}catch(x){}}function showQR(link){var q=document.getElementById('sg-qr');q.hidden=false;b.hidden=true;document.getElementById('sg-qd').href=link;var m=link.match(/t\.me\/([^?\/]+)\?start=([^&]+)/);document.getElementById('sg-qw').href=m?'https://web.telegram.org/k/#?tgaddr='+encodeURIComponent('tg://resolve?domain='+m[1]+'&start='+m[2]):link;if(window.QRCode){qrDraw(link);}else{var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';sc.onload=function(){qrDraw(link);};document.head.appendChild(sc);}}b.addEventListener('click',function(ev){if(desk){ev.preventDefault();getCode().then(function(d){b.href=d.link;o.href=d.link;ready=true;got=Date.now();showQR(d.link);wait();}).catch(err);return;}if(ready&&Date.now()-got<60000){wait();return;}ev.preventDefault();var w=null;try{w=window.open('','_blank');}catch(x){}getCode().then(function(d){b.href=d.link;o.href=d.link;ready=true;got=Date.now();if(w){w.location=d.link;wait();}else{b.hidden=true;o.hidden=false;wait();}}).catch(function(){if(w)w.close();err();});});o.addEventListener('click',function(){wait();});if(!ready)load();refresh();window.pgGoogle=function(r){pgPost('/pro/login/google',{credential:r.credential,next:nx});};})();</script>
+<!-- pumpglass shared footer v1 (identical on every page) -->
+<style>
+.pgx-foot{display:block!important;position:relative;z-index:2;margin:40px 0 0!important;padding:0!important;border:0!important;border-top:1px solid #1E231E!important;background:#070807!important;font-family:'JetBrains Mono',ui-monospace,monospace!important;max-width:none!important;width:auto!important;text-align:left}
+.pgx-foot *{box-sizing:border-box}
+.pgx-foot .fw{max-width:1320px;margin:0 auto;padding:44px 32px 26px}
+.pgx-foot .fg{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr 1fr;gap:28px}.pgx-foot .fg>div{min-width:0}.pgx-foot li a{max-width:100%;overflow-wrap:anywhere}@media (max-width:760px){.pgx-foot li a[href^=mailto]{font-size:12px!important}.pgx-foot li a[href^=mailto] svg{display:none}}
+.pgx-foot .fb p{margin:14px 0 0;max-width:300px;font-size:12.5px;line-height:1.65;color:#656B63}
+.pgx-foot .pgx-logo{display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.pgx-foot .pgx-logo .m{width:26px;height:26px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 7px rgba(62,230,134,.3))}
+.pgx-foot .pgx-logo .m img{width:100%;height:100%;object-fit:contain}
+.pgx-foot .pgx-logo .w{font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;font-size:19px;letter-spacing:-.02em;line-height:1;color:#F2F5F2;margin-top:-5px}
+.pgx-foot .pgx-logo .w b{color:#96E75B;font-weight:700}
+.pgx-foot .pgx-logo .w i{color:#8A928A;font-weight:500;font-style:normal}
+.pgx-foot h4{margin:0 0 14px;font-size:10.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#4E544C}
+.pgx-foot ul{list-style:none;margin:0;padding:0}
+.pgx-foot li{margin:0 0 10px}
+.pgx-foot li a{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#A2A79F!important;text-decoration:none;transition:color .15s}
+.pgx-foot li a:hover{color:#F2F5F2!important}
+.pgx-foot li a svg{width:13px;height:13px;fill:currentColor;flex-shrink:0}
+.pgx-foot .fbot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:34px;padding-top:18px;border-top:1px solid #151915;font-size:11.5px;color:#4E544C}
+body.charts-page .pgx-foot .fw{max-width:none;padding-left:24px;padding-right:24px}
+body.shot-mode .pgx-foot{display:none!important}
+@media (max-width:760px){
+  .pgx-foot{margin-top:28px!important}
+  .pgx-foot .fw{padding:32px 16px 22px}
+  .pgx-foot .fg{grid-template-columns:1fr 1fr;gap:26px 18px}
+  .pgx-foot .fb{grid-column:1 / -1}
+  .pgx-foot li a{font-size:13.5px;padding:3px 0}
+}
+</style>
+<footer class="pgx-foot">
+  <div class="fw">
+    <div class="fg">
+      <div class="fb">
+        <a class="pgx-logo" href="https://pumpglass.com">
+          <span class="m"><img src="/static/brand/logo-180.png" alt="PumpGlass" loading="lazy"></span>
+          <span class="w"><b>pump</b>glass<i>.com</i></span>
+        </a>
+        <p>Crypto futures analytics: pump detection, whale positioning and live charts.</p>
+      </div>
+      <div>
+        <h4>Tools</h4>
+        <ul>
+          <li><a href="/">Smart Money Tracker</a></li>
+          <li><a href="/charts">Charts</a></li>
+          <li><a href="/heatmap">Liquidation heatmap</a></li>
+          <li><a href="/pump-catcher">Pump Catcher</a></li>
+          <li><a href="/signal">Pump signals</a></li>
+          <li><a href="/pumping-coins-today">Pumping coins today</a></li>
+          <li><a href="/calculator">Position calculator</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Pro</h4>
+        <ul>
+          <li><a href="/pricing">Pricing</a></li>
+          <li><a href="/signin">Sign in</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>About</h4>
+        <ul>
+          <li><a href="/about">What is PumpGlass</a></li>
+          <li><a href="/learn">Learn</a></li>
+          <li><a href="/terms">Terms of Use</a></li>
+          <li><a href="/privacy">Privacy Policy</a></li>
+          <li><a href="/cdn-cgi/l/email-protection#b7c4c2c7c7d8c5c3f7c7c2dac7d0dbd6c4c499d4d8da"><svg viewBox="0 0 24 24"><path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2.2V17h16V7.2l-8 5.3-8-5.3zM5.6 7l6.4 4.2L18.4 7H5.6z"/></svg><span class="__cf_email__" data-cfemail="384b4d4848574a4c78484d55485f54594b4b165b5755">[email&#160;protected]</span></a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Community</h4>
+        <ul>
+          <li><a href="https://x.com/pumpglas" rel="noopener"><svg viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231 5.45-6.231zm-1.161 17.52h1.833L7.084 4.126H5.117l11.966 15.644z"/></svg>@pumpglas</a></li>
+                  <li><a href="https://t.me/PumpGlassbot" rel="noopener"><svg viewBox="0 0 24 24"><path d="M21.9 4.6c.3-1.3-.5-1.9-1.4-1.5L2.6 10.1c-1.2.5-1.2 1.2-.2 1.5l4.6 1.4 10.6-6.7c.5-.3 1-.1.6.2l-8.6 7.8-.3 4.7c.5 0 .7-.2 1-.5l2.3-2.2 4.7 3.5c.9.5 1.5.2 1.7-.8l3-14.4z"/></svg>Telegram</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="fbot"><span>&#169; 2026 PumpGlass</span><span>Not financial advice</span></div>
+  </div>
+</footer>
+<!-- /pumpglass shared footer v1 -->
+<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script></body>
+</html>
