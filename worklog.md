@@ -124,3 +124,33 @@ Stage Summary:
 - WhaleGlass LIVE di https://whaleglass.vercel.app — satu kode utk sandbox & produksi (kickScanner/after + tape REST request-driven)
 - Arsitektur serverless terbukti: scan bergerak walau tanpa trafik via /api/cron; region sin1 tanpa ban; DB /tmp ephemeral per cold start (seed dari repo) — upgrade path: Turso/Postgres + Upstash utk state lintas instance
 - Catatan kecil: badge alert = 3-4 adalah data asli yang terbawa di db/custom.db bundle
+
+---
+Task ID: 6
+Agent: Super Z (main)
+Task: Turso persistent DB — fondasi #1 dari roadmap diskusi (user: "mulai dengan Turso dulu")
+
+Work Log:
+- Turso CLI v1.0.34 terpasang; device-flow auth gagal 2x di sandbox (CLI mati sendiri) → fallback platform token dari user (dashboard Turso) — berhasil
+- DB whaleglass dibuat: libsql://whaleglass-loop575.aws-ap-northeast-1.turso.io (group default, lokasi aws-ap-northeast-1 Tokyo — Singapore tidak tersedia; terdekat); DB token dibuat
+- Rintangan teknis berurutan yang dipecahkan:
+  (1) Prisma 6.19 TIDAK punya provider "libsql" native → jalur benar: previewFeatures=["driverAdapters"] + @prisma/adapter-libsql
+  (2) bun add menarik adapter v7.10.0 (mayor beda dari Prisma 6) → URL_INVALID misterius; fix: pin @prisma/adapter-libsql@^6 → 6.19.3
+  (3) Nama export beda antar mayor: v7=PrismaLibSql, v6=PrismaLibSQL
+  (4) Konstruktor v6 adalah FACTORY: new PrismaLibSQL({url, authToken}) — bukan client instance (sumber error URL 'undefined')
+  (5) Sandbox: shell global export DATABASE_URL lama + bun run dev TIDAK mewariskan .env ke child → fix: start dev via (set -a; source .env; set +a; bun run dev)
+  (6) HMR trap: PrismaClient rusak bertahan di globalForPrisma.prisma lewat hot-reload → restart bersih
+- Migrasi data: scripts/dump_sqlite.py (python3 iterdump, 273 statement) → turso db shell — 155 Snapshot, 6 Alert, 51 TrackEvent, 48 PumpSignal pindah semua
+- schema.prisma: provider sqlite + previewFeatures driverAdapters (DATABASE_URL tetap untuk CLI/db push lokal); db.ts: adapter Turso + fallback file:./db/custom.db
+- Env Vercel: TURSO_DATABASE_URL + TURSO_AUTH_TOKEN (production & preview, stored as secret); redeploy Ready 58s
+- Verifikasi:
+  * Standalone: baca alert + tulis TrackEvent + count snapshot ✓ (scripts/test_prisma_turso.mjs)
+  * Sandbox app: /api/alerts serve data Turso ✓, POST /api/track {e,m,p} → ok:true ✓
+  * PRODUKSI: 2x /api/cron errs 0 → Turso Snapshot 155 → 167 (12 baris dari instance Vercel) = BUKTI persisten lintas cold start
+  * /api/alerts produksi: alert BARU hasil scan prod (DOT entry $572K, BTC entry $113.6M) tersimpan & tersaji
+- Commit: "Turso persistent DB: libsql driver adapter (Prisma 6), data migrated from SQLite file"
+
+Stage Summary:
+- Fondasi #1 roadmap SELESAI: DB persisten lintas instance & cold start; riwayat whale/crowd/OI kini menumpuk monoton; z-score bisa matang; dedupe alert permanen; prasyarat track record/backtest terpenuhi
+- Sandbox & produksi kini SHARE satu DB (satu sumber kebenaran)
+- Catatan operasional: perubahan schema = prisma db push ke file lokal dulu, lalu dump→turso shell (atau push via adapter); cron-job.org belum dipasang user (scan masih request-driven)
