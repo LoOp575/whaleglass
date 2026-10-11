@@ -102,3 +102,25 @@ Stage Summary:
 - Codebase 100% Vercel-ready: satu kode utk sandbox (interval+WS) & Vercel (request-driven+REST tape)
 - Catatan penting deploy: function region WAJIB sin1 (Singapore) karena default iad1 (US) diblok Binance (451); DB /tmp ephemeral per cold start (cukup utk uji coba); cron frekuensi >harian butuh external cron (Vercel Hobby cron = 1x/hari) — gunakan cron-job.org gratis → GET /api/cron tiap 1-2 mnt
 - Pemblokir: butuh VERCEL_TOKEN dari user (vercel.com/account/tokens) utk deploy via CLI, atau user deploy sendiri
+
+---
+Task ID: 5-b
+Agent: Super Z (main)
+Task: Deploy produksi WhaleGlass ke Vercel (token user loop575)
+
+Work Log:
+- Token diverifikasi: akun loop575 (Hobby, team slug loop575s-projects, teamId team_199RTQfvbKshn4AqS1mdyRcq); scope personal ditolak northstar → pakai scope team
+- vercel link --project whaleglass --scope loop575s-projects; PATCH /v9/projects/whaleglass serverlessFunctionRegion=sin1 (Binance memblokir IP US — default iad1 akan 451); PATCH ssoProtection=null utk mematikan Deployment Protection (format {"ssoProtection":{"deploymentType":"none"}} ditolak, null berhasil)
+- Deploy: npx vercel --prod → https://whaleglass.vercel.app (Ready 56s)
+- Verifikasi produksi:
+  * /api/cron: scanned 12→24→12→24 (2 instance lambda bergantian), symbols 525, errs 0, banned FALSE — Binance bersih dari sin1
+  * /api/board: ETH gap 14.1, NEAR 16.8, TRX whale short 40% (bar merah) — data real
+  * /api/tape: mode "rest", flow30 −$5.04M, cetakan nyata: ETH SELL $3.08M & $1.64M, BTC $684K; satu instance sempat "off (cooldown)" — self-probe pulih ≤10 mnt (perilaku by design)
+  * Token view ETH: candle 15m penuh, whale/crowd/OI 1h, tag WS BINANCE hidup (WS dari browser user)
+  * Screenshot: download/wg_vercel_board.png, wg_vercel_token.png, wg_vercel_eth.png
+- Belum diotomasi: external cron (cron-job.org → GET /api/cron tiap 1-2 mnt) butuh akun user; Vercel Hobby cron hanya 1x/hari
+
+Stage Summary:
+- WhaleGlass LIVE di https://whaleglass.vercel.app — satu kode utk sandbox & produksi (kickScanner/after + tape REST request-driven)
+- Arsitektur serverless terbukti: scan bergerak walau tanpa trafik via /api/cron; region sin1 tanpa ban; DB /tmp ephemeral per cold start (seed dari repo) — upgrade path: Turso/Postgres + Upstash utk state lintas instance
+- Catatan kecil: badge alert = 3-4 adalah data asli yang terbawa di db/custom.db bundle
