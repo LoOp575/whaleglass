@@ -1,0 +1,54 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Snapshot board per scan cycle (mirror of PumpGlass scan pipeline)
+model Snapshot {
+  id       String   @id @default(cuid())
+  symbol   String
+  price    Float
+  ch24     Float
+  wl       Float
+  cr       Float
+  gap      Float
+  oi       Float
+  oiChg    Float
+  basis    String   @default("whales")
+  ts       Int
+  createdAt DateTime @default(now())
+
+  @@index([symbol, ts])
+  @@index([ts])
+}
+
+// Pump Catcher signals (rise from rolling 24h low beyond threshold)
+model PumpSignal {
+  id        String   @id @default(cuid())
+  symbol    String
+  risePct   Float
+  price     Float
+  low24     Float
+  high24    Float
+  ts        Int
+  createdAt DateTime @default(now())
+
+  @@index([symbol, ts])
+  @@index([ts])
+}
+
+// In-house funnel analytics (pgTrack clone): pricing_view, unlock_click, plan_select, pay_success...
+model TrackEvent {
+  id        String   @id @default(cuid())
+  name      String
+  meta      String   @default("")
+  path      String   @default("/")
+  ts        Int
+  createdAt DateTime @default(now())
+
+  @@index([name])
+}

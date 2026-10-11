@@ -1,0 +1,319 @@
+/**
+ * Binance USDT-M Futures REST client with in-memory TTL cache,
+ * a global pacing queue (protects against IP bans on /futures/data
+ * endpoints) and ban-aware backoff.
+ */
+const FAPI = "https://fapi.binance.com";
+
+type CacheEntry = { t: number; data: unknown };
+const memo = new Map<string, CacheEntry>();
+
+// ---- global pacing: serial queue, min gap between any two requests ----
+const MIN_GAP_MS = 400;
+const g = globalThis as unknown as {
+  __wg_lastReq?: number;
+  __wg_queue?: Promise<unknown>;
+  __wg_bannedUntil?: number;
+};
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function paced<T>(fn: () => Promise<T>): Promise<T> {
+  const run = (g.__wg_queue ?? Promise.resolve()) as Promise<unknown>;
+  const task = run
+    .catch(() => {})
+    .then(async () => {
+      // ban-aware pause
+      const until = g.__wg_bannedUntil ?? 0;
+      if (until > Date.now()) throw new Error(`binance banned until ${until}`);
+      const last = g.__wg_lastReq ?? 0;
+      const wait = last + MIN_GAP_MS - Date.now();
+      if (wait > 0) await sleep(wait);
+      g.__wg_lastReq = Date.now();
+      return fn();
+    });
+  g.__wg_queue = task.catch(() => {});
+  return task as Promise<T>;
+}
+
+function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
+  const hit = memo.get(key);
+  const now = Date.now();
+  if (hit && now - hit.t < ttlMs) return Promise.resolve(hit.data as T);
+  return paced(fn).then((data) => {
+    memo.set(key, { t: now, data });
+    return data;
+  });
+}
+
+async function fapi<T>(path: string, tries = 2): Promise<T> {
+  let lastErr: unknown;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(FAPI + path, {
+        headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
+        signal: AbortSignal.timeout(15_000),
+        cache: "no-store",
+      });
+      if (res.status === 418 || res.status === 429) {
+        // parse "banned until <ms>" when present; otherwise assume 3 minutes
+        let until = Date.now() + 180_000;
+        try {
+          const body = (await res.json()) as { msg?: string };
+          const m = body.msg?.match(/banned until (\d+)/);
+          if (m) until = parseInt(m[1], 10);
+        } catch { /* keep default */ }
+        if (until > (g.__wg_bannedUntil ?? 0)) g.__wg_bannedUntil = until;
+        throw new Error(`binance rate-limited until ${until}`);
+      }
+      if (!res.ok) throw new Error(`binance ${res.status} ${path}`);
+      return (await res.json()) as T;
+    } catch (e) {
+      lastErr = e;
+      if (String((e as Error).message).includes("banned")) break; // no hammering
+      await sleep(1_200 * (i + 1));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("binance failed");
+}
+
+export function isBanned(): boolean {
+  return (g.__wg_bannedUntil ?? 0) > Date.now();
+}
+
+export function bannedUntil(): number {
+  return Math.floor((g.__wg_bannedUntil ?? 0) / 1000);
+}
+
+export interface Kline {
+  time: number; // seconds
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number; // base units
+  quote: number;
+  takerBuyBase: number;
+}
+
+/** Parse a Binance Data Vault kline CSV row. */
+function csvToKline(line: string): Kline | null {
+  const c = line.split(",");
+  if (c.length < 10 || c[0] === "open_time") return null;
+  return {
+    time: Math.floor(Number(c[0]) / 1000),
+    open: parseFloat(c[1]),
+    high: parseFloat(c[2]),
+    low: parseFloat(c[3]),
+    close: parseFloat(c[4]),
+    volume: parseFloat(c[5]),
+    quote: parseFloat(c[7]),
+    takerBuyBase: parseFloat(c[9]),
+  };
+}
+
+/** Fetch one daily kline zip from the Binance Data Vault CDN (not rate-limited). */
+async function vaultDay(symbol: string, interval: string, date: string): Promise<Kline[]> {
+  const url = `https://data.binance.vision/data/futures/um/daily/klines/${symbol}/${interval}/${symbol}-${interval}-${date}.zip`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000), cache: "no-store" });
+  if (!res.ok) throw new Error(`vault ${res.status}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  const { execFile } = await import("child_process");
+  const { mkdtempSync, writeFileSync, readdirSync, rmSync } = await import("fs");
+  const { tmpdir } = await import("os");
+  const { join } = await import("path");
+  const dir = mkdtempSync(join(tmpdir(), "wgk-"));
+  try {
+    const zip = join(dir, "k.zip");
+    writeFileSync(zip, buf);
+    await new Promise<void>((resolve, reject) =>
+      execFile("unzip", ["-o", zip, "-d", dir], (err) => (err ? reject(err) : resolve()))
+    );
+    const csv = readdirSync(dir).find((f) => f.endsWith(".csv"));
+    if (!csv) throw new Error("no csv");
+    const { readFileSync } = await import("fs");
+    return readFileSync(join(dir, csv), "utf8")
+      .split("\n")
+      .map(csvToKline)
+      .filter((k): k is Kline => !!k && isFinite(k.close));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Klines: try REST first (freshest), fall back to the Data Vault CDN
+ * (T-2/T-3 daily files) when the REST IP pool is rate-limited.
+ * Returns {klines, stale} — stale=true means vault data (no today).
+ */
+export async function getKlines(
+  symbol: string,
+  interval = "15m",
+  limit = 96
+): Promise<{ klines: Kline[]; stale: boolean }> {
+  const key = `kl:${symbol}:${interval}:${limit}`;
+  const hit = memo.get(key);
+  if (hit && Date.now() - hit.t < 60_000) return hit.data as { klines: Kline[]; stale: boolean };
+  try {
+    const klines = await paced(() =>
+      fapi<(string | number)[][]>(
+        `/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
+      ).then((rows) =>
+        rows.map((k) => ({
+          time: Math.floor(Number(k[0]) / 1000),
+          open: parseFloat(String(k[1])),
+          high: parseFloat(String(k[2])),
+          low: parseFloat(String(k[3])),
+          close: parseFloat(String(k[4])),
+          volume: parseFloat(String(k[5])),
+          quote: parseFloat(String(k[7])),
+          takerBuyBase: parseFloat(String(k[9])),
+        }))
+      )
+    );
+    const out = { klines, stale: false };
+    memo.set(key, { t: Date.now(), data: out });
+    return out;
+  } catch {
+    // vault fallback: try the two most recent complete days
+    const days: string[] = [];
+    for (let d = 2; d <= 5; d++) {
+      days.push(new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10));
+    }
+    const perDay = await Promise.allSettled(days.map((d) => vaultDay(symbol, interval, d)));
+    const merged = perDay
+      .flatMap((p) => (p.status === "fulfilled" ? p.value : []))
+      .sort((a, b) => a.time - b.time);
+    const klines = merged.slice(-limit);
+    if (!klines.length) throw new Error("no klines available (REST + vault failed)");
+    const out = { klines, stale: true };
+    memo.set(key, { t: Date.now(), data: out });
+    return out;
+  }
+}
+
+export interface Ticker24 {
+  symbol: string;
+  price: number;
+  ch24: number; // % price change
+  high24: number;
+  low24: number;
+  quoteVol: number;
+}
+
+export function getTicker(symbol: string): Promise<Ticker24> {
+  return cached(`tk:${symbol}`, 30_000, async () => {
+    const t = await fapi<Record<string, string>>(`/fapi/v1/ticker/24hr?symbol=${symbol}`);
+    return {
+      symbol: t.symbol,
+      price: parseFloat(t.lastPrice),
+      ch24: parseFloat(t.priceChangePercent),
+      high24: parseFloat(t.highPrice),
+      low24: parseFloat(t.lowPrice),
+      quoteVol: parseFloat(t.quoteVolume),
+    };
+  });
+}
+
+export interface RatioPoint {
+  ts: number; // seconds
+  longShortRatio: number;
+  longPct: number; // share of long side, 0-100
+  shortPct: number;
+}
+
+function toPoints(rows: { longShortRatio: string; timestamp: number }[]): RatioPoint[] {
+  return rows.map((r) => {
+    const ratio = parseFloat(r.longShortRatio);
+    const longPct = (ratio / (1 + ratio)) * 100;
+    return {
+      ts: Math.floor(r.timestamp / 1000),
+      longShortRatio: ratio,
+      longPct,
+      shortPct: 100 - longPct,
+    };
+  });
+}
+
+/** Top-trader positions ratio = closest public proxy for "whale" positioning. */
+export function getWhaleRatio(symbol: string, period = "5m", limit = 2): Promise<RatioPoint[]> {
+  return cached(`wr:${symbol}:${period}:${limit}`, 120_000, async () => {
+    const rows = await fapi<{ longShortRatio: string; timestamp: number }[]>(
+      `/futures/data/topLongShortPositionRatio?symbol=${symbol}&period=${period}&limit=${limit}`
+    );
+    return toPoints(rows);
+  });
+}
+
+/** Global accounts ratio = the "crowd" (everyone else). */
+export function getCrowdRatio(symbol: string, period = "5m", limit = 2): Promise<RatioPoint[]> {
+  return cached(`cr:${symbol}:${period}:${limit}`, 120_000, async () => {
+    const rows = await fapi<{ longShortRatio: string; timestamp: number }[]>(
+      `/futures/data/globalLongShortAccountRatio?symbol=${symbol}&period=${period}&limit=${limit}`
+    );
+    return toPoints(rows);
+  });
+}
+
+export function getWhaleRatioHist(symbol: string, period = "1h", limit = 48) {
+  return cached(`wrh:${symbol}:${period}:${limit}`, 300_000, () =>
+    fapi<{ longShortRatio: string; timestamp: number }[]>(
+      `/futures/data/topLongShortPositionRatio?symbol=${symbol}&period=${period}&limit=${limit}`
+    ).then(toPoints)
+  );
+}
+
+export function getCrowdRatioHist(symbol: string, period = "1h", limit = 48) {
+  return cached(`crh:${symbol}:${period}:${limit}`, 300_000, () =>
+    fapi<{ longShortRatio: string; timestamp: number }[]>(
+      `/futures/data/globalLongShortAccountRatio?symbol=${symbol}&period=${period}&limit=${limit}`
+    ).then(toPoints)
+  );
+}
+
+export interface OiPoint {
+  ts: number;
+  oi: number; // base units
+  notional: number;
+}
+
+export function getOiHist(symbol: string, period = "5m", limit = 2): Promise<OiPoint[]> {
+  return cached(`oi:${symbol}:${period}:${limit}`, 120_000, async () => {
+    const rows = await fapi<{ sumOpenInterest: string; sumOpenInterestValue: string; timestamp: number }[]>(
+      `/futures/data/openInterestHist?symbol=${symbol}&period=${period}&limit=${limit}`
+    );
+    return rows.map((r) => ({
+      ts: Math.floor(r.timestamp / 1000),
+      oi: parseFloat(r.sumOpenInterest),
+      notional: parseFloat(r.sumOpenInterestValue),
+    }));
+  });
+}
+
+export function getOiHistLong(symbol: string, period = "1h", limit = 48): Promise<OiPoint[]> {
+  return cached(`oil:${symbol}:${period}:${limit}`, 300_000, () =>
+    fapi<{ sumOpenInterest: string; sumOpenInterestValue: string; timestamp: number }[]>(
+      `/futures/data/openInterestHist?symbol=${symbol}&period=${period}&limit=${limit}`
+    ).then((rows) =>
+      rows.map((r) => ({
+        ts: Math.floor(r.timestamp / 1000),
+        oi: parseFloat(r.sumOpenInterest),
+        notional: parseFloat(r.sumOpenInterestValue),
+      }))
+    )
+  );
+}
+
+/** All trading USDT perpetuals (cached 6h). */
+export function getPerpSymbols(): Promise<string[]> {
+  return cached("symbols", 6 * 3600_000, async () => {
+    const info = await fapi<{
+      symbols: { symbol: string; contractType: string; quoteAsset: string; status: string }[];
+    }>("/fapi/v1/exchangeInfo");
+    return info.symbols
+      .filter((s) => s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && s.status === "TRADING")
+      .map((s) => s.symbol);
+  });
+}

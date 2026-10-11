@@ -1,0 +1,117 @@
+/**
+ * In-memory market store (global singleton across dev-server module reloads).
+ * Holds latest board snapshots + short history per symbol + pump signals.
+ */
+import type { Ticker24 } from "./binance";
+
+export interface Snap {
+  symbol: string;
+  price: number;
+  ch24: number;
+  wl: number; // whale (top-trader position) long %, 0-100
+  cr: number; // crowd long %, 0-100
+  gap: number; // |wl - cr|
+  oi: number; // base units
+  oiChg: number; // % change vs previous reading
+  ts: number;
+}
+
+export interface PumpSig {
+  symbol: string;
+  risePct: number;
+  price: number;
+  low24: number;
+  high24: number;
+  ts: number;
+}
+
+export interface TrackEvt {
+  name: string;
+  meta: string;
+  path: string;
+  ts: number;
+}
+
+interface Store {
+  snaps: Map<string, Snap>;
+  hist: Map<string, Snap[]>; // capped per-symbol history
+  ticker: Map<string, Ticker24>;
+  pump: PumpSig[];
+  events: TrackEvt[];
+  symbols: string[];
+  startedAt: number;
+  scans: number;
+  errs: number;
+  lastTick: number;
+  sweeping: boolean;
+}
+
+const g = globalThis as unknown as { __wg_store?: Store };
+
+export function store(): Store {
+  if (!g.__wg_store) {
+    g.__wg_store = {
+      snaps: new Map(),
+      hist: new Map(),
+      ticker: new Map(),
+      pump: [],
+      events: [],
+      symbols: [],
+      startedAt: Date.now(),
+      scans: 0,
+      errs: 0,
+      lastTick: 0,
+      sweeping: false,
+    };
+  }
+  return g.__wg_store;
+}
+
+const HIST_MAX = 400;
+
+export function pushSnap(s: Snap) {
+  const st = store();
+  st.snaps.set(s.symbol, s);
+  const h = st.hist.get(s.symbol) ?? [];
+  h.push(s);
+  if (h.length > HIST_MAX) h.splice(0, h.length - HIST_MAX);
+  st.hist.set(s.symbol, h);
+  st.scans += 1;
+}
+
+/** Snapshot closest to 24h ago (for the "24h ago" board column). */
+export function snap24hAgo(symbol: string): Snap | null {
+  const h = store().hist.get(symbol);
+  if (!h || h.length < 2) return null;
+  const target = Date.now() / 1000 - 86400;
+  let best: Snap | null = null;
+  let bestDiff = Infinity;
+  for (const s of h) {
+    const d = Math.abs(s.ts - target);
+    if (d < bestDiff) {
+      bestDiff = d;
+      best = s;
+    }
+  }
+  return bestDiff < 3600 * 3 ? best : null;
+}
+
+export function pushPump(sig: PumpSig) {
+  const st = store();
+  // dedupe: 1 signal per symbol per 4h
+  const last = st.pump.find((p) => p.symbol === sig.symbol);
+  if (last && sig.ts - last.ts < 4 * 3600) return false;
+  st.pump.unshift(sig);
+  if (st.pump.length > 300) st.pump.length = 300;
+  return true;
+}
+
+export function pushEvent(e: TrackEvt) {
+  const st = store();
+  st.events.unshift(e);
+  if (st.events.length > 200) st.events.length = 200;
+}
+
+export function boardRows(): Snap[] {
+  return [...store().snaps.values()];
+}
