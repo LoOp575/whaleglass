@@ -32,12 +32,24 @@ export interface TrackEvt {
   ts: number;
 }
 
+export interface AlertItem {
+  id: string;
+  symbol: string;
+  type: "whale_flip_long" | "whale_flip_short" | "whale_add" | "whale_cut" | "whale_entry";
+  text: string;
+  side: "long" | "short" | "";
+  usd: number | null; // entry size USD (whale_entry)
+  price: number;
+  ts: number;
+}
+
 interface Store {
   snaps: Map<string, Snap>;
   hist: Map<string, Snap[]>; // capped per-symbol history
   ticker: Map<string, Ticker24>;
   pump: PumpSig[];
   events: TrackEvt[];
+  alerts: AlertItem[];
   symbols: string[];
   startedAt: number;
   scans: number;
@@ -56,6 +68,7 @@ export function store(): Store {
       ticker: new Map(),
       pump: [],
       events: [],
+      alerts: [],
       symbols: [],
       startedAt: Date.now(),
       scans: 0,
@@ -64,7 +77,16 @@ export function store(): Store {
       sweeping: false,
     };
   }
-  return g.__wg_store;
+  const st = g.__wg_store;
+  // migrate stores created by older module versions (hot reload keeps globalThis)
+  if (!st.alerts) st.alerts = [];
+  if (!st.events) st.events = [];
+  if (!st.pump) st.pump = [];
+  if (!st.snaps) st.snaps = new Map();
+  if (!st.hist) st.hist = new Map();
+  if (!st.ticker) st.ticker = new Map();
+  if (!st.symbols) st.symbols = [];
+  return st;
 }
 
 const HIST_MAX = 400;
@@ -110,6 +132,12 @@ export function pushEvent(e: TrackEvt) {
   const st = store();
   st.events.unshift(e);
   if (st.events.length > 200) st.events.length = 200;
+}
+
+export function pushAlert(a: AlertItem) {
+  const st = store();
+  st.alerts.unshift(a);
+  if (st.alerts.length > 200) st.alerts.length = 200;
 }
 
 export function boardRows(): Snap[] {

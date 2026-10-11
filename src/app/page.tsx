@@ -6,6 +6,7 @@ import TokenView from "@/components/market/TokenView";
 import PumpCatcher from "@/components/market/PumpCatcher";
 import HowItWorks from "@/components/market/HowItWorks";
 import ProModal from "@/components/market/ProModal";
+import AlertsBell from "@/components/market/AlertsBell";
 import { usePro, track } from "@/components/market/usePro";
 import { fmtDate } from "@/lib/market/format";
 
@@ -69,6 +70,7 @@ export default function Home() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            <AlertsBell onOpenToken={openToken} pro={pro.pro} />
             {pro.pro ? (
               <span className="flex items-center gap-1.5 rounded-full border border-[#96E75B]/40 bg-[#96E75B]/10 px-3 py-1.5 text-[11px] font-semibold text-[#96E75B]">
                 <span className="wg-live-dot">⚡</span> PRO

@@ -10,6 +10,7 @@
 import { db } from "@/lib/db";
 import {
   getCrowdRatio,
+  getKlines,
   getOiHist,
   getPerpSymbols,
   getTicker,
@@ -17,9 +18,120 @@ import {
   isBanned,
   probeBinance,
 } from "./binance";
-import { pushPump, pushSnap, store, type Snap } from "./store";
+import { pushAlert, pushPump, pushSnap, store, type AlertItem, type Snap } from "./store";
 
-const g = globalThis as unknown as { __wg_scanner?: { started: boolean; timer?: NodeJS.Timeout } };
+const g = globalThis as unknown as {
+  __wg_scanner?: { started: boolean; timer?: NodeJS.Timeout };
+  __wg_alertCool?: Map<string, number>;
+};
+
+// ---- alerts: whale flips, sharp moves, whale entries (the app-wide timeline) ----
+const ALERT_COOLDOWN_MS = 4 * 3600_000; // 1 alert per symbol per jenis per 4 jam
+
+function coolMap(): Map<string, number> {
+  if (!g.__wg_alertCool) g.__wg_alertCool = new Map();
+  return g.__wg_alertCool;
+}
+
+function memCool(key: string): boolean {
+  const m = coolMap();
+  const last = m.get(key) ?? 0;
+  if (Date.now() - last < ALERT_COOLDOWN_MS) return false;
+  m.set(key, Date.now());
+  return true;
+}
+
+async function emitAlert(a: Omit<AlertItem, "id">, dedupe: string) {
+  try {
+    const dup = await db.alert.findFirst({ where: { dedupe } });
+    if (dup) return;
+    const row = await db.alert.create({ data: { ...a, dedupe } });
+    pushAlert({ ...a, id: row.id });
+  } catch {
+    pushAlert({ ...a, id: `${a.symbol}-${a.ts}-${Math.random().toString(36).slice(2, 7)}` });
+  }
+}
+
+async function evalAlerts(snap: Snap) {
+  const st = store();
+  const h = st.hist.get(snap.symbol);
+  if (h && h.length >= 2) {
+    const prev = h[h.length - 2];
+    if (prev && prev.ts !== snap.ts) {
+      const flip = prev.wl < 50 && snap.wl >= 50;
+      const flipS = prev.wl >= 50 && snap.wl < 50;
+      if ((flip || flipS) && memCool(`${snap.symbol}:flip`)) {
+        await emitAlert(
+          {
+            symbol: snap.symbol,
+            type: flip ? "whale_flip_long" : "whale_flip_short",
+            side: flip ? "long" : "short",
+            usd: null,
+            price: snap.price,
+            ts: snap.ts,
+            text: flip
+              ? `Whale berbalik LONG — ${snap.wl}% posisi long (sebelumnya ${prev.wl}%)`
+              : `Whale berbalik SHORT — hanya ${snap.wl}% long (sebelumnya ${prev.wl}%)`,
+          },
+          `${snap.symbol}:${flip ? "whale_flip_long" : "whale_flip_short"}:${snap.ts}`
+        );
+      }
+      const d = Math.round((snap.wl - prev.wl) * 10) / 10;
+      if (Math.abs(d) >= 8 && memCool(`${snap.symbol}:move`)) {
+        const add = d > 0;
+        await emitAlert(
+          {
+            symbol: snap.symbol,
+            type: add ? "whale_add" : "whale_cut",
+            side: add ? "long" : "short",
+            usd: null,
+            price: snap.price,
+            ts: snap.ts,
+            text: add
+              ? `Whale tambah long tajam +${d.toFixed(1)} poin → ${snap.wl}% long${snap.oiChg > 0 ? " · OI ikut naik" : ""}`
+              : `Whale pangkas long tajam ${d.toFixed(1)} poin → ${snap.wl}% long`,
+          },
+          `${snap.symbol}:${add ? "whale_add" : "whale_cut"}:${snap.ts}`
+        );
+      }
+    }
+  }
+
+  // Whale entry: outlier taker-delta pada candle 15m TERAKHIR yang sudah tutup.
+  // Sama seperti deriveEntries (PoC stand-in untuk klasifikasi proprietary PumpGlass).
+  try {
+    const { klines } = await getKlines(snap.symbol, "15m", 96);
+    if (klines.length >= 12) {
+      const k = klines[klines.length - 2]; // elemen terakhir = candle berjalan
+      const now = Math.floor(Date.now() / 1000);
+      if (k && now - k.time < 2 * 3600) {
+        const delta = 2 * k.takerBuyBase - k.volume;
+        const dominance = Math.abs(delta) / Math.max(k.volume, 1e-9);
+        const usd = Math.abs(delta) * k.close;
+        const usds = klines
+          .map((x) => Math.abs(2 * x.takerBuyBase - x.volume) * x.close)
+          .sort((a, b) => a - b);
+        const med = usds[Math.floor(usds.length / 2)] || 1;
+        if (dominance >= 0.25 && usd >= med * 2.5 && usd >= 500_000) {
+          await emitAlert(
+            {
+              symbol: snap.symbol,
+              type: "whale_entry",
+              side: delta > 0 ? "long" : "short",
+              usd: Math.round(usd),
+              price: k.close,
+              ts: k.time,
+              text: `Whale entry ${delta > 0 ? "LONG" : "SHORT"} terdeteksi (delta taker 15 menit)`,
+            },
+            `${snap.symbol}:whale_entry:${k.time}`
+          );
+        }
+      }
+    }
+  } catch {
+    /* klines tak tersedia (mis. rate-limit) — lewati cek entry */
+  }
+}
 
 const TICK_MS = 30_000; // one tick every 30s (polite on /futures/data limits)
 const BATCH = 6; // symbols per tick
@@ -65,6 +177,9 @@ async function scanSymbol(symbol: string, pumpThreshold: number): Promise<boolea
       ts: Math.floor(Date.now() / 1000),
     };
     pushSnap(snap);
+
+    // Alerts: whale flip / sharp move / whale entry (fire-and-forget)
+    evalAlerts(snap).catch(() => {});
 
     // Pump Catcher: rise from rolling 24h low beyond threshold
     if (tk.low24 > 0) {

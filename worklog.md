@@ -40,3 +40,22 @@ Stage Summary:
 - App siap demo dalam mode degraded yang jujur (ban aktif); pulih otomatis via probe saat egress rotasi / ban expire (~13:07)
 - Riwayat whale/crowd menebal seiring waktu dari snapshot DB (98 rows saat ini, bertambah tiap tick)
 - Semua mekanisme inti PumpGlass terverifikasi jalan: scan → gap=|wl−cr| → ranking, paywall server-side, funnel tracking
+
+---
+Task ID: 3
+Agent: Super Z (main)
+Task: Fitur ALERT whale (permintaan user: tahu kapan whale flip/entry + nominal volume)
+
+Work Log:
+- prisma/schema.prisma: model Alert (symbol, type, text, side, usd, price, dedupe, ts) → db push
+- scanner.ts: mesin alert 3 aturan — (1) whale_flip_long/short saat wl lintas 50%, (2) whale_add/cut saat Δwl ≥ 8 poin (dengan info OI), (3) whale_entry = outlier taker-delta candle 15m terakhir (dominance ≥0.25, usd ≥2.5×median 96 candle, floor $500K); cooldown memori 4 jam/jenis + dedupe permanen via kolom dedupe di DB (tahan restart); jalan fire-and-forget tiap scanSymbol
+- store.ts: alerts[] in-memory + pushAlert + migrasi defensif (store lama tanpa field baru tetap aman — fix 500 di /api/alerts yang terjadi karena globalThis store versi lama bertahan lewat HMR)
+- api/alerts: GET feed (memori → fallback DB 100 terakhir), POST {demo:true} → 3 alert berlabel "DEMO ·" memori-only (tidak masuk DB, terverifikasi)
+- AlertsBell.tsx: bel di header + badge unread (localStorage wg_alerts_seen), Sheet panel feed, polling 15 dtk, notifikasi browser opt-in (Notification API, hanya alert baru setelah halaman terbuka), USD whale entry di-blur utk tamu (klik → track unlock_click) / tampil hijau utk Pro, klik simbol → token view, tombol "kirim alert uji (demo)"
+- page.tsx: AlertsBell dipasang di header (desktop & mobile via flex ml-auto)
+- Verifikasi browser E2E: bell+badge ✓, panel 3 demo alert ✓, tamu lihat USD blur+🔒 ✓, cookie Pro → $12.40M hijau ✓, klik SOLUSDT → token view + marker entries $4.52M-$8.94M ✓, lint bersih, DB Alert=0 (demo tidak persist) ✓
+
+Stage Summary:
+- Sistem alert live: flip/add/cut/entry terhitung server-side dari pipeline scan yang sama (tanpa request API tambahan kecuali klines yang sudah ter-cache)
+- Selama cooldown Binance berlangsung alert real tak tercipta; tombol demo memberi pratinjau UI; begitu scanner pulih, alert mengalir otomatis
+- Paywall konsisten: nominal entry = data Pro, posisi/flip gratis

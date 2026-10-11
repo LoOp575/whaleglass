@@ -52,3 +52,21 @@ model TrackEvent {
 
   @@index([name])
 }
+
+// WhaleGlass alerts: whale flips (cross 50%), sharp position moves (delta >= 8 pts),
+// whale entries (taker-delta 15m outliers with USD size) — the PumpGlass "timeline" app-wide.
+model Alert {
+  id        String   @id @default(cuid())
+  symbol    String
+  type      String // whale_flip_long | whale_flip_short | whale_add | whale_cut | whale_entry
+  text      String
+  side      String   @default("") // long | short | ""
+  usd       Float? // entry size in USD (whale_entry)
+  price     Float    @default(0)
+  dedupe    String   @default("") // symbol:type:key — duplicate guard across restarts
+  ts        Int
+  createdAt DateTime @default(now())
+
+  @@index([ts])
+  @@index([dedupe])
+}
