@@ -81,3 +81,24 @@ Stage Summary:
 - Arsitektur tape 3 lapis siap produksi: WS fstream (utama, hidup di server normal) → REST aggTrades self-probe (sandbox/ban) → off jujur di UI
 - Likuidasi hanya via WS (REST forceOrders butuh API key) — di sandbox kosong, di produksi mengalir
 - z-score alert otomatis aktif begitu scanner pulih (butuh ≥12 titik riwayat per koin)
+
+---
+Task ID: 5
+Agent: Super Z (main)
+Task: Persiapan deploy WhaleGlass ke Vercel ("Update ke vercel bro")
+
+Work Log:
+- Audit environment: tidak ada remote git, tidak ada vercel CLI/auth, tidak ada vercel.json — deploy pertama; repo .git ada & track db/custom.db (77KB, jadi seed DB di bundle)
+- Adaptasi serverless 4 lapis:
+  (1) db.ts — di Vercel /var/task read-only: copy db/custom.db → /tmp/wg-custom.db sekali per cold instance + DATABASE_URL mengarah ke sana (data ephemeral per instance; upgrade path Turso/Postgres); log query disenyapkan
+  (2) scanner.ts — tick() → tickOnce(maxBatch) exported + throttle 15 dtk; ensureScanner tetap utk proses long-lived; baru kickScanner(): Vercel → after(tickOnce) request-driven (tanpa interval, hindari biaya instance selalu-on), sandbox → ensureScanner(); bootstrap symbols via g.__wg_boot dedup; prune disisipkan tiap 15 tick di serverless
+  (3) wsfeed.ts — di Vercel WS di-skip default (env WG_WS=1 utk override); tapeRestStep() exported: 1 langkah REST round-robin per request (throttle 20 dtk, hormati restBlockedUntil)
+  (4) routes — board/pump/token/alerts/tape → kickScanner(); /api/tape + after(tapeRestStep); route BARU /api/cron (maxDuration 60, tickOnce(12) per panggilan ≈ 30 dtk → full sweep seed 58 koin ≈ 5 mnt via external cron)
+- next.config.ts: outputFileTracingIncludes ./db/custom.db (ikut bundle); package.json: postinstall "prisma generate" utk Vercel
+- Lint bersih; next build sukses (semua API route ƒ dynamic, / static); dev server di-restart & smoke test: /api/cron ok (symbols 525 ke-load; ban sandbox masih aktif → scanned 0, probe otomatis jalan), /api/tape WS open
+- Git commit 7469c83 "Vercel-ready: serverless adaptations..."
+
+Stage Summary:
+- Codebase 100% Vercel-ready: satu kode utk sandbox (interval+WS) & Vercel (request-driven+REST tape)
+- Catatan penting deploy: function region WAJIB sin1 (Singapore) karena default iad1 (US) diblok Binance (451); DB /tmp ephemeral per cold start (cukup utk uji coba); cron frekuensi >harian butuh external cron (Vercel Hobby cron = 1x/hari) — gunakan cron-job.org gratis → GET /api/cron tiap 1-2 mnt
+- Pemblokir: butuh VERCEL_TOKEN dari user (vercel.com/account/tokens) utk deploy via CLI, atau user deploy sendiri

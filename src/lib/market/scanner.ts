@@ -22,8 +22,15 @@ import { emitAlert, memCool } from "./alerts";
 import { SEED } from "./constants";
 import { ensureWsFeed } from "./wsfeed";
 import { pushPump, pushSnap, store, type Snap } from "./store";
+import { after } from "next/server";
 
-const g = globalThis as unknown as { __wg_scanner?: { started: boolean; timer?: NodeJS.Timeout } };
+/** Vercel serverless: tanpa interval — ticks digerakkan request via after(). */
+const SERVERLESS = !!process.env.VERCEL;
+const g = globalThis as unknown as {
+  __wg_scanner?: { started: boolean; timer?: NodeJS.Timeout };
+  __wg_boot?: Promise<void>;
+  __wg_ticks?: number;
+};
 
 async function evalAlerts(snap: Snap) {
   const st = store();
@@ -193,9 +200,10 @@ async function scanSymbol(symbol: string, pumpThreshold: number): Promise<boolea
   }
 }
 
-async function tick() {
+export async function tickOnce(maxBatch = BATCH) {
   const st = store();
   if (st.sweeping) return;
+  if (Date.now() - st.lastTick < 15_000) return; // throttle tick request-driven
   if (isBanned()) {
     // sandbox egress IP rotates — probe occasionally so we recover
     // as soon as the ban no longer applies to the current egress
@@ -205,6 +213,7 @@ async function tick() {
   st.sweeping = true;
   st.lastTick = Date.now();
   try {
+    if (!st.symbols.length) await (g.__wg_boot ??= bootSymbols());
     // rank: never-scanned first (seed order), then oldest scan
     const scored = st.symbols
       .map((s, i) => {
@@ -215,7 +224,7 @@ async function tick() {
       })
       .sort((a, b) => a.ts - b.ts || a.seedRank - b.seedRank);
 
-    const batch = scored.slice(0, BATCH).map((x) => x.s);
+    const batch = scored.slice(0, maxBatch).map((x) => x.s);
     const results: Snap[] = [];
     for (const s of batch) {
       const ok = await scanSymbol(s, PUMP_THRESHOLD);
@@ -229,6 +238,11 @@ async function tick() {
       db.snapshot
         .createMany({ data: results.map((r) => ({ ...r })) })
         .catch(() => {});
+    }
+    if (SERVERLESS) {
+      // serverless: tidak ada interval prune — sisipkan berkala di tick
+      g.__wg_ticks = (g.__wg_ticks ?? 0) + 1;
+      if (g.__wg_ticks % 15 === 0) await prune();
     }
   } finally {
     st.sweeping = false;
@@ -245,14 +259,9 @@ async function prune() {
   }
 }
 
-/** Idempotent start — safe to call from every API route. */
-export function ensureScanner() {
-  if (g.__wg_scanner?.started) return;
-  g.__wg_scanner = { started: true };
+function bootSymbols(): Promise<void> {
   const st = store();
-  ensureWsFeed(); // WebSocket real-time: cetakan whale + likuidasi (kebal ban REST)
-
-  (async () => {
+  return (async () => {
     try {
       const all = await getPerpSymbols();
       // seed first, then everything else (full coverage sweep)
@@ -261,8 +270,36 @@ export function ensureScanner() {
       st.symbols = [...SEED];
     }
   })();
+}
 
-  setInterval(tick, TICK_MS);
-  setTimeout(tick, 1_500); // first tick quickly
+/** Idempotent start — safe to call from every API route (long-lived process). */
+export function ensureScanner() {
+  if (g.__wg_scanner?.started) return;
+  g.__wg_scanner = { started: true };
+  g.__wg_boot ??= bootSymbols();
+  if (SERVERLESS) return; // serverless: tick digerakkan kickScanner() dari route
+  ensureWsFeed(); // WebSocket real-time: cetakan whale + likuidasi (kebal ban REST)
+
+  setInterval(() => tickOnce(), TICK_MS);
+  setTimeout(() => tickOnce(), 1_500); // first tick quickly
   setInterval(prune, 10 * 60_000);
+}
+
+/**
+ * Driver tick lintas environment — panggil dari setiap API route market:
+ * - proses long-lived (sandbox/VPS): mulai interval scanner (perilaku lama)
+ * - Vercel serverless: jadwalkan satu tick terbatas via after(), proses
+ *   tetap hidup sampai tick selesai tanpa menahan response.
+ */
+export function kickScanner() {
+  if (!SERVERLESS) {
+    ensureScanner();
+    return;
+  }
+  g.__wg_boot ??= bootSymbols();
+  try {
+    after(() => tickOnce().catch(() => {}));
+  } catch {
+    /* dipanggil di luar request scope — abaikan */
+  }
 }

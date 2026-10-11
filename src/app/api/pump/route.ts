@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { ensureScanner } from "@/lib/market/scanner";
+import { kickScanner } from "@/lib/market/scanner";
 import { store } from "@/lib/market/store";
 
 export const dynamic = "force-dynamic";
 
 /** Pump Catcher: tokens rising from their rolling 24h low (threshold 3%). */
 export async function GET() {
-  ensureScanner();
+  kickScanner();
   const st = store();
   const cut = Math.floor(Date.now() / 1000);
   const rows = st.pump

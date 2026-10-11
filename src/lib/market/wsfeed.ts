@@ -47,6 +47,7 @@ interface TapeState {
   lastMsgAt: number;
   mode: "ws" | "rest" | "off"; // sumber data aktif untuk tape
   restBlockedUntil?: number; // fallback REST gagal ban → jeda 10 mnt sebelum coba lagi
+  lastRestAt?: number; // throttle langkah REST request-driven (serverless)
   cursor: number; // round-robin watchlist utk fallback REST
   lastId: Map<string, number>; // aggTrade id terproses per simbol (anti duplikat REST)
   prints: Map<string, TapePrint[]>; // per simbol, jendela 30 mnt
@@ -84,6 +85,7 @@ function tape(): TapeState {
   if (!st.mode) st.mode = "off";
   if (!st.cursor) st.cursor = 0;
   if (!st.lastMsgAt) st.lastMsgAt = 0;
+  if (!st.lastRestAt) st.lastRestAt = 0;
   return st;
 }
 
@@ -238,6 +240,13 @@ export function ensureWsFeed() {
   if (st.started && st.version === WSFEED_VERSION) return;
   st.started = true;
   st.version = WSFEED_VERSION;
+  if (process.env.VERCEL && process.env.WG_WS !== "1") {
+    // Vercel serverless default: tanpa WS (menghindari instance selalu-on
+    // untuk koneksi terbuka) — tape digerakkan REST via tapeRestStep().
+    // Set env WG_WS=1 utk memaksa WS aktif (Pro/fluid selalu-warm).
+    st.mode = "off";
+    return;
+  }
   connect();
   // Fallback REST: jika WS sunyi >60 dtk (mis. sandbox memblokir fstream),
   // potong aggTrades via REST round-robin 2 simbol/30 dtk. Self-probing:
@@ -291,6 +300,16 @@ async function restTick() {
       return;
     }
   }
+}
+
+/** Satu langkah REST round-robin (request-driven — utk serverless Vercel). */
+export async function tapeRestStep() {
+  const st = tape();
+  if (st.mode === "ws" && st.status === "open" && Date.now() - st.lastMsgAt < 60_000) return;
+  if (Date.now() < (st.restBlockedUntil ?? 0)) return;
+  if (Date.now() - (st.lastRestAt ?? 0) < 20_000) return;
+  st.lastRestAt = Date.now();
+  await restTick();
 }
 
 /** Snapshot agregat untuk UI: flow 30 mnt, cetakan & likuidasi terbaru, status WS. */

@@ -7,7 +7,7 @@ import {
   getTicker,
   getWhaleRatioHist,
 } from "@/lib/market/binance";
-import { ensureScanner } from "@/lib/market/scanner";
+import { kickScanner } from "@/lib/market/scanner";
 import { store } from "@/lib/market/store";
 import { db } from "@/lib/db";
 
@@ -107,7 +107,7 @@ async function dbHistories(sym: string) {
 }
 
 export async function GET(req: NextRequest) {
-  ensureScanner();
+  kickScanner();
   const sym = (req.nextUrl.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
   const jar = await cookies();
   const raw = jar.get("wg_pro")?.value;

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ensureScanner } from "@/lib/market/scanner";
+import { kickScanner } from "@/lib/market/scanner";
 import { boardRows, snap24hAgo, store } from "@/lib/market/store";
 import { bannedUntil, isBanned } from "@/lib/market/binance";
 
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * gap = |wl - cr|
  */
 export async function GET() {
-  ensureScanner();
+  kickScanner();
   const st = store();
   const rows = boardRows().map((r) => {
     const ago = snap24hAgo(r.symbol);

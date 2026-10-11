@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ensureScanner } from "@/lib/market/scanner";
+import { kickScanner } from "@/lib/market/scanner";
 import { pushAlert, store, type AlertItem } from "@/lib/market/store";
 import { db } from "@/lib/db";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * whale entries with USD size. Memory first, DB fallback after restarts.
  */
 export async function GET() {
-  ensureScanner();
+  kickScanner();
   let rows: AlertItem[] = store().alerts;
   if (!rows.length) {
     try {
@@ -38,7 +38,7 @@ export async function GET() {
  * Demo items live in memory only — they never touch the database.
  */
 export async function POST(req: NextRequest) {
-  ensureScanner();
+  kickScanner();
   let body: { demo?: boolean } = {};
   try {
     body = (await req.json()) as { demo?: boolean };
