@@ -9,6 +9,7 @@ import {
 } from "@/lib/market/binance";
 import { ensureScanner } from "@/lib/market/scanner";
 import { store } from "@/lib/market/store";
+import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +70,42 @@ function buildTimeline(
   return evts.sort((a, b) => b.t - a.t).slice(0, 12);
 }
 
+/**
+ * Fallback history from persisted scanner snapshots (survives restarts and
+ * fills in while live ratio endpoints are rate-limited). Downsampled to ≤400
+ * points over the last 48h so chart payloads stay small.
+ */
+async function dbHistories(sym: string) {
+  const cut = Math.floor(Date.now() / 1000) - 48 * 3600;
+  try {
+    const rows = await db.snapshot.findMany({
+      where: { symbol: sym, ts: { gte: cut } },
+      orderBy: { ts: "asc" },
+    });
+    if (!rows.length) return { whale: [], crowd: [], oi: [] };
+    const step = Math.max(1, Math.ceil(rows.length / 400));
+    const picked = rows.filter((_, i) => i % step === 0 || i === rows.length - 1);
+    const ratio = (pct: number) => (pct > 0 && pct < 100 ? pct / (100 - pct) : 1);
+    return {
+      whale: picked.map((r) => ({
+        ts: r.ts,
+        longPct: r.wl,
+        shortPct: 100 - r.wl,
+        longShortRatio: ratio(r.wl),
+      })),
+      crowd: picked.map((r) => ({
+        ts: r.ts,
+        longPct: r.cr,
+        shortPct: 100 - r.cr,
+        longShortRatio: ratio(r.cr),
+      })),
+      oi: picked.map((r) => ({ ts: r.ts, oi: r.oi, notional: 0 })),
+    };
+  } catch {
+    return { whale: [], crowd: [], oi: [] };
+  }
+}
+
 export async function GET(req: NextRequest) {
   ensureScanner();
   const sym = (req.nextUrl.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
@@ -77,13 +114,23 @@ export async function GET(req: NextRequest) {
   const until = raw ? parseInt(raw, 10) : 0;
   const isPro = until > Math.floor(Date.now() / 1000);
 
-  const [tk, wrH, crH, oiH, klRes] = await Promise.all([
+  const [tk, wrH0, crH0, oiH0, klRes] = await Promise.all([
     getTicker(sym).catch(() => null),
     getWhaleRatioHist(sym, "1h", 48).catch(() => []),
     getCrowdRatioHist(sym, "1h", 48).catch(() => []),
     getOiHistLong(sym, "1h", 48).catch(() => []),
     getKlines(sym, "15m", 96).catch(() => null),
   ]);
+  // live ratio endpoints rate-limited? fall back to persisted snapshots
+  let wrH = wrH0;
+  let crH = crH0;
+  let oiH = oiH0;
+  if (!wrH.length || !crH.length || !oiH.length) {
+    const dbh = await dbHistories(sym);
+    if (!wrH.length) wrH = dbh.whale;
+    if (!crH.length) crH = dbh.crowd;
+    if (!oiH.length) oiH = dbh.oi;
+  }
   const klines = klRes?.klines ?? [];
   const klinesStale = klRes?.stale ?? true;
 

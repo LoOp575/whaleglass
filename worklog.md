@@ -21,3 +21,22 @@ Stage Summary:
 - Mekanisme terverifikasi berjalan: scan pipeline, gap=|wl-cr|, paywall server-side + fake blur, funnel tracking ke SQLite
 - Catatan: klines REST kadang kena cooldown IP sandbox (rotasi egress) → fallback Data Vault otomatis + notice di UI
 - Screenshot bukti: download/wg_01..09_*.png
+
+---
+Task ID: 2 (resume-after-restart)
+Agent: Super Z (main)
+Task: Verifikasi ulang app setelah restart sesi + perbaikan resiliensi ban Binance
+
+Work Log:
+- Cek server: port 3000 hidup, /api/board 200, board 6 token seed dengan wl/cr/gap valid
+- Diagnosa: Binance mengirim ban "banned until +11 jam" ke egress IP sandbox → scanner berhenti (errs:6, cooldownUntil terpasang)
+- FIX 1 (binance.ts): refactor paced() → queued(fn, ignoreBan); tambah probeBinance() — ping /fapi/v1/ping (weight 1, throttle 5 menit) yang mem-bypass flag ban; kalau egress IP sudah rotasi, ban flag otomatis dicabut dan scanner lanjut tanpa tunggu expire
+- FIX 2 (scanner.ts): tick() saat banned → panggil probeBinance(); jika hidup lanjut sweep
+- FIX 3 (api/token/route.ts): fallback riwayat whale/crowd/OI dari tabel Snapshot SQLite (48 jam, downsample ≤400 titik) saat endpoint /futures/data kena rate-limit — riwayat sekarang tahan restart
+- Verifikasi browser: board render + notice cooldown jujur ✓, token view ETH chart candle (fallback Data Vault, stale:true) + stat cards + WS live ✓, paywall whale entries locked:true + blur + tombol Pro simulasi ✓, timeline empty-state rapi ✓, lint bersih, tanpa page error
+- Screenshot: download/wg_check_board.png, wg_check_token.png, wg_check_token2.png
+
+Stage Summary:
+- App siap demo dalam mode degraded yang jujur (ban aktif); pulih otomatis via probe saat egress rotasi / ban expire (~13:07)
+- Riwayat whale/crowd menebal seiring waktu dari snapshot DB (98 rows saat ini, bertambah tiap tick)
+- Semua mekanisme inti PumpGlass terverifikasi jalan: scan → gap=|wl−cr| → ranking, paywall server-side, funnel tracking

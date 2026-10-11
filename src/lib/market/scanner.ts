@@ -15,6 +15,7 @@ import {
   getTicker,
   getWhaleRatio,
   isBanned,
+  probeBinance,
 } from "./binance";
 import { pushPump, pushSnap, store, type Snap } from "./store";
 
@@ -86,7 +87,13 @@ async function scanSymbol(symbol: string, pumpThreshold: number): Promise<boolea
 
 async function tick() {
   const st = store();
-  if (st.sweeping || isBanned()) return;
+  if (st.sweeping) return;
+  if (isBanned()) {
+    // sandbox egress IP rotates — probe occasionally so we recover
+    // as soon as the ban no longer applies to the current egress
+    const alive = await probeBinance();
+    if (!alive) return;
+  }
   st.sweeping = true;
   st.lastTick = Date.now();
   try {

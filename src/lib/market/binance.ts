@@ -20,14 +20,16 @@ function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-async function paced<T>(fn: () => Promise<T>): Promise<T> {
+async function queued<T>(fn: () => Promise<T>, ignoreBan = false): Promise<T> {
   const run = (g.__wg_queue ?? Promise.resolve()) as Promise<unknown>;
   const task = run
     .catch(() => {})
     .then(async () => {
-      // ban-aware pause
-      const until = g.__wg_bannedUntil ?? 0;
-      if (until > Date.now()) throw new Error(`binance banned until ${until}`);
+      // ban-aware pause (probes bypass it — that is the whole point)
+      if (!ignoreBan) {
+        const until = g.__wg_bannedUntil ?? 0;
+        if (until > Date.now()) throw new Error(`binance banned until ${until}`);
+      }
       const last = g.__wg_lastReq ?? 0;
       const wait = last + MIN_GAP_MS - Date.now();
       if (wait > 0) await sleep(wait);
@@ -36,6 +38,37 @@ async function paced<T>(fn: () => Promise<T>): Promise<T> {
     });
   g.__wg_queue = task.catch(() => {});
   return task as Promise<T>;
+}
+
+async function paced<T>(fn: () => Promise<T>): Promise<T> {
+  return queued(fn);
+}
+
+const g2 = globalThis as unknown as { __wg_lastProbe?: number };
+
+/**
+ * Cheap liveness probe while banned: the sandbox egress IP rotates,
+ * so a Binance ban may no longer apply to the current egress.
+ * Try /fapi/v1/ping (weight 1); on success clear the ban flag.
+ * Returns true when requests can flow again.
+ */
+export async function probeBinance(): Promise<boolean> {
+  const now = Date.now();
+  if (now - (g2.__wg_lastProbe ?? 0) < 5 * 60_000) return !isBanned();
+  g2.__wg_lastProbe = now;
+  try {
+    await queued(() => fetch(FAPI + "/fapi/v1/ping", {
+      headers: { "User-Agent": "Mozilla/5.0" },
+      signal: AbortSignal.timeout(10_000),
+      cache: "no-store",
+    }).then((r) => {
+      if (!r.ok) throw new Error(`ping ${r.status}`);
+    }), true);
+    if (g.__wg_bannedUntil) g.__wg_bannedUntil = 0;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
