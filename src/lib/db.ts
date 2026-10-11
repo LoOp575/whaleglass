@@ -1,22 +1,21 @@
 import { PrismaClient } from '@prisma/client'
-import fs from 'fs'
-import path from 'path'
+import { PrismaLibSQL } from '@prisma/adapter-libsql'
 
 /**
- * Serverless (Vercel): /var/task is read-only, so copy the bundled SQLite
- * file to /tmp once per cold instance and point Prisma there. Data written
- * during the warm lifetime of an instance is ephemeral (resets on cold
- * start) — acceptable for the trial build; upgrade path = Turso/Postgres.
+ * Database via libSQL driver adapter (Turso):
+ * - produksi/sandbox: Turso (TURSO_DATABASE_URL + TURSO_AUTH_TOKEN) — persisten lintas instance
+ * - fallback lokal: file SQLite ./db/custom.db (tanpa env Turso)
+ *
+ * Catatan: PrismaLibSQL adalah factory — konstruktor menerima config
+ * { url, authToken }, bukan client instance; Prisma memanggil connect() sendiri.
  */
-if (!process.env.DATABASE_URL) {
-  try {
-    const src = path.join(process.cwd(), 'db', 'custom.db')
-    const dst = '/tmp/wg-custom.db'
-    if (fs.existsSync(src) && !fs.existsSync(dst)) fs.copyFileSync(src, dst)
-    if (fs.existsSync(dst)) process.env.DATABASE_URL = `file:${dst}`
-  } catch {
-    /* fallthrough — Prisma will surface a clear error */
-  }
+function makeAdapter(): PrismaLibSQL {
+  const url = process.env.TURSO_DATABASE_URL || 'file:./db/custom.db'
+  const config =
+    url.startsWith('libsql://') && process.env.TURSO_AUTH_TOKEN
+      ? { url, authToken: process.env.TURSO_AUTH_TOKEN }
+      : { url }
+  return new PrismaLibSQL(config)
 }
 
 const globalForPrisma = globalThis as unknown as {
@@ -26,6 +25,7 @@ const globalForPrisma = globalThis as unknown as {
 export const db =
   globalForPrisma.prisma ??
   new PrismaClient({
+    adapter: makeAdapter(),
     log: ['error'],
   })
 
