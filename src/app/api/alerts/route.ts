@@ -77,6 +77,24 @@ export async function POST(req: NextRequest) {
       ts: now - 900,
       text: "DEMO · Whale tambah long tajam +9.6 poin → 71.3% long · OI ikut naik",
     },
+    {
+      symbol: "SOLUSDT",
+      type: "whale_print",
+      side: "long",
+      usd: 1_420_000,
+      price: 109.97,
+      ts: now - 60,
+      text: "DEMO · Cetakan whale BELI $1.42M sekali eksekusi @ 109.97",
+    },
+    {
+      symbol: "BTCUSDT",
+      type: "whale_liq",
+      side: "long",
+      usd: 850_000,
+      price: 82977.7,
+      ts: now - 150,
+      text: "DEMO · Likuidasi LONG $850K @ 82,977.7",
+    },
   ];
   for (const d of demos) {
     pushAlert({ ...d, id: `demo-${d.symbol}-${d.ts}` });

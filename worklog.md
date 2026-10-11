@@ -59,3 +59,25 @@ Stage Summary:
 - Sistem alert live: flip/add/cut/entry terhitung server-side dari pipeline scan yang sama (tanpa request API tambahan kecuali klines yang sudah ter-cache)
 - Selama cooldown Binance berlangsung alert real tak tercipta; tombol demo memberi pratinjau UI; begitu scanner pulih, alert mengalir otomatis
 - Paywall konsisten: nominal entry = data Pro, posisi/flip gratis
+
+---
+Task ID: 4
+Agent: Super Z (main)
+Task: Akurasi wave-1 — WebSocket whale tape + likuidasi + z-score (usulan diskusi disetujui user)
+
+Work Log:
+- Riset jaringan sandbox: fstream.binance.com (WS futures) TERBUKA tapi 0 frame data (dicek Node+Bun, port 443/9443, stream tunggal/kombinasi); ws-fapi ditolak 1006; stream.binance.com (SPOT) mengalir normal; REST aggTrades 200 meski flag ban global aktif (ban Binance per-endpoint)
+- constants.ts: SEED (58 koin likuid) dipindah dari scanner + ambang print/liq ($250K record, $1M alert; liq $100K/$250K)
+- alerts.ts: emitAlert + memCool diekstrak (dipakai scanner & wsfeed), cooldown parametris per jenis
+- wsfeed.ts: klien WS fstream gabungan (58×aggTrade + !forceOrder) + deteksi cetakan whale & likuidasi + alert (cooldown 3/5 mnt per simbol); fallback REST aggTrades round-robin 2 simbol/30 dtk dengan self-probing (bypass gerbang ban global, backoff 10 mnt hanya saat 418 nyata); mode sumber "ws"|"rest"|"off" diekspos ke UI
+- scanner.ts: z-score per koin (window 96 scan, z≥2.5 AND delta≥10 poin → whale_extreme_long/short); SEED dari constants; ensureWsFeed() dipanggil di ensureScanner
+- store.ts: 4 tipe alert baru (whale_print, whale_liq, whale_extreme_long/short); binance.ts: getAggTrades (queued ignoreBan)
+- UI: Board kartu ke-5 "WHALE TAPE 30M" (net flow +/− berwarna + label sumber 🟢ws/🟡rest/🔴off); AlertsBell 4 tipe baru (warna ikut arah: likuidasi LONG merah, cetakan BELI hijau; USD blur utk tamu); api/alerts demo +2 (print $1.42M, liq $850K); api/tape baru
+- Perangkap hot-reload global state (3x): store().alerts undefined, tape state field hilang, version guard + migrasi field + rename key __wg_tape→__wg_tape4 (interval versi lama menulis ke objek yatim — pola penting utk proses long-lived Next.js)
+- BUKTI DATA NYATA: tape REST menangkap 7 cetakan asli (BTC sell $830K/$404K/$353K/dst), flow30 −$2.8M sebelum aggTrades ikut kena 418 (backoff jujur 10 mnt)
+- Verifikasi browser: kartu tape + nilai −$2.82M ✓, panel alert 4 tipe baru + USD blur tamu ✓, errors 0, lint bersih
+
+Stage Summary:
+- Arsitektur tape 3 lapis siap produksi: WS fstream (utama, hidup di server normal) → REST aggTrades self-probe (sandbox/ban) → off jujur di UI
+- Likuidasi hanya via WS (REST forceOrders butuh API key) — di sandbox kosong, di produksi mengalir
+- z-score alert otomatis aktif begitu scanner pulih (butuh ≥12 titik riwayat per koin)

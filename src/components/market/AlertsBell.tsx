@@ -23,7 +23,16 @@ import { track } from "./usePro";
 export interface AlertRow {
   id: string;
   symbol: string;
-  type: "whale_flip_long" | "whale_flip_short" | "whale_add" | "whale_cut" | "whale_entry";
+  type:
+    | "whale_flip_long"
+    | "whale_flip_short"
+    | "whale_add"
+    | "whale_cut"
+    | "whale_entry"
+    | "whale_print"
+    | "whale_liq"
+    | "whale_extreme_long"
+    | "whale_extreme_short";
   text: string;
   side: "long" | "short" | "";
   usd: number | null;
@@ -31,13 +40,29 @@ export interface AlertRow {
   ts: number;
 }
 
-const STYLE: Record<AlertRow["type"], { icon: string; cls: string; label: string }> = {
+const STYLE: Record<string, { icon: string; cls: string; label: string }> = {
   whale_flip_long: { icon: "⟳▲", cls: "text-[#96E75B]", label: "Flip Long" },
   whale_flip_short: { icon: "⟳▼", cls: "text-[#F2555A]", label: "Flip Short" },
   whale_add: { icon: "▲", cls: "text-[#96E75B]", label: "Tambah Long" },
   whale_cut: { icon: "▼", cls: "text-[#F2555A]", label: "Pangkas Long" },
   whale_entry: { icon: "⚡", cls: "text-[#E7C75B]", label: "Whale Entry" },
+  whale_print: { icon: "◆", cls: "", label: "Cetakan Whale" }, // warna ikut side
+  whale_liq: { icon: "✖", cls: "", label: "Likuidasi" },
+  whale_extreme_long: { icon: "▲▲", cls: "text-[#96E75B]", label: "Ekstrem Long" },
+  whale_extreme_short: { icon: "▼▼", cls: "text-[#F2555A]", label: "Ekstrem Short" },
 };
+
+function styleOf(r: AlertRow) {
+  const st = STYLE[r.type] ?? STYLE.whale_entry;
+  // print & likuidasi diwarnai sesuai arah sinyalnya
+  if (r.type === "whale_print" || r.type === "whale_liq") {
+    const long = r.side === "long";
+    // likuidasi LONG = merah (bearish), likuidasi SHORT = hijau
+    const green = r.type === "whale_print" ? long : !long;
+    return { ...st, cls: green ? "text-[#96E75B]" : "text-[#F2555A]" };
+  }
+  return st;
+}
 
 export default function AlertsBell({
   onOpenToken,
@@ -198,8 +223,9 @@ export default function AlertsBell({
             </div>
           )}
           {rows.map((r) => {
-            const st = STYLE[r.type] ?? STYLE.whale_entry;
+            const st = styleOf(r);
             const isNew = r.ts > seenTs;
+            const isUsd = r.usd != null && (r.type === "whale_entry" || r.type === "whale_print" || r.type === "whale_liq");
             return (
               <div
                 key={r.id}
@@ -231,7 +257,7 @@ export default function AlertsBell({
                 </div>
                 <div className="mt-1 flex items-center gap-3 text-[10px] text-[#5A625A]">
                   {r.price > 0 && <span>harga {fmtPrice(r.price)}</span>}
-                  {r.type === "whale_entry" && r.usd != null && (
+                  {isUsd && r.usd != null && (
                     <span className="ml-auto">
                       {pro ? (
                         <span className="font-bold text-[#96E75B]">{fmtUsd(r.usd)}</span>

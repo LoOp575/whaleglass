@@ -18,39 +18,12 @@ import {
   isBanned,
   probeBinance,
 } from "./binance";
-import { pushAlert, pushPump, pushSnap, store, type AlertItem, type Snap } from "./store";
+import { emitAlert, memCool } from "./alerts";
+import { SEED } from "./constants";
+import { ensureWsFeed } from "./wsfeed";
+import { pushPump, pushSnap, store, type Snap } from "./store";
 
-const g = globalThis as unknown as {
-  __wg_scanner?: { started: boolean; timer?: NodeJS.Timeout };
-  __wg_alertCool?: Map<string, number>;
-};
-
-// ---- alerts: whale flips, sharp moves, whale entries (the app-wide timeline) ----
-const ALERT_COOLDOWN_MS = 4 * 3600_000; // 1 alert per symbol per jenis per 4 jam
-
-function coolMap(): Map<string, number> {
-  if (!g.__wg_alertCool) g.__wg_alertCool = new Map();
-  return g.__wg_alertCool;
-}
-
-function memCool(key: string): boolean {
-  const m = coolMap();
-  const last = m.get(key) ?? 0;
-  if (Date.now() - last < ALERT_COOLDOWN_MS) return false;
-  m.set(key, Date.now());
-  return true;
-}
-
-async function emitAlert(a: Omit<AlertItem, "id">, dedupe: string) {
-  try {
-    const dup = await db.alert.findFirst({ where: { dedupe } });
-    if (dup) return;
-    const row = await db.alert.create({ data: { ...a, dedupe } });
-    pushAlert({ ...a, id: row.id });
-  } catch {
-    pushAlert({ ...a, id: `${a.symbol}-${a.ts}-${Math.random().toString(36).slice(2, 7)}` });
-  }
-}
+const g = globalThis as unknown as { __wg_scanner?: { started: boolean; timer?: NodeJS.Timeout } };
 
 async function evalAlerts(snap: Snap) {
   const st = store();
@@ -97,6 +70,33 @@ async function evalAlerts(snap: Snap) {
     }
   }
 
+  // Z-score per koin: posisi whale TIDAK LAZIM dibanding kebiasaan koin ini
+  // sendiri (wl 65% mungkin normal utk BTC tapi ekstrem utk koin stabil).
+  const zs = (st.hist.get(snap.symbol) ?? []).filter((x) => x.ts !== snap.ts).slice(-96);
+  if (zs.length >= 12) {
+    const vals = zs.map((x) => x.wl);
+    const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+    const sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length);
+    if (sd >= 1) {
+      const z = (snap.wl - mean) / sd;
+      if (Math.abs(z) >= 2.5 && Math.abs(snap.wl - mean) >= 10 && memCool(`${snap.symbol}:z`)) {
+        const ext = z > 0;
+        await emitAlert(
+          {
+            symbol: snap.symbol,
+            type: ext ? "whale_extreme_long" : "whale_extreme_short",
+            side: ext ? "long" : "short",
+            usd: null,
+            price: snap.price,
+            ts: snap.ts,
+            text: `Posisi whale ekstrem ${ext ? "LONG" : "SHORT"} — ${snap.wl}% long (z=${z >= 0 ? "+" : ""}${z.toFixed(1)} vs kebiasaan koin ini, normal ${mean.toFixed(0)}%)`,
+          },
+          `${snap.symbol}:${ext ? "whale_extreme_long" : "whale_extreme_short"}:${snap.ts}`
+        );
+      }
+    }
+  }
+
   // Whale entry: outlier taker-delta pada candle 15m TERAKHIR yang sudah tutup.
   // Sama seperti deriveEntries (PoC stand-in untuk klasifikasi proprietary PumpGlass).
   try {
@@ -136,18 +136,6 @@ async function evalAlerts(snap: Snap) {
 const TICK_MS = 30_000; // one tick every 30s (polite on /futures/data limits)
 const BATCH = 6; // symbols per tick
 const PUMP_THRESHOLD = 3; // % rise from 24h low
-const SEED = [
-  "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT",
-  "ADAUSDT", "AVAXUSDT", "LINKUSDT", "TONUSDT", "TRXUSDT", "DOTUSDT",
-  "NEARUSDT", "SUIUSDT", "APTUSDT", "ARBUSDT", "OPUSDT", "PEPEUSDT",
-  "WIFUSDT", "HYPEUSDT", "LTCUSDT", "BCHUSDT", "FILUSDT", "INJUSDT",
-  "SEIUSDT", "TIAUSDT", "STRKUSDT", "WLDUSDT", "ZECUSDT", "ETCUSDT",
-  "1000SHIBUSDT", "1000FLOKIUSDT", "1000BONKUSDT", "1000SATSUSDT",
-  "AAVEUSDT", "UNIUSDT", "ATOMUSDT", "XLMUSDT", "HBARUSDT", "CRVUSDT",
-  "LDOUSDT", "ENAUSDT", "FETUSDT", "RENDERUSDT", "GRTUSDT", "ALGOUSDT",
-  "VETUSDT", "ICPUSDT", "IMXUSDT", "MKRUSDT", "RUNEUSDT", "ORDIUSDT",
-  "JUPUSDT", "PYTHUSDT", "ONDOUSDT", "JTOUSDT", "TAOUSDT", "ETHFIUSDT",
-];
 
 async function scanSymbol(symbol: string, pumpThreshold: number): Promise<boolean> {
   const st = store();
@@ -262,6 +250,7 @@ export function ensureScanner() {
   if (g.__wg_scanner?.started) return;
   g.__wg_scanner = { started: true };
   const st = store();
+  ensureWsFeed(); // WebSocket real-time: cetakan whale + likuidasi (kebal ban REST)
 
   (async () => {
     try {

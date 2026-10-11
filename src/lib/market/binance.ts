@@ -350,3 +350,30 @@ export function getPerpSymbols(): Promise<string[]> {
       .map((s) => s.symbol);
   });
 }
+
+export interface AggTrade {
+  id: number; // aggTrade id (naik monoton)
+  price: number;
+  qty: number;
+  takerBuyer: boolean; // false → taker JUAL
+  t: number; // ms
+}
+
+/** Aggregated trades terbaru (untuk fallback whale-tape saat WS tak tersedia).
+ * Bypass gerbang ban global: endpoint market-data ini sering tetap hidup
+ * walau /futures/data dibanned; kalau benar-benar 418, pemanggil yang backoff. */
+export function getAggTrades(symbol: string, limit = 500): Promise<AggTrade[]> {
+  return queued(() =>
+    fapi<{ a: number; p: string; q: string; m: boolean; T: number }[]>(
+      `/fapi/v1/aggTrades?symbol=${symbol}&limit=${limit}`
+    ).then((rows) =>
+      rows.map((r) => ({
+        id: Number(r.a),
+        price: parseFloat(r.p),
+        qty: parseFloat(r.q),
+        takerBuyer: !r.m,
+        t: Number(r.T),
+      }))
+    ), true
+  );
+}

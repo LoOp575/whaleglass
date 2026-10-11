@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { fmtPrice, timeAgo } from "@/lib/market/format";
+import { fmtPrice, fmtUsd, timeAgo } from "@/lib/market/format";
 
 export interface BoardRow {
   s: string;
@@ -28,6 +28,27 @@ export interface BoardMeta {
   pumpThreshold: number;
   cooldownUntil: number | null;
 }
+
+interface Tape {
+  ws: {
+    connected: boolean;
+    status: string;
+    attempt: number;
+    since: number;
+    msgs: number;
+    symbols: number;
+    src: "ws" | "rest" | "off";
+  };
+  flow30: { buy: number; sell: number; net: number; count: number };
+  prints: { symbol: string; t: number; side: "buy" | "sell"; usd: number; price: number }[];
+  liqs: { symbol: string; t: number; side: "long" | "short"; usd: number; price: number }[];
+}
+
+const SRC_LABEL: Record<string, string> = {
+  ws: "🟢 ws langsung",
+  rest: "🟡 rest 58 koin",
+  off: "🔴 offline (cooldown)",
+};
 
 type SortKey = "gap" | "wl" | "cr" | "ch" | "oi" | "s";
 
@@ -64,6 +85,7 @@ function GapBadge({ gap }: { gap: number }) {
 export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
   const [rows, setRows] = useState<BoardRow[]>([]);
   const [meta, setMeta] = useState<BoardMeta | null>(null);
+  const [tape, setTape] = useState<Tape | null>(null);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortKey>("gap");
   const [updated, setUpdated] = useState<number>(0);
@@ -82,11 +104,24 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
         /* ignore */
       }
     };
+    const loadTape = async () => {
+      try {
+        const r = await fetch("/api/tape", { cache: "no-store" });
+        const d = (await r.json()) as Tape;
+        if (!alive) return;
+        setTape(d);
+      } catch {
+        /* ignore */
+      }
+    };
     load();
+    loadTape();
     const t = setInterval(load, 15_000);
+    const tt = setInterval(loadTape, 10_000);
     return () => {
       alive = false;
       clearInterval(t);
+      clearInterval(tt);
     };
   }, []);
 
@@ -114,16 +149,33 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
       )}
 
       {/* meta strip */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         {[
           { label: "TOKEN TERSCAN", val: meta ? `${meta.scanned}/${meta.symbols}` : "…", sub: "USDT perpetual" },
           { label: "TOTAL SCAN", val: meta ? meta.scans.toLocaleString("id-ID") : "…", sub: "sejak scanner jalan" },
+          tape
+            ? {
+                label: "WHALE TAPE 30M",
+                val: `${tape.flow30.net >= 0 ? "+" : "−"}${fmtUsd(Math.abs(tape.flow30.net))}`,
+                sub: `${SRC_LABEL[tape.ws.src] ?? "…"} · ${tape.flow30.count} cetakan`,
+              }
+            : { label: "WHALE TAPE 30M", val: "…", sub: "websocket Binance" },
           { label: "WHALE MAJORITAS LONG", val: meta ? `${meta.whaleMajorityLong}` : "…", sub: `dari ${meta?.scanned ?? 0} token` },
           { label: "UPDATE TERAKHIR", val: updated ? timeAgo(Math.floor(updated / 1000)).replace(" lalu", "") : "…", sub: "auto-refresh 15 dtk" },
         ].map((c) => (
           <div key={c.label} className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-3">
             <div className="text-[10px] tracking-[0.14em] text-[#8A928A]">{c.label}</div>
-            <div className="mt-1 text-xl font-bold text-[#F2F5F2] tabular-nums">{c.val}</div>
+            <div
+              className={`mt-1 text-xl font-bold tabular-nums ${
+                c.label === "WHALE TAPE 30M"
+                  ? (tape?.flow30.net ?? 0) >= 0
+                    ? "text-[#96E75B]"
+                    : "text-[#F2555A]"
+                  : "text-[#F2F5F2]"
+              }`}
+            >
+              {c.val}
+            </div>
             <div className="text-[10px] text-[#6A726A]">{c.sub}</div>
           </div>
         ))}

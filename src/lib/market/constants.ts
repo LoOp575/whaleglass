@@ -1,0 +1,23 @@
+/** Shared symbol lists (dipakai scanner + wsfeed — hindari import melingkar). */
+
+export const SEED = [
+  "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT",
+  "ADAUSDT", "AVAXUSDT", "LINKUSDT", "TONUSDT", "TRXUSDT", "DOTUSDT",
+  "NEARUSDT", "SUIUSDT", "APTUSDT", "ARBUSDT", "OPUSDT", "PEPEUSDT",
+  "WIFUSDT", "HYPEUSDT", "LTCUSDT", "BCHUSDT", "FILUSDT", "INJUSDT",
+  "SEIUSDT", "TIAUSDT", "STRKUSDT", "WLDUSDT", "ZECUSDT", "ETCUSDT",
+  "1000SHIBUSDT", "1000FLOKIUSDT", "1000BONKUSDT", "1000SATSUSDT",
+  "AAVEUSDT", "UNIUSDT", "ATOMUSDT", "XLMUSDT", "HBARUSDT", "CRVUSDT",
+  "LDOUSDT", "ENAUSDT", "FETUSDT", "RENDERUSDT", "GRTUSDT", "ALGOUSDT",
+  "VETUSDT", "ICPUSDT", "IMXUSDT", "MKRUSDT", "RUNEUSDT", "ORDIUSDT",
+  "JUPUSDT", "PYTHUSDT", "ONDOUSDT", "JTOUSDT", "TAOUSDT", "ETHFIUSDT",
+];
+
+/** Ambang cetakan whale dari stream aggTrade (USD notional). */
+export const PRINT_RECORD_USD = 250_000; // dicatat ke tape
+export const PRINT_ALERT_USD = 1_000_000; // memicu alert
+/** Ambang likuidasi (!forceOrder). */
+export const LIQ_RECORD_USD = 100_000;
+export const LIQ_ALERT_USD = 250_000;
+/** Window tape whale flow (ms). */
+export const TAPE_WINDOW_MS = 30 * 60_000;

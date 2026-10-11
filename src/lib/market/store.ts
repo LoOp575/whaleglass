@@ -35,10 +35,19 @@ export interface TrackEvt {
 export interface AlertItem {
   id: string;
   symbol: string;
-  type: "whale_flip_long" | "whale_flip_short" | "whale_add" | "whale_cut" | "whale_entry";
+  type:
+    | "whale_flip_long"
+    | "whale_flip_short"
+    | "whale_add"
+    | "whale_cut"
+    | "whale_entry"
+    | "whale_print" // cetakan besar dari stream aggTrade (WS)
+    | "whale_liq" // likuidasi dari !forceOrder (WS)
+    | "whale_extreme_long" // z-score wl vs kebiasaan koin
+    | "whale_extreme_short";
   text: string;
   side: "long" | "short" | "";
-  usd: number | null; // entry size USD (whale_entry)
+  usd: number | null; // nominal USD (print/liq/entry)
   price: number;
   ts: number;
 }
