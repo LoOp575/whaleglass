@@ -17,6 +17,15 @@ interface PumpRow {
   fresh: boolean;
   ageMin: number;
   sincePct: number | null; // % harga live vs harga saat alert
+  state: string; // alive | survived | "" (pra-lifecycle); eliminated di-hide server
+}
+
+interface PumpMeta {
+  threshold: number;
+  scanned: number;
+  watchlist: number;
+  episodes?: { alive: number; eliminated: number; survived: number };
+  hidden?: number;
 }
 
 export default function PumpCatcher({
@@ -27,7 +36,7 @@ export default function PumpCatcher({
   onUnlockPro: () => void;
 }) {
   const [rows, setRows] = useState<PumpRow[]>([]);
-  const [meta, setMeta] = useState<{ threshold: number; scanned: number; watchlist: number } | null>(null);
+  const [meta, setMeta] = useState<PumpMeta | null>(null);
   const [struk, setStruk] = useState<string | null>(null); // key symbol:ts dgn struk terbuka
 
   useEffect(() => {
@@ -58,11 +67,20 @@ export default function PumpCatcher({
           <b className="text-[#96E75B]">≥ {meta?.threshold ?? 3}% dari low 24 jam berjalan</b> — definisi
           &quot;pump awal&quot; yang sama dengan Pump Catcher. Kolom <b>SEJAK ALERT</b> adalah pergerakan
           live sejak sinyal tertangkap: hijau = masih di atas harga alert, merah = di bawahnya —
-          ditampilkan jujur apa adanya. Sinyal <b>baru (&lt;24 jam)</b> diberi badge PRO:
+          ditampilkan jujur apa adanya. Setiap pergerakan = <b>satu episode</b>: kalau harga turun{" "}
+          <b className="text-[#F2555A]">&gt;0,5% di bawah harga alert</b> sebelum 4 jam, barisnya
+          otomatis dieliminasi dari feed (struknya tetap tampil di Track Record — anti cherry-picking);
+          lolos 4 jam dapat badge <b className="text-[#E7C75B]">SURVIVED</b>. Koin baru memberi sinyal
+          lagi hanya jika harganya sudah turun balik ke titik awal episode sebelumnya — jadi tidak ada
+          duplikat untuk gerakan yang sama. Sinyal <b>baru (&lt;24 jam)</b> diberi badge PRO:
           di sistem aslinya, sinyal real-time berbayar, sinyal lama gratis.
         </p>
         <div className="mt-2 text-[11px] text-[#6A726A]">
-          Watchlist {meta?.watchlist ?? "…"} token · {meta?.scanned ?? 0} sudah terscan · auto-refresh 20 dtk
+          Watchlist {meta?.watchlist ?? "…"} token · {meta?.scanned ?? 0} sudah terscan ·{" "}
+          {meta?.episodes
+            ? `${meta.episodes.alive} episode hidup · ${meta.episodes.survived} survived · ${meta.episodes.eliminated} dieliminasi (48j) · `
+            : ""}
+          auto-refresh 20 dtk
         </div>
       </div>
 
@@ -107,6 +125,14 @@ export default function PumpCatcher({
                 >
                   <td className="py-2.5 px-3 font-semibold font-mono text-[#F2F5F2]">
                     {r.symbol}
+                    {r.state === "survived" && (
+                      <Badge
+                        className="ml-2 border border-[#E7C75B]/60 bg-transparent text-[#E7C75B] hover:bg-[#E7C75B]/10 font-bold text-[10px]"
+                        title="Episode lolos 4 jam tanpa tersentuh eliminasi (harga tak pernah −0,5% di bawah alert)"
+                      >
+                        🛡 SURVIVED
+                      </Badge>
+                    )}
                     {r.fresh && (
                       <Badge className="ml-2 bg-[#96E75B] text-[#070807] hover:bg-[#96E75B] font-bold text-[10px]">
                         PRO · BARU

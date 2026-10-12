@@ -270,6 +270,15 @@ export async function tickOnce(maxBatch = BATCH) {
   const st = store();
   if (st.sweeping) return;
   if (Date.now() - st.lastTick < 15_000) return; // throttle tick request-driven
+  // Episode lifecycle berjalan INDEPENDEN dari ban scanner — hanya butuh DB
+  // + bulk ticker (endpoint ticker/24hr sering lolos saat ban per-endpoint).
+  // Transisi (eliminated/survived) tidak boleh tertahan ban.
+  try {
+    const bulk = await getTickersBulk();
+    if (bulk.size) await lifecycleStep(bulk);
+  } catch {
+    /* bulk gagal — episode dievaluasi di tick berikutnya */
+  }
   if (isBanned()) {
     // sandbox egress IP rotates — probe occasionally so we recover
     // as soon as the ban no longer applies to the current egress
@@ -281,14 +290,6 @@ export async function tickOnce(maxBatch = BATCH) {
   try {
     if (!st.symbols.length) await (g.__wg_boot ??= bootSymbols());
     await refreshHeat().catch(() => {}); // murah: 1 bulk request / ≥20 dtk, dibagi dengan route /api/pump
-    // Episode Lifecycle: evaluasi semua episode ALIVE vs harga live bulk
-    // (eliminasi harga < alert×0.995 <4j, survived di 4j) — tanpa request baru
-    try {
-      const bulk = await getTickersBulk();
-      if (bulk.size) await lifecycleStep(bulk);
-    } catch {
-      /* bulk gagal — episode dievaluasi di tick berikutnya */
-    }
     // rank: never-scanned first (seed order), then oldest scan
     const scored = st.symbols
       .map((s, i) => {
