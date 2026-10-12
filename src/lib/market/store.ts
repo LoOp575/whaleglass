@@ -127,11 +127,16 @@ export function snap24hAgo(symbol: string): Snap | null {
   return bestDiff < 3600 * 3 ? best : null;
 }
 
-export function pushPump(sig: PumpSig) {
+export function pushPump(sig: PumpSig, opts?: { force?: boolean }) {
   const st = store();
-  // dedupe: 1 signal per symbol per 4h
-  const last = st.pump.find((p) => p.symbol === sig.symbol);
-  if (last && sig.ts - last.ts < 4 * 3600) return false;
+  // dedupe memory 4j per simbol — kini hanya pengaman sekunder (mode
+  // db-down / proses lama). Polisi utama anti-duplikat = episode guard DB
+  // (episode.ts): keputusan final diteruskan dengan {force:true} agar
+  // re-entry legit tidak tertelan.
+  if (!opts?.force) {
+    const last = st.pump.find((p) => p.symbol === sig.symbol);
+    if (last && sig.ts - last.ts < 4 * 3600) return false;
+  }
   st.pump.unshift(sig);
   if (st.pump.length > 300) st.pump.length = 300;
   return true;

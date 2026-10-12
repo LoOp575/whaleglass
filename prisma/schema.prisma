@@ -43,6 +43,29 @@ model PumpSignal {
   @@index([ts])
 }
 
+// Episode Lifecycle: satu pergerakan koin = satu episode Pump Catcher.
+// BORN saat sinyal pertama (alert price terkunci) → ALIVE (sinyal baru koin
+// yang sama diblok = anti duplikat, tahan cold start karena di DB) →
+// ELIMINATED (harga < alert×0.995 sebelum umur 4 jam; baris di-hide dari
+// feed, struk tetap tampil di Track Record) atau SURVIVED (lolos 4 jam).
+// Re-arm ketat: episode baru hanya boleh lahir bila harga sudah kembali
+// ≤ base×1.01 (base = low24 saat episode sebelumnya lahir).
+model PumpEpisode {
+  id         String   @id @default(cuid())
+  symbol     String
+  alertPrice Float // harga saat episode lahir (terkunci)
+  base       Float // low24 saat lahir — acuan re-arm ketat
+  risePct    Float
+  state      String   @default("alive") // alive | eliminated | survived
+  bornTs     Int
+  endTs      Int?
+  signalId   String   @default("") // link PumpSignal.id (struk)
+  createdAt  DateTime @default(now())
+
+  @@index([symbol, bornTs])
+  @@index([state])
+}
+
 // In-house funnel analytics (pgTrack clone): pricing_view, unlock_click, plan_select, pay_success...
 model TrackEvent {
   id        String   @id @default(cuid())

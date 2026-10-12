@@ -24,6 +24,7 @@ import { emitAlert, memCool } from "./alerts";
 import { SEED } from "./constants";
 import { ensureWsFeed } from "./wsfeed";
 import { pushPump, pushSnap, store, type Snap } from "./store";
+import { bornEpisode, canBorn, lifecycleStep } from "./episode";
 import { after } from "next/server";
 
 /** Vercel serverless: tanpa interval — ticks digerakkan request via after(). */
@@ -216,19 +217,45 @@ async function scanSymbol(symbol: string, pumpThreshold: number): Promise<boolea
     evalAlerts(snap).catch(() => {});
 
     // Pump Catcher: rise from rolling 24h low beyond threshold
+    // + Episode Lifecycle: satu pergerakan = satu episode (anti duplikat
+    // tahan cold start, eliminasi harga, re-arm ketat — lihat episode.ts)
     if (tk.low24 > 0) {
       const rise = ((tk.price - tk.low24) / tk.low24) * 100;
       if (rise >= pumpThreshold) {
-        const sig = {
-          symbol,
-          risePct: Math.round(rise * 100) / 100,
-          price: tk.price,
-          low24: tk.low24,
-          high24: tk.high24,
-          ts: snap.ts,
-        };
-        if (pushPump(sig)) {
-          db.pumpSignal.create({ data: sig }).catch(() => {});
+        const guard = await canBorn(symbol, tk.price);
+        if (guard.ok) {
+          const sig = {
+            symbol,
+            risePct: Math.round(rise * 100) / 100,
+            price: tk.price,
+            low24: tk.low24,
+            high24: tk.high24,
+            ts: snap.ts,
+          };
+          // keputusan episode bersifat final → lewati dedupe memory 4j supaya
+          // re-entry legit (koin turun balik ke base lalu pump lagi) tidak
+          // tertelan; mode db-down (fail-open) tetap pakai dedupe memory.
+          if (pushPump(sig, { force: guard.reason !== "db-down-fail-open" })) {
+            const row = await db.pumpSignal.create({ data: sig }).catch(() => null);
+            if (row) {
+              bornEpisode({
+                symbol,
+                alertPrice: sig.price,
+                base: sig.low24,
+                risePct: sig.risePct,
+                bornTs: sig.ts,
+                signalId: row.id,
+              })
+                .then((born) => {
+                  if (!born) {
+                    // instance lain sudah melahirkan episode utk koin ini —
+                    // hapus sinyal duplikat yang barusan dibuat
+                    db.pumpSignal.delete({ where: { id: row.id } }).catch(() => {});
+                  }
+                })
+                .catch(() => {});
+            }
+          }
         }
       }
     }
@@ -254,6 +281,14 @@ export async function tickOnce(maxBatch = BATCH) {
   try {
     if (!st.symbols.length) await (g.__wg_boot ??= bootSymbols());
     await refreshHeat().catch(() => {}); // murah: 1 bulk request / ≥20 dtk, dibagi dengan route /api/pump
+    // Episode Lifecycle: evaluasi semua episode ALIVE vs harga live bulk
+    // (eliminasi harga < alert×0.995 <4j, survived di 4j) — tanpa request baru
+    try {
+      const bulk = await getTickersBulk();
+      if (bulk.size) await lifecycleStep(bulk);
+    } catch {
+      /* bulk gagal — episode dievaluasi di tick berikutnya */
+    }
     // rank: never-scanned first (seed order), then oldest scan
     const scored = st.symbols
       .map((s, i) => {
@@ -319,6 +354,9 @@ async function prune() {
     // pump signal: retensi flat 7 hari (window track record) — unresolved
     // tetap disimpan agar backfill struk sempat menghitungnya
     await db.pumpSignal.deleteMany({ where: { ts: { lt: cut7d } } });
+    // episode: retensi 14 hari (re-arm scope 48j + margin; struk milik
+    // PumpSignal jadi tidak terpengaruh)
+    await db.pumpEpisode.deleteMany({ where: { bornTs: { lt: now - 14 * 24 * 3600 } } });
   } catch {
     /* ignore */
   }
