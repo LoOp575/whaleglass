@@ -237,3 +237,24 @@ Stage Summary:
 - Feed kini DB-first: tahan cold start, baris lama (<48j) tetap tampil setelah instance tidur — bonus UX
 - Catatan transisi: baris dobel sisa pra-lifecycle (linked-alive + unlinked terbaru) akan habis sendiri ≤48 jam; 5 episode uji dihapus, yang tersisa murni data alami
 - Menunggu: cron-job.org (user), menu diskusi berikutnya (resonansi label whale 🐙 / bilah statistik / Telegram bot / OI×harga grading / pembayaran)
+
+---
+Task ID: 11
+Agent: Super Z (main)
+Task: Harga alert di feed Pump Catcher (opsi B — dua harga keteteran) — "Gas update ke vercel"
+
+Work Log:
+- Diskusi user (2 putaran, tanpa sentuh kode): alert cuma nunjukin %, orang trader butuh HARGA saat alert (skenario: telat buka HP 1 menit, liat "alert 0.97 → sekarang 1.00" → open long). Ternyata kolom "HARGA" lama SUDAH harga alert (terkunci dari PumpSignal) tapi label ambigu + harga live tak pernah tampil angka (cuma %)
+- Opsi A/B/C didiskusikan → user setuju B: satu sel cerita lengkap tanpa kolom baru
+- api/pump/route.ts: PumpRow +nowPrice (dari bulk ticker yang sudah di-fetch — nol request tambahan); decorate() kirim t.price
+- PumpCatcher.tsx: header "HARGA" → "HARGA ALERT" (emas, title "terkunci saat alert"); nilai kolom emas; sel SEJAK ALERT kini 2 lapis: % besar (hijau/merah) + sub-line mono kecil "alert → sekarang" (alert emas #E7C75B, panah abu, sekarang terang; tooltip lengkap); paragraf penjelasan di-update cerita dua harga
+- Verifikasi lokal: tsc clean (4 error pre-existing api/token saja); dev server baca nowPrice (SUI 1.1314 → 1.1316); screenshot wg_alert_price_local.png
+- Deploy: .vercel/project.json HILANG lagi (restart sesi) → vercel link --project whaleglass --scope loop575s-projects dulu (pelajaran Task 9 dipatuhi; .env.local hasil link gitignored) → vercel --prod sukses
+- Verifikasi produksi: API 209/209 rows punya nowPrice (ZEN alert 6.615 → now 6.615); screenshot wg_alert_price_prod.png: kolom HARGA ALERT emas + pasangan harga tampil (HUMA −0.15% merah jujur, QUSDT +1.90%); episode engine tetap kerja (96 dieliminasi, naik dari 91)
+- Catatan UX: screenshot pertama sempat "Belum ada pump" = fetch pertama belum selesai (cold start), bukan bug — screenshot ulang dengan wait 5 dtk normal
+
+Stage Summary:
+- FEED KINI MENJAWAB 3 PERTANYAAN TRADER DALAM 1 LAYAR: alert di berapa (emas), sekarang berapa (pasangan di bawah %), sudah berapa telat (% sejak alert)
+- Warna jadi bahasa desain: emas = harga alert (konsisten dgn garis emas struk), hijau/merah = arah pergerakan
+- Format ini jadi acuan Telegram bot (roadmap): "X: alert 0.97 → now 1.00 (+3.1%)"
+- Screenshot: download/wg_alert_price_local.png, wg_alert_price_prod.png
