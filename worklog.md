@@ -209,3 +209,31 @@ Stage Summary:
 - Task 8 LIVE di https://whaleglass.vercel.app: kolom SEJAK ALERT + heat map prioritas scan
 - Pelajaran deploy: setelah restart sesi selalu cek .vercel/project.json (auto-link ke "my-project" = jebakan); link ulang ke whaleglass sebelum deploy
 - Menunggu keputusan user berikutnya: episode lifecycle (buffer -0.5% vs strict, re-arm reset ke base vs blok 24 jam)
+
+---
+Task ID: 10
+Agent: Super Z (main)
+Task: Episode Lifecycle Pump Catcher (user setujui semua rekomendasi: buffer -0.5% + re-arm ketat + mayat di-hide) — "Gas"
+
+Work Log:
+- Diskusi pendahuluan: user tanya "lifecycle buang duplikat gimana maksudnya, bedanya sekarang, before/after" → dijelaskan dgn tabel + cerita konkret; user reply "Gas" = approve 3 keputusan sekaligus
+- prisma/schema.prisma: model PumpEpisode (symbol, alertPrice terkunci, base=low24 saat lahir, risePct, state alive|eliminated|survived, bornTs, endTs, signalId→PumpSignal.id); db push lokal + prisma generate
+- Env Turso hilang lagi (restart sesi) → turso_fetch_env.ts dengan platform JWT dari sesi sebelumnya (masih valid) → .env B64 kembali; dev server restart bersih (set -a; source .env)
+- scripts/turso_create_episode.mjs: CREATE TABLE PumpEpisode + **partial unique index (symbol) WHERE state='alive'** (anti race BORN lintas instance lambda — mustahil 2 episode alive per koin) + index symbol+bornTs, state
+- TEMUAN DATA: epidemi duplikat terbukti — AVAX 59, LINK 58, NEAR 55 sinyal dobel/48j (re-deteksi tiap cold start); scripts/cleanup_dup_signals.mjs simulasi dedupe 4j per simbol (simpan oldest per gerakan) → 2711 baris 7-hari dirapikan jadi 547 (2165 duplikat dihapus, dry-run dulu baru --apply)
+- src/lib/market/episode.ts (BARU): aliveMap() cache DB 30 dtk (global key __wg_ep2 anti-HMR); lifecycleStep(bulk) evaluasi semua episode ALIVE vs harga live bulk ticker (umur ≥4j → survived dgn endTs=bornTs+4h; harga < alert×0.995 → eliminated); canBorn() guard BORN (episode alive → blok; episode terakhir ≤48j sudah berakhir → hanya boleh jika harga ≤ base×1.01 = re-arm ketat; DB down → fail-open); bornEpisode() tulis DB + cache (unique violation → return false, pemanggil hapus sinyal dup); episodeStats() utk meta
+- scanner.ts: pump block kini lewat canBorn → pushPump({force}) → create signal (await, dapat id) → bornEpisode; tickOnce: lifecycleStep dipindah SEBELUM cek ban (transisi hanya butuh DB+bulk — endpoint ticker/24hr sering lolos saat ban per-endpoint; terbukti saat sandbox dibanned); prune: episode retensi 14 hari
+- store.ts: pushPump dapat opsi {force} — dedupe memory 4j kini pengaman sekunder saja (mode db-down); keputusan episode final diteruskan force agar re-entry legit tak tertelan
+- api/pump/route.ts: REWRITE DB-first (findMany PumpSignal 48j take 300 + PumpEpisode join via signalId) → feed TAHAN COLD START (dulu hilang + isi balik via re-deteksi = sumber duplikat); state per baris; baris eliminated di-hide (hidden count di meta); dedupe transisi: baris pra-lifecycle (tanpa episode) maks 1 terbaru per simbol; meta baru: episodes {alive,eliminated,survived} + hidden; fallback memory jika DB down
+- PumpCatcher.tsx: PumpRow +state; PumpMeta +episodes/hidden; badge 🛡 SURVIVED emas (#E7C75B outline, tooltip eliminasi); paragraf penjelasan lifecycle lengkap; baris meta: "N episode hidup · N survived · N dieliminasi (48j)"
+- Verifikasi lokal: /api/pump 257-259 rows, dup NOL pasca-restart (5 sinyal = 5 episode 1:1); transisi uji (seed ZEC alert fake +2% → eliminated <1 tick; BULLA bornTs -4.1j → survived) → badge 🛡 tampil, mayat hidden=1, lalu episode uji dihapus bersih (scripts/test_episode_lifecycle.mjs seed|check|clean); lint 0; tsc hanya error pre-existing api/token (bukan file ini)
+- Deploy: kredensial Vercel hilang (restart sesi) → vercel --prod --token; .vercel/project.json SUDAH benar (whaleglass) — pelajaran Task 9 dipatuhi; Ready 1 mnt
+- PRODUKSI BUKTI NYATA <15 mnt: BORN 7 episode (NEAR, DOT, METIS lahir dari instance prod; LINK/AVAX/ADA/AZTEC dari sandbox — share DB); ELIMINATED 4 ALAMI (spike palsu ketahuan & dibunuh beruntun: AIOT dkk); mayat hidden:4 dari feed; struk mayat tetap di Track Record (251 baris unlinked tampil normal); cron banned:false errs:0
+- Screenshot: download/wg_lifecycle_local.png (badge BULLA), wg_lifecycle_prod.png (UI produksi + meta episode)
+
+Stage Summary:
+- EPISODE LIFECYCLE LIVE di sandbox & https://whaleglass.vercel.app: satu pergerakan = satu episode = satu baris = satu struk; anti-duplikat kini DB-backed (tahan cold start & lintas instance), eliminasi harga -0.5% <4j otomatis, badge survived 4j, re-arm ketat (harus balik ≤ base×1.01)
+- Data lama dibersihkan: 2165 duplikat pra-lifecycle dihapus → track record/scoreboard kini menghitung gerakan UNIK (statistik lebih jujur) + hemat backfill kline
+- Feed kini DB-first: tahan cold start, baris lama (<48j) tetap tampil setelah instance tidur — bonus UX
+- Catatan transisi: baris dobel sisa pra-lifecycle (linked-alive + unlinked terbaru) akan habis sendiri ≤48 jam; 5 episode uji dihapus, yang tersisa murni data alami
+- Menunggu: cron-job.org (user), menu diskusi berikutnya (resonansi label whale 🐙 / bilah statistik / Telegram bot / OI×harga grading / pembayaran)
