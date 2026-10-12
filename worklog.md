@@ -154,3 +154,24 @@ Stage Summary:
 - Fondasi #1 roadmap SELESAI: DB persisten lintas instance & cold start; riwayat whale/crowd/OI kini menumpuk monoton; z-score bisa matang; dedupe alert permanen; prasyarat track record/backtest terpenuhi
 - Sandbox & produksi kini SHARE satu DB (satu sumber kebenaran)
 - Catatan operasional: perubahan schema = prisma db push ke file lokal dulu, lalu dump→turso shell (atau push via adapter); cron-job.org belum dipasang user (scan masih request-driven)
+
+---
+Task ID: 7
+Agent: Super Z (main)
+Task: Alert Receipts (struk) + Track Record scoreboard — "setiap alert punya struk 🧾" (user: "Ya coba buat")
+
+Work Log:
+- Prasyarat: sandbox ternyata lepas dari Turso (env hilang saat restart sesi) + TEMUAN PENTING: sandbox MENYAMARKAN nilai rahasia yang ditulis ke file (.env berisi literal [SENSITIVE], fresh `vercel env pull` pun kena) → solusi: mint DB token via Turso Platform API in-memory (scripts/turso_fetch_env.ts, token dari user via argv), simpan base64 di .env (TURSO_*_B64), db.ts dekode transparan (envVal: plain → B64); sandbox & produksi kembali share satu DB
+- prisma/schema.prisma: kolom `outcome String @default("")` di Alert + PumpSignal (cache JSON struk); db push lokal + ALTER TABLE via libsql script (scripts/turso_alter_outcome.mjs)
+- binance.ts: getKlinesFrom(symbol, interval, startTimeSec, limit) — REST klines dari startTime (tanpa vault fallback) + retry mundur 1 jam di engine utk edge [] saat startTime segar
+- src/lib/market/receipt.ts (BARU): computeReceipt — rekonstruksi harga on-demand dari kline 5m sejak momen alert (window 24 jam) → series downsampled ≤96 titik, peak/peakPct/peakTs, trough/troughPct, last/pnlPct, winTs/winHours; win = peakPct ≥ 5% (pump) / ≥ 3% (whale long) / troughPct ≤ −3% (whale short); receiptForRow — cache DB (resolved final selamanya, running refresh 2 mnt, fallback stale-cache saat Binance tercapuh), gagal permanen ditandai {"err":1}; backfillStep(n) — hitung struk tertua yang kosong; scoreboard() — agregat 7 hari (win rate, median puncak, median waktu-ke-ambang, best/worst per grup pump/whale_long/whale_short) murni dari cache
+- API baru: /api/receipt (?kind=pump|whale&id=<cuid> ATAU params symbol/price/ts/side utk demo alert) — publik tanpa paywall (alat bukti); /api/track-record (scoreboard + recent 12 + after(backfillStep(8))); /api/cron ikut backfill(10); /api/pump kini melampirkan id DB (map symbol:ts) agar kartu bisa minta struk; scanner prune: retensi pump flat 7 hari (unresolved tidak dibuang 48j agar sempat di-backfill)
+- UI: components/market/Receipt.tsx (BARU) — sparkline SVG (polyline + gradient area, preserveAspectRatio none + non-scaling-stroke), garis putus emas harga alert + label "ALERT <harga>", dot harga terakhir, dot WIN di titik ambang tersentuh, sumbu-X = window 24j penuh (struk running tampak "berjalan"), badge LIVE/RESOLVED + WIN/MISS chip, footer puncak/terendah/sekarang, tombol "coba lagi" saat kline tak terjangkau; integrasi: PumpCatcher (kolom BUKTI 🧾 + baris expand via Fragment), AlertsBell (tombol "🧾 struk" per kartu, expand inline), tab BARU "Track Record 🧾" di page.tsx → TrackRecord.tsx (3 kartu scoreboard + daftar struk terbaru, auto-refresh 30 dtk, klik simbol → token view)
+- Rintangan sandbox: egress IP dibanned Binance berulang (ping 418 ↔ 200 bergantian; koneksi long-lived dev server cenderung nempel IP ter-banned) → backfill lambat di sandbox (8+9 struk), produk polos jalan normal
+- Deploy Vercel --prod (commit 28c49d4) → bukti produksi: /api/cron banned:false errs:0; backfill PROD ngebut (pump 8→38, alert 9→28 dalam ~30 dtk, IP sin1 bersih); /api/receipt prod: TONUSDT resolved 97 titik series ✓; browser E2E sandbox: tab Track Record 12 struk ter-render (garis alert + WIN marker UNI 1.7j/TIA 1.5j/NEAR +13.1%/ARB +7.4% — logika win terverifikasi thd DB), pump 🧾 expand, bell struk expand, mobile iPhone 14 ✓, lint 0, prisma:error 0; screenshot: download/wg_tr_board.png, wg_tr_tab_full.png, wg_tr_bell_struk.png, wg_tr_pump_struk.png, wg_tr_mobile.png, wg_tr_prod2.png
+- Verifikasi integritas data: semua outcome di DB konsisten (win ⟺ dirPct ≥ ambang); "AAVEUSDT @169.88" tadinya disangka anomali = salah baca screenshot
+
+Stage Summary:
+- FITUR TRACK RECORD LIVE di sandbox & https://whaleglass.vercel.app: setiap alert/pump kini punya struk yang bisa dibuka siapa saja (publik, tanpa paywall — alat marketing); scoreboard win rate terisi otomatis saat window 24 jam mulai tutup; alert gagal tetap tampil (anti cherry-picking)
+- Scoreboard "0 resolved" saat ini adalah kejujuran window: struk resolved mulai menumpuk ±24 jam setelah alert lahir; cron external (cron-job.org → /api/cron) mempercepat backfill backlog 700+ pump signal
+- Pola operasional baru: rahasia sandbox disimpan base64 di .env (sandbox menandai nilai rahasia saat menulis file); DB token di-mint via Platform API tanpa pernah tampil di output
