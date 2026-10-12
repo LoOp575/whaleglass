@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import Receipt from "./Receipt";
 import { fmtPrice, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
 
 interface PumpRow {
+  id: string;
   symbol: string;
   risePct: number;
   price: number;
@@ -25,6 +27,7 @@ export default function PumpCatcher({
 }) {
   const [rows, setRows] = useState<PumpRow[]>([]);
   const [meta, setMeta] = useState<{ threshold: number; scanned: number; watchlist: number } | null>(null);
+  const [struk, setStruk] = useState<string | null>(null); // key symbol:ts dgn struk terbuka
 
   useEffect(() => {
     let alive = true;
@@ -70,19 +73,24 @@ export default function PumpCatcher({
                 <th className="py-2.5 px-3 font-medium text-right">HARGA</th>
                 <th className="py-2.5 px-3 font-medium text-right hidden md:table-cell">LOW 24J</th>
                 <th className="py-2.5 px-3 font-medium text-right">TERTANGKAP</th>
+                <th className="py-2.5 px-3 font-medium text-right">BUKTI</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-[#8A928A] text-sm">
+                  <td colSpan={6} className="py-10 text-center text-[#8A928A] text-sm">
                     Belum ada pump tertangkap. Scanner baru menyala — pantau terus.
                   </td>
                 </tr>
               )}
-              {rows.map((r) => (
+              {rows.map((r) => {
+                const key = `${r.symbol}:${r.ts}`;
+                const open = struk === key;
+                return (
+                <Fragment key={key}>
                 <tr
-                  key={r.symbol + r.ts}
+                  key={key}
                   onClick={() => {
                     if (r.fresh) {
                       track("unlock_click", "pc-row@pump-catcher");
@@ -111,8 +119,34 @@ export default function PumpCatcher({
                   <td className="py-2.5 px-3 text-right text-[11px] text-[#6A726A]">
                     {r.fresh ? timeAgo(r.ts).replace(" lalu", "") : timeAgo(r.ts)}
                   </td>
+                  <td className="py-2.5 px-3 text-right">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setStruk(open ? null : key);
+                        if (!open) track("receipt_open", `pump@${r.symbol}`);
+                      }}
+                      className={`rounded border px-1.5 py-0.5 text-[10px] transition-colors ${
+                        open
+                          ? "border-[#E7C75B]/60 bg-[#E7C75B]/10 text-[#E7C75B]"
+                          : "border-[#2A302A] text-[#8A928A] hover:border-[#E7C75B]/50 hover:text-[#E7C75B]"
+                      }`}
+                      title="Struk: harga sejak sinyal, puncak, WIN/MISS"
+                    >
+                      🧾
+                    </button>
+                  </td>
                 </tr>
-              ))}
+                {open && (
+                  <tr key={key + "-struk"} className="border-t border-[#1A1E1A] bg-[#0B0D0B]">
+                    <td colSpan={6} className="px-3 py-2">
+                      <Receipt kind="pump" id={r.id} symbol={r.symbol} price={r.price} ts={r.ts} side="long" heightPx={64} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>

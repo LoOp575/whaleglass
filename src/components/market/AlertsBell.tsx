@@ -17,6 +17,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import Receipt from "./Receipt";
 import { fmtPrice, fmtUsd, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
 
@@ -76,6 +77,7 @@ export default function AlertsBell({
   const [seenTs, setSeenTs] = useState(0);
   const [perm, setPerm] = useState<string>("default");
   const [sending, setSending] = useState(false);
+  const [struk, setStruk] = useState<string | null>(null); // id alert dgn struk terbuka
   const maxTs = useRef(0);
   const primed = useRef(false);
 
@@ -257,6 +259,22 @@ export default function AlertsBell({
                 </div>
                 <div className="mt-1 flex items-center gap-3 text-[10px] text-[#5A625A]">
                   {r.price > 0 && <span>harga {fmtPrice(r.price)}</span>}
+                  {r.price > 0 && (
+                    <button
+                      onClick={() => {
+                        setStruk(struk === r.id ? null : r.id);
+                        if (struk !== r.id) track("receipt_open", `bell@${r.symbol}`);
+                      }}
+                      className={`rounded border px-1.5 py-0.5 transition-colors ${
+                        struk === r.id
+                          ? "border-[#E7C75B]/60 bg-[#E7C75B]/10 text-[#E7C75B]"
+                          : "border-[#2A302A] text-[#8A928A] hover:border-[#E7C75B]/50 hover:text-[#E7C75B]"
+                      }`}
+                      title="Bukti performa: harga sejak alert, puncak, WIN/MISS"
+                    >
+                      🧾 struk
+                    </button>
+                  )}
                   {isUsd && r.usd != null && (
                     <span className="ml-auto">
                       {pro ? (
@@ -273,6 +291,11 @@ export default function AlertsBell({
                     </span>
                   )}
                 </div>
+                {struk === r.id && r.price > 0 && (
+                  <div className="mt-1.5">
+                    <Receipt kind="whale" id={r.id} symbol={r.symbol} price={r.price} ts={r.ts} side={r.side} heightPx={60} />
+                  </div>
+                )}
               </div>
             );
           })}

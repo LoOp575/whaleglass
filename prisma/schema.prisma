@@ -36,6 +36,7 @@ model PumpSignal {
   low24     Float
   high24    Float
   ts        Int
+  outcome   String   @default("") // cache "struk": JSON hasil rekonstruksi kline (peak/pnl/win)
   createdAt DateTime @default(now())
 
   @@index([symbol, ts])
@@ -65,6 +66,7 @@ model Alert {
   usd       Float? // entry size in USD (whale_entry)
   price     Float    @default(0)
   dedupe    String   @default("") // symbol:type:key — duplicate guard across restarts
+  outcome   String   @default("") // cache "struk": JSON hasil rekonstruksi kline (peak/pnl/win)
   ts        Int
   createdAt DateTime @default(now())
 

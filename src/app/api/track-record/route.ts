@@ -1,0 +1,70 @@
+import { NextResponse } from "next/server";
+import { after } from "next/server";
+import { kickScanner } from "@/lib/market/scanner";
+import { backfillStep, scoreboard } from "@/lib/market/receipt";
+import { db } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/**
+ * GET /api/track-record — scoreboard publik: seberapa sering alert/pump
+ * kami benar. Agregat dari cache struk (resolved) 7 hari terakhir.
+ * Setiap kunjungan juga memicu backfill bertahap (after) untuk struk
+ * yang belum terhitung — makin sering dibuka, makin lengkap datanya.
+ */
+export async function GET() {
+  kickScanner();
+
+  const sb = await scoreboard();
+  const now = Math.floor(Date.now() / 1000);
+  const since = now - 7 * 24 * 3600;
+
+  // struk terbaru (resolved + running) untuk daftar visual di tab
+  type RecentItem = {
+    kind: "pump" | "whale";
+    id: string;
+    symbol: string;
+    side: string;
+    ts: number;
+    refPrice: number;
+    risePct?: number;
+    receipt: unknown;
+  };
+  let recent: RecentItem[] = [];
+  try {
+    const [pumps, alerts] = await Promise.all([
+      db.pumpSignal.findMany({ where: { ts: { gte: since }, outcome: { not: "" } }, orderBy: { ts: "desc" }, take: 20 }),
+      db.alert.findMany({ where: { ts: { gte: since }, outcome: { not: "" }, price: { gt: 0 } }, orderBy: { ts: "desc" }, take: 20 }),
+    ]);
+    const parsed = (s: string) => {
+      try {
+        const v = JSON.parse(s);
+        return v && !v.err && v.series ? v : null;
+      } catch {
+        return null;
+      }
+    };
+    const items: (RecentItem & { ts2: number })[] = [];
+    for (const p of pumps) {
+      const v = parsed(p.outcome);
+      if (v) items.push({ kind: "pump", id: p.id, symbol: p.symbol, side: "long", ts: p.ts, refPrice: p.price, risePct: p.risePct, receipt: v, ts2: p.ts });
+    }
+    for (const a of alerts) {
+      const v = parsed(a.outcome);
+      if (v) items.push({ kind: "whale", id: a.id, symbol: a.symbol, side: a.side, ts: a.ts, refPrice: a.price, receipt: v, ts2: a.ts });
+    }
+    recent = items.sort((x, y) => y.ts2 - x.ts2).slice(0, 12);
+  } catch {
+    recent = [];
+  }
+
+  // backfill bertahap di luar response — jangan tahan response
+  try {
+    after(() => backfillStep(8).catch(() => {}));
+  } catch {
+    /* di luar request scope — abaikan */
+  }
+
+  return NextResponse.json({ ok: true, scoreboard: sb, recent, ts: now });
+}

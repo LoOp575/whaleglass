@@ -227,6 +227,40 @@ export async function getKlines(
   }
 }
 
+/**
+ * Klines dari startTime tertentu (untuk rekonstruksi "struk" alert):
+ * REST /fapi/v1/klines?startTime=... — tanpa vault fallback (vault harian
+ * tidak presisi untuk window 24 jam; kalau gagal, penelepon yang menangani).
+ */
+export async function getKlinesFrom(
+  symbol: string,
+  interval: string,
+  startTimeSec: number,
+  limit = 300
+): Promise<Kline[]> {
+  const key = `klf:${symbol}:${interval}:${startTimeSec}:${limit}`;
+  const hit = memo.get(key);
+  if (hit && Date.now() - hit.t < 60_000) return hit.data as Kline[];
+  const klines = await paced(() =>
+    fapi<(string | number)[][]>(
+      `/fapi/v1/klines?symbol=${symbol}&interval=${interval}&startTime=${startTimeSec * 1000}&limit=${limit}`
+    ).then((rows) =>
+      rows.map((k) => ({
+        time: Math.floor(Number(k[0]) / 1000),
+        open: parseFloat(String(k[1])),
+        high: parseFloat(String(k[2])),
+        low: parseFloat(String(k[3])),
+        close: parseFloat(String(k[4])),
+        volume: parseFloat(String(k[5])),
+        quote: parseFloat(String(k[7])),
+        takerBuyBase: parseFloat(String(k[9])),
+      }))
+    )
+  );
+  memo.set(key, { t: Date.now(), data: klines });
+  return klines;
+}
+
 export interface Ticker24 {
   symbol: string;
   price: number;

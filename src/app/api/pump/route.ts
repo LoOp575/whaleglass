@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { kickScanner } from "@/lib/market/scanner";
 import { store } from "@/lib/market/store";
+import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,23 @@ export async function GET() {
       ...p,
       fresh: cut - p.ts < 24 * 3600, // fresh signals = the "PRO tease" tier
       ageMin: Math.floor((cut - p.ts) / 60),
+      id: "", // diisi dari DB di bawah (untuk struk)
     }));
+
+  // lampirkan id PumpSignal dari DB (hasil create saat sinyal lahir)
+  // agar kartu bisa minta struk via /api/receipt?kind=pump&id=...
+  try {
+    const since = cut - 7 * 24 * 3600;
+    const dbRows = await db.pumpSignal.findMany({
+      where: { ts: { gte: since } },
+      select: { id: true, symbol: true, ts: true },
+    });
+    const byKey = new Map(dbRows.map((r) => [`${r.symbol}:${r.ts}`, r.id]));
+    for (const r of rows) r.id = byKey.get(`${r.symbol}:${r.ts}`) ?? "";
+  } catch {
+    /* DB down — struk jatuh ke mode params */
+  }
+
   const scanned = st.snaps.size;
   return NextResponse.json({
     rows,

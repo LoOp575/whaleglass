@@ -250,10 +250,14 @@ export async function tickOnce(maxBatch = BATCH) {
 }
 
 async function prune() {
-  const cut = Math.floor(Date.now() / 1000) - 48 * 3600;
+  const now = Math.floor(Date.now() / 1000);
+  const cut = now - 48 * 3600;
+  const cut7d = now - 7 * 24 * 3600;
   try {
     await db.snapshot.deleteMany({ where: { ts: { lt: cut } } });
-    await db.pumpSignal.deleteMany({ where: { ts: { lt: cut } } });
+    // pump signal: retensi flat 7 hari (window track record) — unresolved
+    // tetap disimpan agar backfill struk sempat menghitungnya
+    await db.pumpSignal.deleteMany({ where: { ts: { lt: cut7d } } });
   } catch {
     /* ignore */
   }
