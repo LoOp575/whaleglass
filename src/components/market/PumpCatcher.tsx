@@ -17,6 +17,7 @@ interface PumpRow {
   fresh: boolean;
   ageMin: number;
   sincePct: number | null; // % harga live vs harga saat alert
+  nowPrice: number | null; // harga live sekarang — pasangan "alert → sekarang"
   state: string; // alive | survived | "" (pra-lifecycle); eliminated di-hide server
 }
 
@@ -65,9 +66,11 @@ export default function PumpCatcher({
         <p className="text-sm text-[#C9CEC6] leading-relaxed">
           Scanner memantau setiap token USDT perpetual dan menandai momen harga naik{" "}
           <b className="text-[#96E75B]">≥ {meta?.threshold ?? 3}% dari low 24 jam berjalan</b> — definisi
-          &quot;pump awal&quot; yang sama dengan Pump Catcher. Kolom <b>SEJAK ALERT</b> adalah pergerakan
-          live sejak sinyal tertangkap: hijau = masih di atas harga alert, merah = di bawahnya —
-          ditampilkan jujur apa adanya. Setiap pergerakan = <b>satu episode</b>: kalau harga turun{" "}
+          &quot;pump awal&quot; yang sama dengan Pump Catcher. Setiap baris memuat dua harga:
+          <b className="text-[#E7C75B]"> HARGA ALERT</b> (terkunci saat sinyal tertangkap) dan harga
+          sekarang — berapapun telatnya lo buka HP, tetap terlihat <b>0.97 → 1.00</b> begitu saja.
+          Kolom <b>SEJAK ALERT</b> adalah pergerakan live sejak sinyal: hijau = masih di atas harga
+          alert, merah = di bawahnya. Setiap pergerakan = <b>satu episode</b>: kalau harga turun{" "}
           <b className="text-[#F2555A]">&gt;0,5% di bawah harga alert</b> sebelum 4 jam, barisnya
           otomatis dieliminasi dari feed (struknya tetap tampil di Track Record — anti cherry-picking);
           lolos 4 jam dapat badge <b className="text-[#E7C75B]">SURVIVED</b>. Koin baru memberi sinyal
@@ -92,7 +95,7 @@ export default function PumpCatcher({
                 <th className="py-2.5 px-3 font-medium">TOKEN</th>
                 <th className="py-2.5 px-3 font-medium text-right">RISE DARI LOW</th>
                 <th className="py-2.5 px-3 font-medium text-right">SEJAK ALERT</th>
-                <th className="py-2.5 px-3 font-medium text-right">HARGA</th>
+                <th className="py-2.5 px-3 font-medium text-right text-[#E7C75B]/80">HARGA ALERT</th>
                 <th className="py-2.5 px-3 font-medium text-right hidden md:table-cell">LOW 24J</th>
                 <th className="py-2.5 px-3 font-medium text-right">TERTANGKAP</th>
                 <th className="py-2.5 px-3 font-medium text-right">BUKTI</th>
@@ -142,16 +145,44 @@ export default function PumpCatcher({
                   <td className="py-2.5 px-3 text-right tabular-nums text-[#96E75B] font-semibold">
                     +{r.risePct.toFixed(1)}%
                   </td>
-                  <td className="py-2.5 px-3 text-right tabular-nums text-[11px] font-semibold">
+                  <td className="py-2 px-3 text-right tabular-nums">
                     {r.sincePct === null || r.sincePct === undefined ? (
-                      <span className="text-[#6A726A] font-normal">—</span>
-                    ) : r.sincePct >= 0 ? (
-                      <span className="text-[#96E75B]">+{r.sincePct.toFixed(2)}%</span>
+                      <span className="text-[11px] text-[#6A726A] font-normal">—</span>
                     ) : (
-                      <span className="text-[#F2555A]">{r.sincePct.toFixed(2)}%</span>
+                      <>
+                        <div
+                          className={`text-[11px] font-semibold ${
+                            r.sincePct >= 0 ? "text-[#96E75B]" : "text-[#F2555A]"
+                          }`}
+                        >
+                          {r.sincePct >= 0 ? "+" : ""}
+                          {r.sincePct.toFixed(2)}%
+                        </div>
+                        <div
+                          className="text-[9px] leading-tight"
+                          title={`alert ${fmtPrice(r.price)} → sekarang ${
+                            r.nowPrice != null ? fmtPrice(r.nowPrice) : "?"
+                          }`}
+                        >
+                          {r.nowPrice != null ? (
+                            <>
+                              <span className="text-[#E7C75B]">{fmtPrice(r.price)}</span>
+                              <span className="text-[#6A726A]"> → </span>
+                              <span className="text-[#C9CEC6]">{fmtPrice(r.nowPrice)}</span>
+                            </>
+                          ) : (
+                            <span className="text-[#E7C75B]">{fmtPrice(r.price)}</span>
+                          )}
+                        </div>
+                      </>
                     )}
                   </td>
-                  <td className="py-2.5 px-3 text-right tabular-nums text-[#C9CEC6]">{fmtPrice(r.price)}</td>
+                  <td
+                    className="py-2.5 px-3 text-right tabular-nums text-[#E7C75B]"
+                    title="Harga terkunci saat alert tertangkap (bukan harga sekarang)"
+                  >
+                    {fmtPrice(r.price)}
+                  </td>
                   <td className="py-2.5 px-3 text-right tabular-nums text-[#8A928A] hidden md:table-cell">
                     {fmtPrice(r.low24)}
                   </td>

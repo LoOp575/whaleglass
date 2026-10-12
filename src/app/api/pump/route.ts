@@ -12,6 +12,7 @@ interface PumpRow extends PumpSig {
   ageMin: number;
   id: string; // PumpSignal.id (untuk struk)
   sincePct: number | null; // % harga live vs harga alert
+  nowPrice: number | null; // harga live sekarang (bulk ticker) — pasangan "alert → sekarang"
   state: string; // alive | survived | eliminated (hidden) | "" pra-lifecycle
 }
 
@@ -35,12 +36,14 @@ export async function GET() {
     const t = bulk.get(p.symbol);
     const sincePct =
       t && p.price > 0 ? Math.round(((t.price - p.price) / p.price) * 10000) / 100 : null;
+    const nowPrice = t ? t.price : null;
     return {
       ...p,
       fresh: cut - p.ts < 24 * 3600,
       ageMin: Math.floor((cut - p.ts) / 60),
       id,
       sincePct,
+      nowPrice,
       state,
     };
   };
