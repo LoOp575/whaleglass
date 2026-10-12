@@ -191,3 +191,21 @@ Work Log:
 Stage Summary:
 - Dua fitur live di sandbox (satu infrastruktur bulk ticker): (1) kolom SEJAK ALERT = pola "alert → lonjakan" jadi pajangan otomatis per baris tanpa buka struk — alat konversi; (2) heat map prioritas = deteksi koin panas ±30-60 dtk vs antre ronda belasan menit
 - Belum dideploy ke Vercel (nunggu perintah user); episode lifecycle (diskusi Task 8 sebelumnya) masih menunggu keputusan user
+
+---
+Task ID: 9
+Agent: Super Z (main)
+Task: Deploy Task 8 (SEJAK ALERT + prioritas scan) ke produksi Vercel ("Ya update ke vercel")
+
+Work Log:
+- Git commit "Pump Catcher: live SEJAK ALERT column + hot-coin priority scan"
+- RINTANGAN: vercel --prod pertama timeout 7 mnt (CLI mati sebelum bikin deployment); percobaan ulang nyasar ke project "my-project" (.vercel/project.json auto-link bekas lama, projectId prj_tQD0s8ek...) → 2 deployment BLOCKED di project salah (tidak mengganggu produksi whaleglass)
+- FIX: pkill proses vercel nyangkut → npx vercel link --yes --project whaleglass --scope loop575s-projects → link benar (prj_9AaMLA3K...); efek samping link: CLI menarik env ke .env.local — dipastikan gitignored (aman, tidak ter-commit)
+- Deploy ulang → dpl_8WXEMWuctMefM2siriC3LQq1rpMf READY (whaleglass.vercel.app)
+- Verifikasi produksi: /api/cron banned:false errs:0 scanned 12; /api/pump setelah warm-up 3 tick: 8/8 rows punya sincePct (NEAR +0.03, METIS −0.05 — minus jujur tampil); UI prod via browser: kolom SEJAK ALERT live, sinyal segar tertangkap 1-44 dtk (APTUSDT 1 dtk!) = prioritas scan bekerja di produksi; bell 43 alert mengalir
+- Screenshot: download/wg_sejak_alert_prod.png
+
+Stage Summary:
+- Task 8 LIVE di https://whaleglass.vercel.app: kolom SEJAK ALERT + heat map prioritas scan
+- Pelajaran deploy: setelah restart sesi selalu cek .vercel/project.json (auto-link ke "my-project" = jebakan); link ulang ke whaleglass sebelum deploy
+- Menunggu keputusan user berikutnya: episode lifecycle (buffer -0.5% vs strict, re-arm reset ke base vs blok 24 jam)
