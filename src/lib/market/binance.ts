@@ -284,6 +284,58 @@ export function getTicker(symbol: string): Promise<Ticker24> {
   });
 }
 
+// ---- bulk ticker: SEMUA simbol dalam SATU request (weight 40) ----
+
+export interface BulkTicker {
+  symbol: string;
+  price: number;
+  ch24: number; // % change 24 jam
+  quoteVol: number; // volume quote 24 jam
+}
+
+const gBulk = globalThis as unknown as { __wg_bulk?: { at: number; data: Map<string, BulkTicker> } };
+const BULK_TTL_MS = 20_000;
+
+/**
+ * Ticker 24 jam untuk seluruh simbol futures dalam satu panggilan
+ * (/fapi/v1/ticker/24hr tanpa parameter). Dipakai bersama oleh feed
+ * pump (kolom "sejak alert") dan scanner (heat map prioritas) — cache
+ * global ±20 dtk sehingga banyak request halaman berbagi ≤3 fetch/menit.
+ * Gagal (mis. ban) → cache lama tetap disajikan; map kosong = tidak ada data.
+ */
+export async function getTickersBulk(): Promise<Map<string, BulkTicker>> {
+  const c = (gBulk.__wg_bulk ??= { at: 0, data: new Map() });
+  if (c.data.size && Date.now() - c.at < BULK_TTL_MS) return c.data;
+  try {
+    const raw = await paced(() =>
+      fapi<Record<string, string>[]>("/fapi/v1/ticker/24hr")
+    );
+    const data = new Map<string, BulkTicker>();
+    for (const t of raw) {
+      const price = parseFloat(t.lastPrice);
+      if (!t.symbol || !isFinite(price) || price <= 0) continue;
+      data.set(t.symbol, {
+        symbol: t.symbol,
+        price,
+        ch24: parseFloat(t.priceChangePercent) || 0,
+        quoteVol: parseFloat(t.quoteVolume) || 0,
+      });
+    }
+    if (data.size) {
+      c.data = data;
+      c.at = Date.now();
+    }
+  } catch {
+    /* ban / jaringan — pemanggil memakai cache lama (bisa kosong) */
+  }
+  return c.data;
+}
+
+/** Timestamp (ms) snapshot bulk terakhir — penanda "snapshot baru" bagi heat map. */
+export function bulkAt(): number {
+  return gBulk.__wg_bulk?.at ?? 0;
+}
+
 export interface RatioPoint {
   ts: number; // seconds
   longShortRatio: number;

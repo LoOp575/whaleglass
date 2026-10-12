@@ -16,6 +16,7 @@ interface PumpRow {
   ts: number;
   fresh: boolean;
   ageMin: number;
+  sincePct: number | null; // % harga live vs harga saat alert
 }
 
 export default function PumpCatcher({
@@ -55,7 +56,9 @@ export default function PumpCatcher({
         <p className="text-sm text-[#C9CEC6] leading-relaxed">
           Scanner memantau setiap token USDT perpetual dan menandai momen harga naik{" "}
           <b className="text-[#96E75B]">≥ {meta?.threshold ?? 3}% dari low 24 jam berjalan</b> — definisi
-          &quot;pump awal&quot; yang sama dengan Pump Catcher. Sinyal <b>baru (&lt;24 jam)</b> diberi badge PRO:
+          &quot;pump awal&quot; yang sama dengan Pump Catcher. Kolom <b>SEJAK ALERT</b> adalah pergerakan
+          live sejak sinyal tertangkap: hijau = masih di atas harga alert, merah = di bawahnya —
+          ditampilkan jujur apa adanya. Sinyal <b>baru (&lt;24 jam)</b> diberi badge PRO:
           di sistem aslinya, sinyal real-time berbayar, sinyal lama gratis.
         </p>
         <div className="mt-2 text-[11px] text-[#6A726A]">
@@ -70,6 +73,7 @@ export default function PumpCatcher({
               <tr className="text-left text-[10px] tracking-[0.12em] text-[#8A928A]">
                 <th className="py-2.5 px-3 font-medium">TOKEN</th>
                 <th className="py-2.5 px-3 font-medium text-right">RISE DARI LOW</th>
+                <th className="py-2.5 px-3 font-medium text-right">SEJAK ALERT</th>
                 <th className="py-2.5 px-3 font-medium text-right">HARGA</th>
                 <th className="py-2.5 px-3 font-medium text-right hidden md:table-cell">LOW 24J</th>
                 <th className="py-2.5 px-3 font-medium text-right">TERTANGKAP</th>
@@ -79,7 +83,7 @@ export default function PumpCatcher({
             <tbody>
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-[#8A928A] text-sm">
+                  <td colSpan={7} className="py-10 text-center text-[#8A928A] text-sm">
                     Belum ada pump tertangkap. Scanner baru menyala — pantau terus.
                   </td>
                 </tr>
@@ -112,6 +116,15 @@ export default function PumpCatcher({
                   <td className="py-2.5 px-3 text-right tabular-nums text-[#96E75B] font-semibold">
                     +{r.risePct.toFixed(1)}%
                   </td>
+                  <td className="py-2.5 px-3 text-right tabular-nums text-[11px] font-semibold">
+                    {r.sincePct === null || r.sincePct === undefined ? (
+                      <span className="text-[#6A726A] font-normal">—</span>
+                    ) : r.sincePct >= 0 ? (
+                      <span className="text-[#96E75B]">+{r.sincePct.toFixed(2)}%</span>
+                    ) : (
+                      <span className="text-[#F2555A]">{r.sincePct.toFixed(2)}%</span>
+                    )}
+                  </td>
                   <td className="py-2.5 px-3 text-right tabular-nums text-[#C9CEC6]">{fmtPrice(r.price)}</td>
                   <td className="py-2.5 px-3 text-right tabular-nums text-[#8A928A] hidden md:table-cell">
                     {fmtPrice(r.low24)}
@@ -139,7 +152,7 @@ export default function PumpCatcher({
                 </tr>
                 {open && (
                   <tr key={key + "-struk"} className="border-t border-[#1A1E1A] bg-[#0B0D0B]">
-                    <td colSpan={6} className="px-3 py-2">
+                    <td colSpan={7} className="px-3 py-2">
                       <Receipt kind="pump" id={r.id} symbol={r.symbol} price={r.price} ts={r.ts} side="long" heightPx={64} />
                     </td>
                   </tr>

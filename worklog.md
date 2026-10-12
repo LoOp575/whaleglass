@@ -175,3 +175,19 @@ Stage Summary:
 - FITUR TRACK RECORD LIVE di sandbox & https://whaleglass.vercel.app: setiap alert/pump kini punya struk yang bisa dibuka siapa saja (publik, tanpa paywall — alat marketing); scoreboard win rate terisi otomatis saat window 24 jam mulai tutup; alert gagal tetap tampil (anti cherry-picking)
 - Scoreboard "0 resolved" saat ini adalah kejujuran window: struk resolved mulai menumpuk ±24 jam setelah alert lahir; cron external (cron-job.org → /api/cron) mempercepat backfill backlog 700+ pump signal
 - Pola operasional baru: rahasia sandbox disimpan base64 di .env (sandbox menandai nilai rahasia saat menulis file); DB token di-mint via Platform API tanpa pernah tampil di output
+
+---
+Task ID: 8
+Agent: Super Z (main)
+Task: Pump Catcher upgrade 2-in-1 (user pilih dari menu diskusi: "kolom live SEJAK ALERT" + "prioritas scan koin panas")
+
+Work Log:
+- binance.ts: getTickersBulk() — ticker 24 jam SEMUA simbol futures dalam 1 request (/fapi/v1/ticker/24hr tanpa param, weight 40) via paced queue + cache global 20 dtk (≤3 fetch/menit dibagi semua caller); BulkTicker {symbol, price, ch24, quoteVol}; bulkAt() getter timestamp snapshot; gagal/ban → cache lama/map kosong (degradasi halus)
+- scanner.ts: heat map kecepatan gerak — refreshHeat() bandingkan harga antar snapshot bulk (normalisasi %/menit), top 12 mover = antrean prioritas (HEAT_TTL 90 dtk); tickOnce: hot coins duluan maks setengah slot (floor(maxBatch/2)), sisanya tetap ronda tertua-dulu (coverage 525 koin tidak pernah mati); guard: koin baru discan <60 dtk tidak diborong ulang; heat murni ubah URUTAN, nol sentuh definisi deteksi
+- api/pump/route.ts: join harga live bulk → sincePct = (live − harga alert)/harga alert ×100 per baris (null kalau tidak tersedia)
+- PumpCatcher.tsx: kolom SEJAK ALERT (setelah RISE DARI LOW) — hijau #96E75B / merah #F2555A / strip "—"; minus TETAP ditampilkan (jujur); colSpan 6→7 (empty state + baris struk); paragraf info diupdate jelaskan kolom baru
+- Verifikasi: tsc bersih di 4 file berubah (5 error pre-existing di examples/skills/api-token bukan efek ini — konfirmasi git diff); runtime: /api/pump 104/104 rows punya sincePct, scanner 210→222 scanned dalam 50 dtk, DB mode turso; browser E2E: kolom ter-render, nilai live hijau/merah (FIDAUSDT −0.14%, FLUX +0.05%), sinyal segar tertangkap 42 dtk–2 mnt = bukti prioritas scan bekerja; screenshot download/wg_sejak_alert.png
+
+Stage Summary:
+- Dua fitur live di sandbox (satu infrastruktur bulk ticker): (1) kolom SEJAK ALERT = pola "alert → lonjakan" jadi pajangan otomatis per baris tanpa buka struk — alat konversi; (2) heat map prioritas = deteksi koin panas ±30-60 dtk vs antre ronda belasan menit
+- Belum dideploy ke Vercel (nunggu perintah user); episode lifecycle (diskusi Task 8 sebelumnya) masih menunggu keputusan user

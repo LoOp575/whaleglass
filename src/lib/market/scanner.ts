@@ -9,10 +9,12 @@
  */
 import { db } from "@/lib/db";
 import {
+  bulkAt,
   getCrowdRatio,
   getKlines,
   getOiHist,
   getPerpSymbols,
+  getTickersBulk,
   getTicker,
   getWhaleRatio,
   isBanned,
@@ -144,6 +146,43 @@ const TICK_MS = 30_000; // one tick every 30s (polite on /futures/data limits)
 const BATCH = 6; // symbols per tick
 const PUMP_THRESHOLD = 3; // % rise from 24h low
 
+// ---- heat map: kecepatan gerak menit-terakhir dari snapshot bulk ticker ----
+// Koin yang harganya bergerak paling cepat sejak snapshot sebelumnya
+// didahulukan di tick berikutnya (deteksi pump makin awal). Murni mengubah
+// URUTAN antre — tidak menyentuh definisi deteksi sedikit pun.
+const HEAT_TTL_MS = 90_000; // daftar hot kadaluarsa → balik ke ronda murni
+const HEAT_MAX = 12; // ukuran antrean prioritas
+const gHeat = globalThis as unknown as {
+  __wg_heat?: {
+    prev: Map<string, number>; // harga per simbol dari snapshot sebelumnya
+    prevAt: number; // ms snapshot sebelumnya
+    hot: { s: string; v: number }[]; // v = % per menit (bertanda)
+    hotAt: number; // ms daftar hot terakhir dihitung
+  };
+};
+
+async function refreshHeat(): Promise<void> {
+  const bulk = await getTickersBulk();
+  const at = bulkAt();
+  const h = (gHeat.__wg_heat ??= { prev: new Map(), prevAt: 0, hot: [], hotAt: 0 });
+  if (!bulk.size || !at || at === h.prevAt) return; // cache hit — snapshot sama, tidak ada yang baru
+  const elapsed = h.prevAt ? (at - h.prevAt) / 1000 : 0;
+  if (elapsed >= 10 && h.prev.size) {
+    const entries: { s: string; v: number }[] = [];
+    for (const [sym, t] of bulk) {
+      const p0 = h.prev.get(sym);
+      if (!p0 || p0 <= 0) continue;
+      const v = ((t.price - p0) / p0) * 100 * (60 / elapsed); // normalisasi ke %/menit
+      if (isFinite(v)) entries.push({ s: sym, v });
+    }
+    entries.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    h.hot = entries.slice(0, HEAT_MAX);
+    h.hotAt = Date.now();
+  }
+  h.prev = new Map([...bulk].map(([s, t]) => [s, t.price]));
+  h.prevAt = at;
+}
+
 async function scanSymbol(symbol: string, pumpThreshold: number): Promise<boolean> {
   const st = store();
   try {
@@ -214,6 +253,7 @@ export async function tickOnce(maxBatch = BATCH) {
   st.lastTick = Date.now();
   try {
     if (!st.symbols.length) await (g.__wg_boot ??= bootSymbols());
+    await refreshHeat().catch(() => {}); // murah: 1 bulk request / ≥20 dtk, dibagi dengan route /api/pump
     // rank: never-scanned first (seed order), then oldest scan
     const scored = st.symbols
       .map((s, i) => {
@@ -224,7 +264,28 @@ export async function tickOnce(maxBatch = BATCH) {
       })
       .sort((a, b) => a.ts - b.ts || a.seedRank - b.seedRank);
 
-    const batch = scored.slice(0, maxBatch).map((x) => x.s);
+    // prioritas koin panas: maksimal setengah slot per tick, sisanya tetap
+    // ronda tertua-dulu supaya coverage penuh 500+ koin tidak pernah mati
+    const hotSlots = Math.floor(maxBatch / 2);
+    const hotSet = new Set<string>();
+    const heat = gHeat.__wg_heat;
+    if (heat && Date.now() - heat.hotAt < HEAT_TTL_MS) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      for (const e of heat.hot) {
+        if (hotSet.size >= hotSlots) break;
+        if (!st.symbols.includes(e.s)) continue; // di luar watchlist (delist/double) — lewati
+        const snap = st.snaps.get(e.s);
+        if (snap && nowSec - snap.ts < 60) continue; // baru discan — jangan borong ulang
+        hotSet.add(e.s);
+      }
+    }
+    const batch = [
+      ...hotSet,
+      ...scored
+        .filter((x) => !hotSet.has(x.s))
+        .slice(0, maxBatch - hotSet.size)
+        .map((x) => x.s),
+    ];
     const results: Snap[] = [];
     for (const s of batch) {
       const ok = await scanSymbol(s, PUMP_THRESHOLD);
