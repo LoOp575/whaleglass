@@ -258,3 +258,20 @@ Stage Summary:
 - Warna jadi bahasa desain: emas = harga alert (konsisten dgn garis emas struk), hijau/merah = arah pergerakan
 - Format ini jadi acuan Telegram bot (roadmap): "X: alert 0.97 → now 1.00 (+3.1%)"
 - Screenshot: download/wg_alert_price_local.png, wg_alert_price_prod.png
+
+---
+Task ID: 12
+Agent: Super Z (main)
+Task: Misi user — scan PumpGlass, tangkap semua sistem & rumus (diskusi, repo tidak diubah)
+
+Work Log:
+- pump.glass tidak resolve → domain asli PUMPG LASS.COM (ditemukan via artefak riset lama di repo)
+- Artefak lama dibaca: pumpglass_home/about/pricing.json, pricing_raw/signin_raw/btc_page.html, pg-account.js
+- Live scan 5 halaman: /learn, /smart-money/guide, /pump-catcher, /calculator, /pumping-coins-today (text dump di scripts/pg_live_*.txt)
+- Laporan intel LENGKAP disimpan: download/pumpglass_intel.md (peta 7 produk, semua rumus, gap, backlog eksekusi)
+
+Stage Summary:
+- Rumus kunci tertangkap: pump = rise dari rolling 24h low (GAIN% diukur dari START bukan alert; verifikasi BTW +8242% ✓); whale entry strength Nx = size ÷ rata2 entry whale 7 hari, kanal utama ≥30x; whale = profit $100K+/bln; OI share = size/OI; filter kualitas list = volume >$1M/hari + umur ≥10 hari; taksonomi sebab pump (new money / shorts closing / whales side)
+- Bisnis: $50/129/432 (mo/3mo/yr), USDT TRC20, free=sinyal >24j
+- GAP yang butuh user: akses Pro PumpGlass (untuk bedah UI order book walls, net position, L/S avg history) — sudah ditanyakan
+- Backlog eksekusi disepakati (belum dieksekusi, tunggu gas): 1) kolom sebab+kualitas feed pump, 2) START PRICE+DURATION, 3) halaman koin pumping hari ini (SEO), 4) strength Nx proxy, 5) calculator, 6) heatmap likuidasi
