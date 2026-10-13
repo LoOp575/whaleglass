@@ -1,0 +1,131 @@
+pump
+glass
+.com
+>
+WHALE
+TRACKER
+>
+CHARTS
+NEW
+>
+PUMP CATCHER
+>
+HEATMAP
+NEW
+EN
+GET PRO
+> LIVE
+// scanning all USDT futures
+Pump Catcher
+
+PumpGlass scans every Binance futures pair in real time, catches pumps at the very start and shows how far each one went.
+
+GET ALERTS IN TELEGRAM
+TRACKING NOW
+198
+BEST GAIN 24H
++58.9%
+PAIRS SCANNED
+370
+AT PEAK
+ALL
+24H
+7D
+30D
+SORT: VOLUME
+updated just now
+Tap a token to see where the scanner caught it and how far it went.
+TOKEN	GAIN % I↓	PEAK % I	ALERT PRICE	START PRICE	PRICE NOW	DURATION	VOLUME 24H	OI (USD)	FUNDING
+
+BTW
+	+8242.50%	+8376.73%	0.027733	0.021828	1.8210	130d 8h	$152.0M	$134.7M	-0.0008%
+
+BULLA
+	+1791.32%	+3341.76%	0.005120	0.004030	0.076220	127d	$5.0M	$7.3M	+0.0050%
+
+币安人
+币安人生
+	+1137.70%	+1928.85%	0.056410	0.044300	0.548300	192d 19h	$23.1M	$40.4M	-0.0008%
+
+UB
+	+585.05%	+1258.74%	0.023070	0.018130	0.124200	185d	$5.0M	$2.3M	+0.0050%
+
+MUBARAK
+	+575.43%	+724.01%	0.013450	0.010580	0.071460	73d 11h	$79.8M	$24.7M	+0.0050%
+
+CAP
+	+532.84%	+684.55%	0.019660	0.015470	0.097900	91d 10h	$99.0M	$20.4M	+0.0173%
+
+AIOT
+	+444.13%	+1310.76%	0.012980	0.010220	0.055610	195d 20h	$4.7M	$2.8M	+0.0050%
+
+PUMPBTC
+	+434.65%	+672.15%	0.008870	0.006930	0.037051	4d 6h	$132.5M	n/a	+0.0000%
+
+ZEC
+	+406.32%	+630.12%	294.78	231.99	1174.61	188d 4h	$2.2B	$513.6M	+0.0021%
+
+USELESS
+	+367.35%	+892.37%	0.045790	0.036050	0.168480	53d 17h	$38.8M	$13.2M	+0.0050%
+
+PUMP
+	+328.06%	+490.44%	0.001462	0.001151	0.004927	106d 17h	$301.7M	$101.1M	+0.0033%
+
+TAKE
+	+317.57%	+1438.68%	0.017570	0.013830	0.057750	127d 23h	$2.1M	$4.7M	+0.0050%
+
+LIT
+	+294.46%	+565.16%	1.0616	0.835900	3.2973	146d 5h	$83.4M	$51.8M	+0.0046%
+
+PROM
+	+293.46%	+517.73%	1.6130	1.2690	4.9930	85d 6h	$14.7M	$6.7M	+0.0050%
+
+RLC
+	+292.92%	+511.07%	0.308600	0.242900	0.954400	74d	$106.7M	$11.2M	-0.1300%
+SHOW 15 MORE
+
+These percentages track price movement after detection. They are not trading results. Data: Binance USDT perpetual futures.
+
+Not every caught pump keeps rising: some reverse soon after the alert.
+
+>
+EXPLORE MORE TOOLS
+WHALE TRACKER
+Where futures whales are positioned, compared with the crowd.
+Open ›
+CHARTS
+Live charts with CVD, open interest, net longs and shorts, and whale moves.
+Open ›
+LIQUIDATION HEATMAP
+Liquidation levels, order book walls and whale entries on every pair. Free.
+Open ›
+pumpglass.com
+
+Crypto futures analytics: pump detection, whale positioning and live charts.
+
+TOOLS
+Whale Tracker
+Charts
+Liquidation heatmap
+Pump Catcher
+Pump signals
+Pumping coins today
+Long short ratio
+Funding rates
+Binance delisting
+Pre-IPO stocks
+Futures calculator
+PRO
+Pricing
+Sign in
+ABOUT
+What is PumpGlass
+Learn
+Terms of Use
+Privacy Policy
+support@pumpglass.com
+COMMUNITY
+@pumpglas
+Telegram
+© 2026 PumpGlass
+Not financial advice

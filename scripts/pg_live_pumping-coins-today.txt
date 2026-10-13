@@ -1,0 +1,188 @@
+pump
+glass
+.com
+>
+WHALE
+TRACKER
+>
+CHARTS
+NEW
+>
+PUMP CATCHER
+>
+HEATMAP
+NEW
+EN
+GET PRO
+Pumping coins today
+Binance futures, Oct 13. Updated just now
+
+Crypto is down today. Bitcoin is -1.9%, only 40 of 523 pairs are green. The biggest gainer despite that is GTC, +40.7%.
+
+RSR +22%
+GTC +41%
+CT +17%
+Every coin on Binance futures, by 24h change
+743 pairs scanned
+Top gainers 24h
+Pumping in the last hour
+Falling today
+1
+GTC
+GTCUSDT
+40.7%
+$450.7M
+New money: positions +78% in 24h
+2
+RSR
+RSRUSDT
+21.7%
+$546.4M
+New money: positions +469% in 24h
+3
+CT
+CTUSDT
+16.8%
+$40.9M
+2.0% below the 24h high
+4
+SAFE
+SAFEUSDT
+15.0%
+$31.2M
+New money: positions +106% in 24h
+5
+SKL
+SKLUSDT
+14.9%
+$36.9M
+Whales short $1.3M, long $307K
+6
+BTW
+BTWUSDT
+10.8%
+$152.0M
+Whale shorts losing $9.3M
+7
+STX
+STXUSDT
+7.6%
+$56.5M
+Whale shorts losing $199K
+Show all
+Stocks, gold and oil
+
+Binance futures on stocks and commodities. They move slower than coins: for them 3-5% in a day is already a big move.
+
+Top gainers 24h
+Pumping in the last hour
+Falling today
+1
+SKDD
+SKDDUSDT
+17.5%
+$9.3M
+Whales long $159K, short $52K
+2
+SOXS
+SOXSUSDT
+14.0%
+$332.1M
+Whales short $9.7M, long $2.2M
+3
+SQQQ
+SQQQUSDT
+4.8%
+$13.5M
+Main market closed, futures only
+4
+Shopify
+SHOPUSDT
+4.3%
+$1.2M
+Whales long $499K, short $44K
+5
+Meta
+METAUSDT
+2.8%
+$110.5M
+Whale shorts losing $458K
+6
+Natural Gas
+NATGASUSDT
+2.6%
+$119.8M
+Trading at the 24h high
+7
+Oil
+CLUSDT
+2.4%
+$797.9M
+1.5% below the 24h high
+8
+Salesforce
+CRMUSDT
+1.9%
+$1.9M
+Whales short $336K, long $26K
+
+Lists show pairs with more than $1M daily volume and coins listed for at least 10 days. Not every pump keeps going. Open a coin to see its chart, open interest and what whales are doing.
+
+What is behind a pump
+New money. Price and open interest grow together: traders open new positions, and the move has fuel.
+Shorts closing. Price goes up while positions shrink: short sellers buy back to cut losses. Such moves are sharp but often short.
+Whales on one side. If big traders hold most of their money in longs, the move has large accounts behind it. If they are short against the pump, be careful.
+
+Where leverage sits on each coin is on its liquidation heatmap. Whale positions on every pair are in the Smart Money tracker.
+
+Questions
+What coins are pumping today?
+
+Right now the biggest gainers on Binance futures are GTC (+40.7%), RSR (+21.7%), CT (+16.8%), SAFE (+15.0%), SKL (+14.9%). The list on this page updates every minute.
+
+Why is crypto down today?
+
+Crypto is down today. Bitcoin is -1.9%, only 40 of 523 pairs are green. The biggest gainer despite that is GTC, +40.7%. Next to each coin on this page is the main reason behind its move: new money, shorts closing or whales on one side.
+
+Will the pump keep going?
+
+Nobody knows for sure, but the data shows what the move is built on. If new positions keep opening and whales are on the same side, the move has fuel. If it runs only on shorts closing, or the crowd is already all long, the fuel is running out: there is nobody left to buy, and any pullback hits leveraged positions. That is what the line next to each coin shows, and the liquidation heatmap shows where the crowd's leverage sits.
+
+How often is this list updated?
+
+Every minute. Prices come from Binance futures, positions and open interest from data PumpGlass collects around the clock.
+
+What is a pump and dump?
+
+A pump is a sharp price rise in a short time. A pump and dump is when the rise is followed by an equally sharp fall. Today this is most often a coin where most of the supply sits with a small group of holders and little is in free circulation. The spot price is cheap to move, on futures short liquidations speed the rise up, the crowd joins with leverage on the way up, holders sell into that demand, and the price falls, taking the longs with it. The data helps tell a real rise from this: what happens to positions, which side whales are on and where the crowd's leverage sits.
+
+pumpglass.com
+
+Crypto futures analytics: pump detection, whale positioning and live charts.
+
+TOOLS
+Whale Tracker
+Charts
+Liquidation heatmap
+Pump Catcher
+Pump signals
+Pumping coins today
+Long short ratio
+Funding rates
+Binance delisting
+Pre-IPO stocks
+Futures calculator
+PRO
+Pricing
+Sign in
+ABOUT
+What is PumpGlass
+Learn
+Terms of Use
+Privacy Policy
+support@pumpglass.com
+COMMUNITY
+@pumpglas
+Telegram
+© 2026 PumpGlass
+Not financial advice

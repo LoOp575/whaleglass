@@ -1,0 +1,676 @@
+
+======================================================================
+== HOME (pumpglass_home.json) — 3902 chars
+======================================================================
+PumpGlass | Smart Money Tracker: Binance Futures Whale Positions
+ pumpglass.com
+ >Smart MoneyTrackerNEW
+ >ChartsNEW
+ >Pump CatcherNEW
+ >HeatmapNEW
+ ENEnglishРусскийTürkçeTiếng ViệtEspañolBahasa IndonesiaDeutschFrançais한국어日本語Portuguêsالعربية
+GET PROPRO
+ ALL TOKENS
+ Whale positions93,22349,959 long / 43,264 short
+ 1/4
+ Smart Money Tracker
+ See where whales hold and open positions on Binance futures.
+ Open a token file
+ >
+ Open
+ Try: STRKUSDT, CHIPUSDT, TIAUSDT
+ Whales vs crowd
+i
+ Share of open positions on all Binance USDT perpetuals. Whale positions are re-scanned every few minutes, faster on active tokens, and each token file shows when it was last scanned. Gap is the difference between whales and the crowd. * fewer than 10 whales on a token, smart traders shown instead.
+ Biggest gap
+ Whales most long
+ Whales most short
+ Whales changed most 24h
+ Most PnL long
+ Most PnL short
+ Swipe left for full data →
+ PUMPGLASSpumpglass.com/smart-money
+ TokenWhales long iCrowd longGap iSmart long iPnL long iPnL shortWhales 24h agoPrice24h
+ BYDUSDT
+ 5% 
+ 81% 
+ 76
+ 9%
+ -$620
+ +$61K
+ 4%
+ 9.6700
+ -0.1%
+ GIGADEVUSDT
+ 3% 
+ 77% 
+ 75
+ 13%
+ -$175
+ +$91K
+ 6%
+ 49.5800
+ +0.9%
+ KUAISHOUUSDT
+ 4% 
+ 78% 
+ 74
+ 7%
+ +$299
+ +$96K
+ 3%
+ 3.8030
+ -0.5%
+ ZHIPUUSDT
+ 10% 
+ 82% 
+ 71
+ 14%
+ -$48K
+ +$3.38M
+ 10%
+ 80.6700
+ +0.2%
+ BTWUSDT
+ 96% 
+ 25% 
+ 71
+ 95%
+ +$83.08M
+ -$1.94M
+ 87%
+ 1.5886
+ +1.2%
+ HK0700USDT
+ 14% 
+ 84% 
+ 69
+ 25%
+ +$13K
+ +$252K
+ 13%
+ 428.00
+ +0.1%
+ AIAUSDT
+ 6% 
+ 75% 
+ 69
+ 9%
+ +$43K
+ -$697K
+ 6%
+ 0.08308
+ +0.6%
+ ASTSUSDT
+ 4% 
+ 73% 
+ 69
+ 34%
+ -$444
+ +$38K
+ 9%
+ 51.0100
+ -0.1%
+ TEMUSDT
+ 2% 
+ 69% 
+ 67
+ 4%
+ -$85
+ +$29K
+ 3%
+ 70.7000
+ -0.7%
+ MEITUANUSDT
+ 8% 
+ 74% 
+ 66
+ 11%
+ -$2K
+ +$26K
+ 5%
+ 9.1800
+ -0.2%
+ IONQUSDT
+ 2% 
+ 67% 
+ 66
+ 13%
+ -$226
+ +$28K
+ 2%
+ 40.0300
+ +0.2%
+ SAMSUNGUSDT
+ 6% 
+ 71% 
+ 65
+ 11%
+ -$2K
+ +$119K
+ 14%
+ 193.37
+ +0.8%
+ CSOPSAMSUNG2LUSDT
+ 7% 
+ 71% 
+ 64
+ 15%
+ -$304
+ +$21K
+ 8%
+ 9.1300
+ +1.4%
+ OKLOUSDT
+ 11% 
+ 73% 
+ 63
+ 18%
+ -$892
+ +$57K
+ 12%
+ 34.7000
+ +0.1%
+ TWSTUSDT
+ 11% 
+ 72% 
+ 62
+ 21%
+ -$6
+ +$7K
+ 12%
+ 160.84
+ +0.1%
+ ALLUSDT
+ 14% 
+ 75% 
+ 61
+ 17%
+ +$717
+ -$920
+ 60%
+ 0.6681
+ +1.1%
+ MARAUSDT
+ 8% 
+ 69% 
+ 61
+ 9%
+ -$2K
+ +$26K
+ 8%
+ 9.7300
+ +0.3%
+ VRTUSDT
+ 14% 
+ 75% 
+ 61
+ 28%
+ -$2K
+ +$7K
+ 15%
+ 243.07
+ -0.1%
+ PENGUSDT
+ 91% 
+ 31% 
+ 60
+ 90%
+ +$13K
+ -$788
+ 85%
+ 76.8500
+ +1.0%
+ POPMARTUSDT
+ 6% 
+ 65% 
+ 58
+ 8%
+ +$91
+ +$10K
+ 6%
+ 19.3400
+ +0.3%
+ Show 20 more
+ Whales: the largest and most profitable traders. Smart traders: profitable traders with smaller positions. Crowd: everyone else trading the pair. This is positioning data, not a forecast.
+Binance futures whale positions
+The Smart Money Tracker shows how the largest profitable traders on Binance USDT perpetual futures are positioned: the share of whale positions that are long, their average entry prices and how that compares with the crowd of regular accounts.
+Open any token to see its whale file, the history of whale moves and new positions on a live chart.
+Crypto futures chartsPump Catcher
+Popular tokens:BTC whalesETH whalesMAGIC whalesSTRK whalesNEAR whalesSOL whalesZEC whalesUS whalesWLD whalesHYPE whalesXRP whalesRLC whales
+ >Explore more tools
+ Pump Catcher
+Tokens the scanner caught at the start of a move, and how far they went.
+ Open ›
+ Smart Money Tracker
+Where futures whales are positioned, compared with the crowd.
+ Open ›
+ Charts
+Live charts with CVD, open interest, net longs and shorts, and whale moves.
+ Open ›
+ Liquidation Heatmap
+Where liquidations sit on every pair. Order book walls and whale entries in Pro.
+ Open ›
+ pumpglass.com
+ Crypto futures analytics: pump detection, whale positioning and live charts.
+ Tools
+ Smart Money Tracker
+ Charts
+ Liquidation heatmap
+ Pump Catcher
+ Pump signals
+ Pumping coins today
+ Position calculator
+ Pro
+ Pricing
+ Sign in
+ About
+ What is PumpGlass
+ Learn
+ Terms of Use
+ Privacy Policy
+ support@pumpglass.com
+ Community
+ @pumpglas
+ Telegram
+ © 2026 PumpGlassNot financial advice
+
+======================================================================
+== ABOUT (pumpglass_about.json) — 6233 chars
+======================================================================
+What is PumpGlass: whale positions, live charts and a pump scanner
+ pumpglass.com
+ >Smart MoneyTrackerNEW
+ >ChartsNEW
+ >Pump CatcherNEW
+ >HeatmapNEW
+ ENEnglishРусскийTürkçeTiếng ViệtEspañolBahasa IndonesiaDeutschFrançais한국어日本語Portuguêsالعربية
+What is PumpGlass
+Crypto futures analytics. Free to start, no account needed.
+PumpGlass shows where large, consistently profitable traders open positions on crypto
+futures, how their positioning differs from the crowd, and when a token starts an abnormal move.
+Everything is built on exchange data, not on lines drawn from price.
+Most tools on the market are calculated from price itself, so they always follow it.
+PumpGlass works the other way round: it starts from positions and order flow, the things that
+move price in the first place. You can see a large long being opened while price is still flat,
+or a crowd that is heavily short into a rising market.
+What is inside
+Smart Money Tracker
+Type any USDT perpetual and you get the current picture for that token: what share of whales
+is long, what share of the crowd is long, average entry prices, position sizes, unrealized profit,
+and how all of it changed over the past week. Under the price chart, the Whale entries panel marks
+the moments when large traders opened longs or shorts, with the size of each entry.
+Open the Smart Money Tracker
+Charts
+A full futures chart with the data layers that matter: whale entries, whales versus crowd,
+open interest in contracts, net longs and net shorts, CVD, liquidations, funding and volume.
+Drawing tools, a measuring ruler and a position tool are built in, so you can work on the chart
+without switching to another terminal.
+Open Charts
+Liquidation Heatmap
+A free liquidation map for every Binance USDT futures pair, including gold, oil and tokenized stocks. It shows where leveraged positions would be liquidated, estimated from open interest. In Pro, a second tab shows the real limit orders resting in the order book, with average entry prices of whales drawn on top. The biggest levels are marked with their size in dollars.
+Open the Liquidation Heatmap
+Pump Catcher
+A scanner that watches every USDT perpetual on futures in real time and flags the moment a token
+starts an unusual move: a rise from its rolling 24 hour low beyond a set threshold. Each signal page
+keeps the full history of that move, so you can look back at what happened after the alert.
+Open Pump Catcher
+The terms, in plain words
+ Whales
+ The largest and most consistently profitable traders on futures. Their positions are tracked
+ as a group, not as individual accounts.
+ Smart traders
+ Profitable traders with smaller positions than whales. Useful on tokens where only a few
+ whales are present.
+ Crowd
+ Everyone else trading the same pair. The gap between whales and crowd is usually more
+ telling than either number on its own.
+ Whale entries
+ New positions opened by whales inside a candle, long or short, with the size in dollars.
+ Closures are excluded, so this is buying and selling pressure from large money, not net change.
+ Open interest
+ The number of open contracts on the pair. Rising open interest with rising price means new
+ longs are being opened, not shorts closing.
+ CVD
+ Cumulative volume delta: taker buys minus taker sells, added up over time. Rising CVD with
+ flat price means buyers are being absorbed by a seller.
+ Liquidations
+ Forced closes of leveraged positions. Clusters of them often mark the end of a move or the
+ fuel that drives one.
+ Order book
+ All limit orders waiting to be filled at each price. Orders much larger than those around them are called walls.
+How people use it
+ As confirmation for their own setup: a large whale long into a range or a pullback.
+ To avoid crowded trades: when whales and crowd are positioned the same way, there is little
+ fuel left in the move.
+ To see who is trapped: a heavily short crowd while price holds means shorts become fuel.
+ To review a move afterwards: whether large money was already in before the pump started.
+Popular tokens
+ BTCETH
+ SOLXRP
+ DOGEBNB
+ HYPEPENGU
+Questions
+ What is free and what is in Pro?
+ The Smart Money Tracker, the charts, the liquidation heatmap and the history of past signals are free and need no account. PumpGlass Pro adds live whale entries and moves, fresh Pump Catcher catches, the order book heatmap, whale average entries on the map and alerts in Telegram.
+ Which exchange does the data come from?
+ Binance USDT-M perpetual futures, the largest futures market in crypto. Prices stream live,
+ positioning data updates every few minutes.
+ Does PumpGlass predict where price will go?
+ No, and no tool can. PumpGlass shows what large traders are doing right now and how the
+ crowd is positioned against them. That is context for your own decision, not a forecast.
+ What does the liquidation heatmap show?
+ Where leveraged positions would be liquidated if price reached a level, estimated from changes in open interest and common leverage, and where real limit orders sit in the order book. It shows where size sits, not where price will go.
+ How often does the data update?
+ Price is live. Whale and crowd positioning refreshes every few minutes. Open interest,
+ CVD and liquidations update continuously through the day.
+ Do I need an account?
+ Not for the free sections: open any token page and the data is there. For PumpGlass Pro you sign in with Telegram or Google.
+ Does PumpGlass have a token?
+ No. PumpGlass has not issued and does not plan to issue any token or coin. Any token named PumpGlass is not ours. Official links: pumpglass.com, @pumpglass on X, @PumpGlassbot and @PumpGlassWhalesBot in Telegram.
+ Where does PumpGlass come from?
+ PumpGlass is an independent project. The people behind it trade futures themselves and use
+ the same data every day, which is why it is built the way it is.
+ pumpglass.com
+ Crypto futures analytics: pump detection, whale positioning and live charts.
+ Tools
+ Smart Money Tracker
+ Charts
+ Liquidation heatmap
+ Pump Catcher
+ Pump signals
+ Pumping coins today
+ Position calculator
+ Pro
+ Pricing
+ Sign in
+ About
+ What is PumpGlass
+ Learn
+ Terms of Use
+ Privacy Policy
+ support@pumpglass.com
+ Community
+ @pumpglas
+ Telegram
+ © 2026 PumpGlassNot financial advice
+
+======================================================================
+== PRICING(json) (pumpglass_pricing.json) — 3125 chars
+======================================================================
+PumpGlass Pro: plans and pricing | pumpglass.com
+ pumpglass.com
+ >Smart MoneyTrackerNEW
+ >ChartsNEW
+ >Pump CatcherNEW
+ >HeatmapNEW
+ PumpGlass Pro
+ Unlock every Pro tool: whale entries on futures, pump alerts and personal alerts in Telegram.
+ What you get
+Pump alerts in TelegramThe moment a pump starts.
+Whale alerts in TelegramWhen a whale opens an unusually large position.
+Whale entries on every chartWhere big money went in, and at what price.
+Full access to the siteEvery tool on the site, nothing locked.
+ Choose your plan
+MONTHLY$50/mo$50Most popular3 MONTHS$43/mo · -14%$150$129YEARLY$36/mo · -28%$600$432
+ GET 3 MONTHS
+ Pay with USDT (TRC20)No account neededNo auto-renewalOpens the moment payment confirms
+ Free vs Pro
+What you see today, and what Pro adds on top.
+Free$0
+Profrom $36/mo
+ CHARTS
+Price, open interest, CVD, funding, liquidations
+Whales vs crowd
+Where whales open and close positions
+Whale net position
+Whale average entry history
+ SMART MONEY TRACKER
+Whale positions on every token
+Rankings: biggest gap, most long, most short
+ PUMP CATCHER
+Alerts
+Older than 24h
+All, in real time
+ HEATMAP
+Liquidation map
+Order book walls
+Whale average entries on the map
+ TELEGRAM ALERTS
+Whale entry channel: only unusual entries
+Pump Catcher channel
+Personal alerts with your own filters
+You have it now
+GET PRO
+ Questions
+ How are whale entries different from onchain alerts?Onchain alerts show token transfers between wallets. They can't tell a buy from a sell or from someone just moving funds between their own addresses. Whale entries show real positions opened on Binance futures: where the money went and how much.
+How do I get alerts after paying?Tap Connect Telegram on the page after payment. One tap in our bot turns on the whale entry channel, the Pump Catcher channel and your personal alerts.
+Do I need an account?No. Pro opens in the browser you paid from. Sign in with Telegram or Google only when you want Pro on another device.
+How do I pay with USDT?Pick a plan and send USDT on TRON (TRC20) to the address shown. Pro opens automatically as soon as the payment confirms on the blockchain.
+Does it renew automatically?No. Nothing is ever charged without you. We remind you in Telegram before your plan ends.
+How do I extend my plan?Tap Renew in your account menu or in the bot. New days are added to your current end date, so nothing is lost.
+Paid but Pro is not active?Message @PumpGlassbot and send the TXID of your payment. If the payment is on the blockchain, access is granted.
+Can I use Pro on several devices?Yes. Sign in with the same Telegram or Google on each device and Pro opens there too.
+ More questions? Message @PumpGlassbot
+PumpGlass shows market data. It is not financial advice.
+ pumpglass.com
+ Crypto futures analytics: pump detection, whale positioning and live charts.
+ Tools
+ Smart Money Tracker
+ Charts
+ Liquidation heatmap
+ Pump Catcher
+ Pump signals
+ Pumping coins today
+ Position calculator
+ Pro
+ Pricing
+ Sign in
+ About
+ What is PumpGlass
+ Learn
+ Terms of Use
+ Privacy Policy
+ support@pumpglass.com
+ Community
+ @pumpglas
+ Telegram
+ © 2026 PumpGlassNot financial advice
+
+======================================================================
+== PRICING(raw) (pricing_raw.html) — 3121 chars
+======================================================================
+PumpGlass Pro: plans and pricing | pumpglass.com
+ pumpglass.com
+ >Smart MoneyTrackerNEW
+ >ChartsNEW
+ >Pump CatcherNEW
+ >HeatmapNEW
+ PumpGlass Pro
+ Unlock every Pro tool: whale entries on futures, pump alerts and personal alerts in Telegram.
+ What you get
+Pump alerts in TelegramThe moment a pump starts.
+Whale alerts in TelegramWhen a whale opens an unusually large position.
+Whale entries on every chartWhere big money went in, and at what price.
+Full access to the siteEvery tool on the site, nothing locked.
+ Choose your plan
+MONTHLY$50/mo$50Most popular3 MONTHS$43/mo · -14%$150$129YEARLY$36/mo · -28%$600$432
+ GET 3 MONTHS
+ Pay with USDT (TRC20)No account neededNo auto-renewalOpens the moment payment confirms
+ Free vs Pro
+What you see today, and what Pro adds on top.
+Free$0
+Profrom $36/mo
+ CHARTS
+Price, open interest, CVD, funding, liquidations
+Whales vs crowd
+Where whales open and close positions
+Whale net position
+Whale average entry history
+ SMART MONEY TRACKER
+Whale positions on every token
+Rankings: biggest gap, most long, most short
+ PUMP CATCHER
+Alerts
+Older than 24h
+All, in real time
+ HEATMAP
+Liquidation map
+Order book walls
+Whale average entries on the map
+ TELEGRAM ALERTS
+Whale entry channel: only unusual entries
+Pump Catcher channel
+Personal alerts with your own filters
+You have it now
+GET PRO
+ Questions
+ How are whale entries different from onchain alerts?Onchain alerts show token transfers between wallets. They can't tell a buy from a sell or from someone just moving funds between their own addresses. Whale entries show real positions opened on Binance futures: where the money went and how much.
+How do I get alerts after paying?Tap Connect Telegram on the page after payment. One tap in our bot turns on the whale entry channel, the Pump Catcher channel and your personal alerts.
+Do I need an account?No. Pro opens in the browser you paid from. Sign in with Telegram or Google only when you want Pro on another device.
+How do I pay with USDT?Pick a plan and send USDT on TRON (TRC20) to the address shown. Pro opens automatically as soon as the payment confirms on the blockchain.
+Does it renew automatically?No. Nothing is ever charged without you. We remind you in Telegram before your plan ends.
+How do I extend my plan?Tap Renew in your account menu or in the bot. New days are added to your current end date, so nothing is lost.
+Paid but Pro is not active?Message @PumpGlassbot and send the TXID of your payment. If the payment is on the blockchain, access is granted.
+Can I use Pro on several devices?Yes. Sign in with the same Telegram or Google on each device and Pro opens there too.
+ More questions? Message @PumpGlassbot
+PumpGlass shows market data. It is not financial advice.
+ pumpglass.com
+ Crypto futures analytics: pump detection, whale positioning and live charts.
+ Tools
+ Smart Money Tracker
+ Charts
+ Liquidation heatmap
+ Pump Catcher
+ Pump signals
+ Pumping coins today
+ Position calculator
+ Pro
+ Pricing
+ Sign in
+ About
+ What is PumpGlass
+ Learn
+ Terms of Use
+ Privacy Policy
+ [email protected]
+ Community
+ @pumpglas
+ Telegram
+ © 2026 PumpGlassNot financial advice
+
+======================================================================
+== SIGNIN (signin_raw.html) — 901 chars
+======================================================================
+Sign in | pumpglass.com
+ pumpglass.com
+ >Smart MoneyTrackerNEW
+ >ChartsNEW
+ >Pump CatcherNEW
+ >HeatmapNEW
+Sign in to PumpGlass
+Use Telegram or Google. Pro opens on any device you sign in from.
+Continue with TelegramOpen Telegram
+Scan with your phone camera to sign in
+Telegram DesktopTelegram Web
+Tap Start in the bot, then come back to this page. It updates by itself.
+Sign-in did not complete. Try again.
+By continuing, you agree to the Terms of Use and Privacy Policy.
+Lost access? Message @PumpGlassbot
+ pumpglass.com
+ Crypto futures analytics: pump detection, whale positioning and live charts.
+ Tools
+ Smart Money Tracker
+ Charts
+ Liquidation heatmap
+ Pump Catcher
+ Pump signals
+ Pumping coins today
+ Position calculator
+ Pro
+ Pricing
+ Sign in
+ About
+ What is PumpGlass
+ Learn
+ Terms of Use
+ Privacy Policy
+ [email protected]
+ Community
+ @pumpglas
+ Telegram
+ © 2026 PumpGlassNot financial advice
+
+======================================================================
+== BTC TOKEN PAGE (btc_page.html) — 2430 chars
+======================================================================
+BTC Whale Positions: Long vs Short, Whales vs Crowd | PumpGlass
+ pumpglass.com
+ >Smart MoneyTrackerNEW
+ >ChartsNEW
+ >Pump CatcherNEW
+ >HeatmapNEW
+ ALL TOKENS
+ loading totals
+ Smart Money Tracker
+ See where whales hold and open positions on Binance futures.
+ Open a token file
+ >
+ Open
+ Try: BTCUSDT
+ Whales vs crowd
+i
+ Share of open positions on all Binance USDT perpetuals. Whale positions are re-scanned every few minutes, faster on active tokens, and each token file shows when it was last scanned. Gap is the difference between whales and the crowd. * fewer than 10 whales on a token, smart traders shown instead.
+ Biggest gap
+ Whales most long
+ Whales most short
+ Whales changed most 24h
+ Most PnL long
+ Most PnL short
+ Swipe left for full data →
+ PUMPGLASSpumpglass.com/smart-money
+ decrypting positions
+ Show 20 more
+ Whales: the largest and most profitable traders. Smart traders: profitable traders with smaller positions. Crowd: everyone else trading the pair. This is positioning data, not a forecast.
+BTC whale positioning
+As of Oct 10, 2026 23:32 UTC, whales on BTC futures are 69% long while the crowd is 60% long. A week ago whales were 82% long.
+Average entry of long whales: $82,106.65. Average entry of short whales: $81,574.95. BTC price $83,008.90, +0.6% in 24 hours.
+This page tracks where the largest profitable traders on BTCUSDT are positioned, how whale positions changed over time and how they compare with the crowd.
+BTC chart: open interest and CVDBTC liquidation heatmapAll tokens
+More tokens:ETH whalesMAGIC whalesSTRK whalesNEAR whalesSOL whalesZEC whalesUS whalesWLD whalesHYPE whalesXRP whales
+ >Explore more tools
+ Pump Catcher
+Tokens the scanner caught at the start of a move, and how far they went.
+ Open ›
+ Smart Money Tracker
+Where futures whales are positioned, compared with the crowd.
+ Open ›
+ Charts
+Live charts with CVD, open interest, net longs and shorts, and whale moves.
+ Open ›
+ Liquidation Heatmap
+Where liquidations sit on every pair. Order book walls and whale entries in Pro.
+ Open ›
+ pumpglass.com
+ Crypto futures analytics: pump detection, whale positioning and live charts.
+ Tools
+ Smart Money Tracker
+ Charts
+ Liquidation heatmap
+ Pump Catcher
+ Pump signals
+ Pumping coins today
+ Position calculator
+ Pro
+ Pricing
+ Sign in
+ About
+ What is PumpGlass
+ Learn
+ Terms of Use
+ Privacy Policy
+ [email protected]
+ Community
+ @pumpglas
+ Telegram
+ © 2026 PumpGlassNot financial advice

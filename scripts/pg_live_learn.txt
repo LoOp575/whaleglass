@@ -1,0 +1,94 @@
+pump
+glass
+.com
+>
+WHALE
+TRACKER
+>
+CHARTS
+NEW
+>
+PUMP CATCHER
+NEW
+>
+HEATMAP
+NEW
+EN
+GET PRO
+> LEARN
+How to read crypto market data
+
+Learn to read real market data, not just indicators: liquidation maps, whale positions, the order book, OI, funding, CVD and more. For spot and futures traders.
+
+All
+Liquidations
+Order book
+Open interest & funding
+Whales
+Pumps
+Futures basics
+NEW · FUTURES BASICS · 8 MIN READ
+Binance gold futures: what to know before trading gold with 100x leverage
+
+How Binance gold futures work: up to 100x leverage, funding every 4 hours, weekend trading, whale vs crowd positions and liquidations on XAUUSDT.
+
+Read the guide ›
+FUTURES BASICS · 8 MIN READ
+CLUSDT: how to trade oil on Binance futures and where leverage gets wiped out
+
+How CLUSDT, the WTI oil futures on Binance, works: up to 100x leverage, funding every 4 hours, weekends, liquidation heatmap and whales vs the crowd.
+
+LIQUIDATIONS · 10 MIN READ
+Gold liquidation heatmap (XAUUSDT): how to read it
+
+How to read the XAUUSDT liquidation heatmap: where leverage sits, why big players care about these levels, cascades, order book walls and whale entries. Free.
+
+LIQUIDATIONS · 6 MIN READ
+Silver liquidation heatmap (XAGUSDT): where leverage gets wiped out in a sharp move
+
+How to read the XAGUSDT silver liquidation heatmap: where leverage sits, why silver is riskier than gold, whales vs crowd and the order book. October 10 data.
+
+FUTURES BASICS · 8 MIN READ
+TSLAUSDT: how to trade Tesla stock on Binance futures and what happens when the exchange is closed
+
+How TSLAUSDT, the Tesla stock futures on Binance, works: leverage, funding, trading while Nasdaq is closed, liquidation heatmap and whales vs the crowd.
+
+TOOLS USED IN THE GUIDES
+Liquidation heatmap
+Liquidation levels, the order book and average whale entries for every Binance futures pair.
+Charts
+Price with open interest, CVD, funding and whales against the crowd.
+Smart Money Tracker
+Where whales are positioned against the crowd, token by token.
+Pump Catcher
+Tokens caught at the start of a move, and how far they went.
+pumpglass.com
+
+Crypto futures analytics: pump detection, whale positioning and live charts.
+
+TOOLS
+Whale Tracker
+Charts
+Liquidation heatmap
+Pump Catcher
+Pump signals
+Pumping coins today
+Long short ratio
+Funding rates
+Binance delisting
+Pre-IPO stocks
+Futures calculator
+PRO
+Pricing
+Sign in
+ABOUT
+What is PumpGlass
+Learn
+Terms of Use
+Privacy Policy
+support@pumpglass.com
+COMMUNITY
+@pumpglas
+Telegram
+© 2026 PumpGlass
+Not financial advice

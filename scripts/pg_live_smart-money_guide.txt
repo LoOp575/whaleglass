@@ -1,0 +1,74 @@
+pump
+glass
+.com
+EN
+How to read PumpGlass Whale Entries alerts
+
+Whales are Binance futures traders with $100K+ profit over the last month, by the exchange's own criteria. When they suddenly open a position much larger than usual for a token, an alert comes. We show where big money is entering. The trading decision is yours.
+
+An alert, step by step: GRASS
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+1
+Direction.
+🟢 whales opened a long, 🔴 whales opened a short.
+2
+Token and size.
+GRASSUSDT, whales added $565K to their positions in one go.
+3
+Entry strength: 76x.
+The entry is 76 times bigger than a usual whale entry on this token. The usual entry is based on all whale entries over the last 7 days. The main channel gets entries from 30x; in personal alerts you can set the threshold lower or higher.
+4
+Share of open interest: 4.15%.
+Entry size compared with all open positions on the token. The bigger the share, the more visible the entry is to the market.
+5
+Price.
+Price at the moment of the alert and its change over the last hour: 0.6052, +5.5% in an hour.
+6
+Whales against the crowd.
+Whales are 83% long, regular traders 63%. Shows how both sides are positioned right now.
+7
+Arrow on the chart.
+The candle where whales entered, with the size and strength of the entry.
+8
+Bar in the Whale opens panel.
+The same entry on the whale volume panel: green bars are long entries, red are short. You can see how much it stands out from usual activity.
+9
+Whale average prices (L avg and S avg).
+Dotted lines: the average price at which whales hold longs and shorts. If the price is above L avg, whale longs are in profit.
+10
+Buttons under the alert.
+Chart opens the token chart, Guide opens this page, Filters opens your personal alert settings.
+
+If whales keep adding to the same token within an hour, lines with the new entries and the total appear under the alert.
+
+How many alerts
+
+The main channel gets 40-50 alerts a day on average, depending on the market. In personal alerts the number depends on your filters; the panel shows an estimate per day right away.
+
+Good to know
+Whales are not always right.
+A whale entry is a strong hint, not a guarantee. Use it together with your own analysis.
+The move doesn't always start right away.
+The price can first go against the entry and only then in its direction.
+Whales often aim for a few percent.
+A big long doesn't mean the price will multiply, and a big short doesn't mean the token goes to zero.
+Where in the move whales entered matters.
+After a strong rise or drop, the move may already be running out.
+Check the token's history.
+Tap Chart under the alert: past whale entries are marked on the chart. See what the price did after them on this token.
+Personal alerts
+
+Get alerts right in the bot, tuned to you: only longs or only shorts, your own entry strength threshold, a minimum size, only chosen tokens or all except the ones you don't need. Tap Filters under any alert.
+
+Set up filters
+
+Questions? Write to the bot @PumpGlassWhalesBot.
