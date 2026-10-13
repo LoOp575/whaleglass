@@ -1,0 +1,173 @@
+pump
+glass
+.com
+>
+WHALE
+TRACKER
+>
+CHARTS
+>
+PUMP CATCHER
+>
+HEATMAP
+EN
+GET PRO
+PUMPGLASS
+pumpglass.com/smart-money
+BTCUSDT
+83466.8 +0.8% 24h
+Most whales are long, 68% of them in profit
+WHALE ALERTS
+Who is long right now
+share of open positions, the rest is short. scanned 16:21 UTC
+Whales
+i
+67%
+7d ago 83%
+Smart traders
+i
+66%
+7d ago 82%
+Crowd
+i
+56%
+7d ago 49%
+Whale positions
+438 long whales
+Position size
+$1.82B
+Avg entry
+82,448.4
+Unrealized PnL
++$22.23M
+In profit
+69%
+Longs go negative
+price down 1.2%
+236 short whales
+Position size
+$905.39M
+Avg entry
+82,315.1
+Unrealized PnL
+-$12.49M
+In profit
+32%
+Back to break even
+price down 1.4%
+Historycandle = 15m, scroll left for more
+15M
+1H
+4H
+1D
+1W
+MONO
+HOLLOW
+SOLID
+FULLSCREEN
+13 OCT 16:15 UTC (latest)
+STREAM // whales 11m ago
+	
+	
+
+
+
+	
+	
+
+
+
+	
+	
+
+	
+	
+BTCUSDT
+O 83416.7 H 83576.1 L 83416.7 C 83473.4
+Whale opens
+i
+PRO
+whales long %
+crowd long %
+i
+whales 67% long, crowd 56% long
+See where whales open new positions, live
+UNLOCK PRO
+How to read this chart
+Charts by TradingView
+Timelinelast 30 days
+6 Oct 17:25
+Crowd turned long.
+6 Oct 12:45
+Crowd turned short.
+5 Oct 14:40
+Crowd turned long.
+5 Oct 00:30
+Crowd turned short.
+show all 10
+>
+EXPLORE MORE TOOLS
+OPEN
+OPEN
+OPEN
+OPEN
+OPEN
+OPEN
+OPEN
+OPEN
+BTC WHALE POSITIONING
+
+Bitcoin (BTC coin) is a crypto in the payments category. Circulating supply is 19.8M BTC, a market cap of about $1.7T at the current price. BTC perpetual futures have traded on Binance since Sep 08, 2019, 24h futures volume $13.8B.
+
+As of Oct 13, 2026 16:21 UTC, whales on BTC futures are 67% long while the crowd is 56% long. A week ago whales were 83% long.
+
+Average entry of long whales: $82,448.39. Average entry of short whales: $82,315.14. BTC price $83,466.40, +0.8% in 24 hours.
+
+This page tracks where the largest profitable traders on BTCUSDT are positioned, how whale positions changed over time and how they compare with the crowd.
+
+BTC chart: open interest and CVD
+BTC liquidation heatmap
+Long short ratio of all coins
+Funding rates of all coins
+All tokens
+More tokens:
+ETH whales
+SOL whales
+SOXL whales
+ZEC whales
+XAU whales
+SNDK whales
+SKHYNIX whales
+NEAR whales
+KORU whales
+XRP whales
+pumpglass.com
+
+Crypto futures analytics: pump detection, whale positioning and live charts.
+
+TOOLS
+Whale Tracker
+Charts
+Liquidation heatmap
+Pump Catcher
+Pump signals
+Pumping coins today
+Long short ratio
+Funding rates
+Binance delisting
+Pre-IPO stocks
+Futures calculator
+PRO
+Pricing
+Sign in
+ABOUT
+What is PumpGlass
+Learn
+Terms of Use
+Privacy Policy
+support@pumpglass.com
+COMMUNITY
+@pumpglas
+Telegram
+© 2026 PumpGlass
+Not financial advice

@@ -1,0 +1,247 @@
+pump
+glass
+.com
+>
+SMART MONEY
+TRACKER
+>
+CHARTS
+NEW
+>
+PUMP CATCHER
+NEW
+>
+HEATMAP
+NEW
+EN
+GET PRO
+Crypto Funding Rates
+Binance Futures, 523 pairs. Updated just now
+
+Funding is +0.0050% on the median coin: longs pay shorts. It is negative on 82 pairs and above 0.05% on 1. The most negative is BLUR -0.4964% every 4h.
+
+Funding rate of every Binance futures pair, read every minute, with its interval, the change over a day and the 7 day average.
+
+Next funding, 8h pairs
+07:27:51
+Next funding, 4h pairs
+03:27:51
+Next funding, 1h pairs
+00:27:51
+Most negative now: shorts pay longs
+BLUR
+-0.496%
+RSR
+-0.382%
+CTK
+-0.286%
+ARC
+-0.247%
+SKL
+-0.197%
+OGN
+-0.101%
+Most positive now: longs pay shorts
+ESPORTS
++0.161%
+TRUTH
++0.048%
+TAC
++0.031%
+POWER
++0.031%
+AGT
++0.028%
+JELLYJELLY
++0.028%
+Most negative
+Most positive
+Changed most 24h
+7 day average
+Gold, oil, stocks
+#
+Coin
+24h
+Funding rate now
+Every
+APR
+24h Δ
+7d avg
+Crowd long
+1
+BLUR
+BLURUSDT
+35.4%
+-0.4964%
+4h
+-1,087%
+-0.486%
+-0.241%
+53%
+2
+RSR
+RSRUSDT
+11.3%
+-0.3823%
+8h
+-419%
++1.192%
+-1.181%
+57%
+3
+CTK
+CTKUSDT
+26.8%
+-0.2863%
+4h
+-627%
++1.144%
+-0.770%
+50%
+4
+ARC
+ARCUSDT
+51.4%
+-0.2474%
+4h
+-542%
+-0.252%
+-0.024%
+63%
+5
+SKL
+SKLUSDT
+4.1%
+-0.1970%
+4h
+-431%
+-0.022%
+-0.242%
+64%
+6
+OGN
+OGNUSDT
+0.1%
+-0.1009%
+4h
+-221%
++0.063%
+-0.128%
+52%
+7
+RLC
+RLCUSDT
+6.3%
+-0.0752%
+4h
+-165%
++0.022%
+-0.125%
+47%
+8
+AVA
+AVAUSDT
+3.6%
+-0.0702%
+4h
+-154%
+-0.073%
+-0.001%
+53%
+9
+MINA
+MINAUSDT
+6.2%
+-0.0605%
+8h
+-66%
+-0.010%
+-0.060%
+45%
+10
+IOTX
+IOTXUSDT
+5.1%
+-0.0476%
+8h
+-52%
+-0.023%
+-0.006%
+72%
+Show all
+
+Lists: pairs with more than $1M daily volume, coins listed for at least 10 days. Funding rate: the payment between longs and shorts at the next settlement, as a share of position size. APR: the current rate repeated for a year. 7d avg: average of hourly readings over 7 days. Binance only.
+
+What is the funding rate
+
+Perpetual futures have no expiry, so exchanges keep their price close to spot with funding: a small payment between longs and shorts every 8 hours (on some pairs every 4 hours or every hour). When the rate is positive, longs pay shorts. When it is negative, shorts pay longs. The exchange takes nothing.
+
+Positive, +0.01%
+
+You hold a $1,000 long. Every 8 hours you pay $0.10 to shorts. With 10x leverage on $100 margin that is 0.1% of your margin each time.
+
+Negative, -0.20%
+
+You hold a $1,000 long on a pair that pays every 4 hours. Each time shorts pay you $2.00. Six times a day that is $12, or 12% of $100 margin.
+
+Negative funding
+
+A negative rate means futures trade below the index and more traders want to be short than the market can hold at that price. Shorts pay to keep their positions open. Deep negative funding usually sits next to a crowded short side: compare it with the long short ratio and see on the liquidation heatmap where those shorts would be forced out.
+
+Questions
+Which coins have the most negative funding rate right now?
+
+On Binance futures the most negative funding is on BLUR -0.4964%, RSR -0.3823%, CTK -0.2863%, ARC -0.2474%, SKL -0.1970%: shorts pay longs there. The highest positive rates are on ESPORTS +0.1605%, TRUTH +0.0483%, TAC +0.0314%. The table above updates every minute.
+
+What is the funding rate in crypto?
+
+A periodic payment between traders holding long and short positions on a perpetual futures contract. It keeps the futures price close to the spot price: when futures trade above spot the rate is positive and longs pay, when they trade below it turns negative and shorts pay.
+
+How is the funding rate calculated?
+
+Binance adds an interest part, 0.01% per 8 hours on most pairs, to a premium part that measures how far the futures price trades above or below the index during the period. The result is limited by a cap and a floor set for each pair. Your payment is the rate times your position size at the settlement moment.
+
+When is funding paid on Binance?
+
+Most pairs settle every 8 hours, at 00:00, 08:00 and 16:00 UTC. Some pairs settle every 4 hours or every hour, and Binance can shorten the interval when the rate stays extreme. You pay or receive funding only if a position is open at the settlement moment; the countdown above shows the time left.
+
+What does a high or negative funding rate mean?
+
+High positive funding means longs pay a lot to stay in: the long side is crowded. Negative funding means the short side is crowded and shorts pay longs. Neither tells where the price goes next, but a crowded side often sits next to clusters of liquidations, which is why this page links the long short ratio and the heatmap.
+
+Where does the data come from?
+
+From Binance USDT-M futures, read every minute for every pair. The page covers Binance only, other exchanges are not included. The 24h change and the 7 day average come from hourly readings PumpGlass stores.
+
+Who is long and short on each pair is on the long short ratio page, liquidation levels on the heatmap, whale positions in the Crypto Whale Tracker.
+
+pumpglass.com
+
+Crypto futures analytics: pump detection, whale positioning and live charts.
+
+TOOLS
+Smart Money Tracker
+Charts
+Liquidation heatmap
+Pump Catcher
+Pump signals
+Pumping coins today
+Long short ratio
+Funding rates
+Binance delisting
+Pre-IPO stocks
+Futures calculator
+PRO
+Pricing
+Sign in
+ABOUT
+What is PumpGlass
+Learn
+Terms of Use
+Privacy Policy
+support@pumpglass.com
+COMMUNITY
+@pumpglas
+Telegram
+© 2026 PumpGlass
+Not financial advice

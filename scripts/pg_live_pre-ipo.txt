@@ -1,0 +1,148 @@
+pump
+glass
+.com
+>
+SMART MONEY
+TRACKER
+>
+CHARTS
+NEW
+>
+PUMP CATCHER
+NEW
+>
+HEATMAP
+NEW
+EN
+GET PRO
+Pre-IPO stocks on Binance
+Live prices of companies before their IPO. Updated just now
+
+Trading before their IPO on Binance futures right now: OpenAI, Anthropic, Moonshot AI, Oura.
+
+O
+OpenAI
+OPENAIUSDT · ChatGPT maker
+PRE-IPO
+$1,650.42
+-1.78%
+Volume 24h
+$9.1M
+Funding
++0.0050%
+Crowd long
+52%
+A
+Anthropic
+ANTHROPICUSDT · Claude maker
+PRE-IPO
+$1,991.18
+-1.96%
+Volume 24h
+$7.5M
+Funding
++0.0050%
+Crowd long
+73%
+MA
+Moonshot AI
+MOONSHOTUSDT · Kimi maker
+PRE-IPO
+$67.20
++0.67%
+Volume 24h
+$321.6K
+Funding
++0.0050%
+Crowd long
+65%
+O
+Oura
+OURAUSDT · Oura Ring maker
+PRE-IPO
+$48.96
+-0.04%
+Volume 24h
+$290.3K
+Funding
++0.0050%
+Crowd long
+57%
+After the IPO
+
+These companies traded here as pre-IPO contracts and are now listed. The contract stays and follows the share price.
+
+S
+SpaceX
+SPCXUSDT
+$158.12
+-4.10%
+IPO Jun 12, 2026, Nasdaq
+How pre-IPO contracts work
+Price before the IPO
+
+The contract follows the expected share price of the company. It moves with trading on Binance and with public signals: funding rounds, reported valuations, IPO news.
+
+Not a share
+
+You trade a USDT-margined perpetual contract with leverage and funding payments. It gives no ownership, votes or dividends, and a position can be liquidated.
+
+At the IPO
+
+After the listing the contract follows the public share price. If the IPO is postponed or cancelled, Binance announces a delisting in advance and settles positions.
+
+Data: Binance USDT-M futures. The price on this page is the price of the contract, not an official share price. Not financial advice.
+
+Questions
+What are pre-IPO stocks on Binance?
+
+They are perpetual futures on companies that are not listed on a stock exchange yet; Binance marks them Pre-IPO. The price is set by trading and follows the expected share price, you get no shares.
+
+Which companies can I trade before the IPO?
+
+Right now on Binance futures: OpenAI, Anthropic, Moonshot AI, Oura. This page reads the Binance contract list every hour and adds a new company as soon as it appears.
+
+Do I own shares when I buy a pre-IPO contract?
+
+No. It is a USDT-margined derivative: no ownership, votes or dividends. The contract is not affiliated with the company.
+
+What happens at the IPO?
+
+The contract switches to follow the public share price. SpaceX was the first: SPCXUSDT traded on Binance before the IPO, and since SpaceX listed on Nasdaq on 12 June 2026 it follows the SPCX share price.
+
+Is this the same as pre-IPO investing?
+
+No. Pre-IPO investing usually means buying private shares through funds or secondary platforms, often only for accredited investors, and holding them until the IPO. A pre-IPO perpetual is a leveraged contract on the price with no shares behind it.
+
+Other live pages: funding rates, long short ratio and the Binance delisting list.
+
+pumpglass.com
+
+Crypto futures analytics: pump detection, whale positioning and live charts.
+
+TOOLS
+Smart Money Tracker
+Charts
+Liquidation heatmap
+Pump Catcher
+Pump signals
+Pumping coins today
+Long short ratio
+Funding rates
+Binance delisting
+Pre-IPO stocks
+Futures calculator
+PRO
+Pricing
+Sign in
+ABOUT
+What is PumpGlass
+Learn
+Terms of Use
+Privacy Policy
+support@pumpglass.com
+COMMUNITY
+@pumpglas
+Telegram
+© 2026 PumpGlass
+Not financial advice

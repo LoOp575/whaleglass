@@ -1,0 +1,116 @@
+pump
+glass
+.com
+>
+WHALE
+TRACKER
+>
+CHARTS
+>
+PUMP CATCHER
+>
+HEATMAP
+NEW
+EN
+GET PRO
+Crypto futures charts with whale positions, CVD, net longs, net shorts and open interest
+>
+BTCUSDT
+83453.0 +0.7% 24h
+5M
+15M
+1H
+4H
+1D
+1W
+INDICATORS
+13 OCT 16:30 UTC (latest)
+STREAM // whales 11m ago
+SOLID
+	
+	
+
+
+
+	
+	
+
+
+
+	
+	
+
+	
+	
+BTCUSDT
+O 83473.4 H 83523.5 L 83442.1 C 83453.1
+Whale opens
+i
+PRO
+whales long %
+crowd long %
+i
+whales 67% long, crowd 56% long
+See where whales open new positions, live
+UNLOCK PRO
+How to read this chart
+Charts by TradingView
+>
+EXPLORE MORE TOOLS
+OPEN
+OPEN
+OPEN
+OPEN
+OPEN
+OPEN
+OPEN
+OPEN
+CRYPTO FUTURES CHARTS
+
+Live charts for Binance USDT perpetual futures: price, cumulative volume delta, open interest in contracts, estimated net longs and net shorts, and whale positioning from the Smart Money Tracker.
+
+Whale Tracker
+Pump Catcher
+Popular charts:
+BTC chart
+ETH chart
+SOL chart
+SOXL chart
+ZEC chart
+XAU chart
+SNDK chart
+SKHYNIX chart
+NEAR chart
+KORU chart
+XRP chart
+SPCX chart
+pumpglass.com
+
+Crypto futures analytics: pump detection, whale positioning and live charts.
+
+TOOLS
+Whale Tracker
+Charts
+Liquidation heatmap
+Pump Catcher
+Pump signals
+Pumping coins today
+Long short ratio
+Funding rates
+Binance delisting
+Pre-IPO stocks
+Futures calculator
+PRO
+Pricing
+Sign in
+ABOUT
+What is PumpGlass
+Learn
+Terms of Use
+Privacy Policy
+support@pumpglass.com
+COMMUNITY
+@pumpglas
+Telegram
+© 2026 PumpGlass
+Not financial advice

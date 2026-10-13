@@ -1,0 +1,406 @@
+pump
+glass
+.com
+>
+SMART MONEY
+TRACKER
+>
+CHARTS
+NEW
+>
+PUMP CATCHER
+NEW
+>
+HEATMAP
+NEW
+EN
+GET PRO
+Binance delisting list
+Binance spot and USDT-M futures. Updated 55 min ago
+
+No delisting is announced right now. The last one was 1000000BOB on 2026-10-05. Coins with the Monitoring Tag: 34.
+
+Delisting soon
+0
+
+Since announcement: price change from the moment the delisting was announced.
+
+#
+Coin
+Price, 24h
+Delist in
+Since announcement
+Whales vs crowd
+
+No delisting is announced right now.
+
+Monitoring Tag
+coins Binance flags as high risk
+
+Binance reviews these coins regularly. Delisted coins usually come from this list, but the tag is not a decision.
+
+#
+Coin
+Price, 24h
+7d
+Volume 24h
+1
+GTC
+GTCUSDT
+0.2405
+-18.1%
++28.3%
+$345.0M
+2
+STX
+STXUSDT
+0.4216
++6.1%
++11.3%
+$98.9M
+3
+BLUR
+BLURUSDT
+0.01162
+-36.1%
+-44.9%
+$54.5M
+4
+AVA
+AVAUSDT
+0.2422
++2.5%
+-1.5%
+$26.9M
+5
+WIF
+WIFUSDT
+0.2062
+-3.4%
+-17.8%
+$22.1M
+6
+MOVR
+MOVRUSDT
+1.505
+-9.6%
+-24.2%
+$18.3M
+7
+LSK
+LSKUSDT
+0.2079
+-1.9%
+-20.1%
+$17.3M
+8
+SYN
+SYNUSDT
+0.1930
++6.2%
++4.3%
+$11.2M
+9
+JASMY
+JASMYUSDT
+0.004820
+-2.8%
+-9.4%
+$10.8M
+10
+ARK
+ARKUSDT
+0.1920
+-2.5%
+-11.4%
+$7.1M
+11
+NOM
+NOMUSDT
+0.001918
+-7.4%
+-21.7%
+$5.1M
+12
+DODO
+DODOUSDT
+0.01980
+-2.3%
++4.9%
+$4.7M
+13
+SCR
+SCRUSDT
+0.02359
+-7.9%
+-15.1%
+$3.9M
+14
+BICO
+BICOUSDT
+0.01734
+-3.2%
+-18.4%
+$3.2M
+15
+MOVE
+MOVEUSDT
+0.008546
+-4.3%
+-14.9%
+$3.1M
+16
+HEI
+HEIUSDT
+0.1200
+-0.2%
+-12.5%
+$2.6M
+17
+SOPH
+SOPHUSDT
+0.003243
+-6.8%
+-15.3%
+$2.5M
+18
+RESOLV
+RESOLVUSDT
+0.01771
+-2.7%
+-7.4%
+$2.4M
+19
+ACT
+ACTUSDT
+0.009909
+-3.6%
+-10.5%
+$2.3M
+20
+EPIC
+EPICUSDT
+0.4422
+-3.2%
+-15.4%
+$2.3M
+21
+VELODROME
+VELODROMEUSDT
+0.03907
+-1.2%
++6.4%
+$2.2M
+22
+CVC
+CVCUSDT
+0.02423
+-2.1%
+-22.7%
+$2.1M
+23
+TOWNS
+TOWNSUSDT
+0.001708
+-5.1%
+-20.0%
+$2.0M
+24
+RARE
+RAREUSDT
+0.01511
+-1.9%
+-10.6%
+$2.0M
+25
+AWE
+AWEUSDT
+0.06461
+-4.6%
+-4.5%
+$1.9M
+26
+PORTAL
+PORTALUSDT
+0.01514
+-5.4%
+-16.1%
+$1.8M
+27
+TLM
+TLMUSDT
+0.001333
+-4.2%
+-14.4%
+$1.7M
+28
+GNS
+GNSUSDT
+0.4830
++32.3%
++14.2%
+$1.6M
+29
+COOKIE
+COOKIEUSDT
+0.01104
+-5.8%
+-16.9%
+$1.2M
+30
+GLMR
+GLMRUSDT
+0.009363
+-12.4%
+-15.7%
+$1.0M
+31
+FTT
+FTTUSDT
+0.2554
++1.5%
+-1.8%
+$604.7K
+32
+QI
+QIUSDT
+0.002684
++1.7%
+-8.6%
+$444.7K
+33
+QUICK
+QUICKUSDT
+0.01006
+-0.4%
+-5.9%
+$171.4K
+34
+QKC
+QKCUSDT
+0.002580
+-1.4%
+-8.0%
+$125.6K
+Past Binance delistings
+last 90 days
+#
+Coin
+Delisted
+30 days before delist
+1
+1000000BOB
+Futures
+Oct 5, 2026
+-43.0%
+2
+PROMPT
+Futures
+Oct 5, 2026
+-14.8%
+3
+PUMPBTC
+Futures
+Oct 5, 2026
++206%
+4
+STG
+Futures
+Sep 24, 2026
+-19.3%
+5
+ICX
+Futures
+Aug 26, 2026
+-34.4%
+6
+SCRT
+Futures
+Aug 26, 2026
+-67.5%
+7
+STORJ
+Futures
+Aug 26, 2026
+-47.1%
+8
+ACX
+Futures
+Aug 7, 2026
+-0.8%
+9
+HFT
+Futures
+Aug 7, 2026
++155%
+10
+VANRY
+Futures
+Aug 7, 2026
+-49.7%
+11
+VIC
+Futures
+Aug 7, 2026
+-27.6%
+Show all delistings
+
+PumpGlass shows the Binance schedule as published. Check the official Binance announcement before you act. Not financial advice.
+
+Questions
+Which coins will Binance delist?
+
+No delisting is announced right now. The last Binance delisting on this page: 1000000BOB, 2026-10-05. Coins with the Monitoring Tag, the group Binance reviews most closely: GTC, STX, BLUR, AVA, WIF, MOVR, LSK, SYN, JASMY, ARK, NOM, DODO.
+
+What happens to my futures position when Binance delists a coin?
+
+Before the delist time Binance stops new positions, then closes every open position at the settlement price at the stated time. If you want to choose your exit price, close the position yourself before that.
+
+What happens to spot coins in my wallet?
+
+Spot trading stops at the delist time and the coin can no longer be traded on Binance. Withdrawals usually stay open for some weeks after, the exact date is in the Binance announcement.
+
+What is the Binance Monitoring Tag?
+
+A label Binance puts on coins with higher volatility and risk than others. Binance reviews these coins more often, and delisted coins usually come from this group, but the tag itself is not a delisting decision.
+
+How early does Binance announce a delisting?
+
+Usually one to two weeks before. This page reads the Binance schedule every hour, so a new delisting shows up here within an hour of the announcement.
+
+Where does the data come from?
+
+From Binance: the official spot delisting schedule, the futures contract list with delist dates and the Monitoring Tag on binance.com. A coin is listed only when it leaves Binance spot completely or its USDT-M perpetual closes.
+
+Other live pages: funding rates, long short ratio, the liquidation heatmap and whale positions in the Crypto Whale Tracker.
+
+pumpglass.com
+
+Crypto futures analytics: pump detection, whale positioning and live charts.
+
+TOOLS
+Smart Money Tracker
+Charts
+Liquidation heatmap
+Pump Catcher
+Pump signals
+Pumping coins today
+Long short ratio
+Funding rates
+Binance delisting
+Pre-IPO stocks
+Futures calculator
+PRO
+Pricing
+Sign in
+ABOUT
+What is PumpGlass
+Learn
+Terms of Use
+Privacy Policy
+support@pumpglass.com
+COMMUNITY
+@pumpglas
+Telegram
+© 2026 PumpGlass
+Not financial advice

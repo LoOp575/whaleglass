@@ -1,0 +1,2 @@
+410 Gone
+nginx/1.24.0 (Ubuntu)

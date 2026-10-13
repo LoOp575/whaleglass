@@ -1,0 +1,165 @@
+pump
+glass
+.com
+>
+WHALE
+TRACKER
+>
+CHARTS
+>
+PUMP CATCHER
+>
+HEATMAP
+EN
+GET PRO
+Crypto liquidation heatmap, liquidation map and liquidity heatmap
+QUSDT
+0.04192
++35.6% 24h
+WHALES AVG
+12H
+24H
+3D
+7D
+contrast
+RESET
+LIQUIDATIONS
+ORDER BOOK
+$7K
+$62K+
+whales long avg
+whales short avg
+price
+Liquidations below price $757K
+above $1.1M
+Biggest clusters: 0.04378 +4.5% $197K, 0.03621 -13.6% $127K, 0.04778 +14.0% $174K, 0.03220 -23.1% $137K
+How to read the map
+Bright bands. They show where a lot is concentrated at a price: on Liquidations the estimated size that would be liquidated there, on Order book the real limit orders waiting there. Brighter means bigger. On Order book a band is brighter the longer the orders stayed there.
+Now column. The bars on the right are the same layer at this moment, level by level. A longer bar means more size at that price; the brightest bars are the levels that stand out.
+Dashed lines. Average entry prices of whales: blue for longs, red for shorts, from Binance data. Turn them off with the Whales button.
+Candles. The price. A level disappears once a candle wick trades through it. On narrow screens the price is a white line.
+Updates by itself. The price in the header is live from Binance; the map, the order book and the whale lines refresh every minute. No need to reload the page.
+Dollar scale. Above the map on the right: how many dollars sit in one 0.25% level for the dimmest colour and for the brightest. It follows the contrast slider.
+Tags on the price scale. The biggest levels with their size in dollars. A dotted line runs from each across the chart.
+Estimated liquidations
+low
+high
+
+Bright bands are price levels where leveraged positions would be liquidated. They are estimated from changes in open interest and the leverage traders commonly use, so treat them as where the fuel sits, not as a fact. A level disappears once price has traded through it. Dashed lines are the average entry prices of whales from Binance data.
+
+>
+EXPLORE MORE TOOLS
+OPEN
+OPEN
+OPEN
+OPEN
+OPEN
+OPEN
+OPEN
+OPEN
+LIQUIDATION HEATMAP FOR BTC AND ALL COINS
+
+Open the liquidation heatmap of any Binance USDT futures pair: crypto, gold, oil or tokenized stocks. Type a ticker above or pick one of the popular maps below. Free, without sign up.
+
+The BTC liquidation heatmap estimates where leveraged positions on Binance futures would be closed out. Within 15% of the price $83,499.10 it shows about $646.6M below and $876.5M above. The largest clusters: $79,889.15 (-4.3%, $111.1M), $80,691.05 (-3.4%, $74.5M), $86,534.25 (+3.6%, $126.5M), $85,674.29 (+2.6%, $120.7M).
+
+The BTC order book heatmap shows real limit orders on Binance futures, summed in 0.25% steps. Walls that stand out right now: $72,839.29 (-12.8%, $18.4M), 3.6x the book around it; $98,040.85 (+17.4%, $40.4M), 7.1x the book around it.
+
+Whales on Binance futures hold BTC longs at an average entry of $82,448.39 and shorts at an average entry of $82,315.14.
+
+The map shows where size sits, not where the price will go. It updates every minute.
+
+BTC chart: open interest and CVD
+BTC whale positions
+POPULAR HEATMAPS
+Crypto:
+BTC
+ETH
+SOL
+ZEC
+NEAR
+XRP
+HYPE
+DOGE
+STRK
+SUI
+ENA
+UNI
+BNB
+GTC
+WLD
+S
+PUMP
+1000PEPE
+OGN
+BTW
+ADA
+RSR
+FIL
+W
+AVAX
+DOS
+BAT
+QNT
+LINK
+TAO
+Commodities:
+XAU
+CL
+XAG
+BZ
+NATGAS
+COPPER
+XPT
+XPD
+Stocks and indices:
+SOXL
+SNDK
+SKHYNIX
+KORU
+SPCX
+MU
+SKHY
+SOXS
+SNXX
+INTC
+MSTR
+CRCL
+SAMSUNG
+NVDA
+DRAM
+EWY
+META
+GOOGL
+QQQ
+TSLA
+pumpglass.com
+
+Crypto futures analytics: pump detection, whale positioning and live charts.
+
+TOOLS
+Whale Tracker
+Charts
+Liquidation heatmap
+Pump Catcher
+Pump signals
+Pumping coins today
+Long short ratio
+Funding rates
+Binance delisting
+Pre-IPO stocks
+Futures calculator
+PRO
+Pricing
+Sign in
+ABOUT
+What is PumpGlass
+Learn
+Terms of Use
+Privacy Policy
+support@pumpglass.com
+COMMUNITY
+@pumpglas
+Telegram
+© 2026 PumpGlass
+Not financial advice

@@ -1,0 +1,224 @@
+pump
+glass
+.com
+>
+SMART MONEY
+TRACKER
+>
+CHARTS
+NEW
+>
+PUMP CATCHER
+NEW
+>
+HEATMAP
+NEW
+EN
+GET PRO
+Crypto Long Short Ratio
+Binance Futures, 523 pairs. Updated just now
+
+The crowd is 62% long on the median coin, while whales hold 59% of their positions long. The crowd leans long on 432 pairs and short on 89.
+
+The long/short ratio of all accounts on every Binance futures pair, next to where whales stand. Refreshed every minute.
+
+20%
+30%
+40%
+50%
+60%
+70%
+80%
+90%
+Each dot is a coin, placed by the share of accounts in longs
+crowd median
+whales median
+Crowd most long
+Crowd most short
+Whales vs crowd
+Changed most 24h
+Gold, oil, stocks
+#
+Coin
+24h
+Long / short ratio, all accounts
+24h Δ
+Whales long
+Gap
+1
+MYX
+MYXUSDT
+4.3%
+84% L
+5.13
+16% S
+-0.18
+39%
+-44
+2
+LAB
+LABUSDT
+1.8%
+84% L
+5.06
+16% S
+-0.17
+49%
+-35
+3
+COLLECT
+COLLECTUSDT
+1.3%
+83% L
+4.95
+17% S
++0.91
+70%
+-13
+4
+ESPORTS
+ESPORTSUSDT
+6.4%
+83% L
+4.92
+17% S
+-0.12
+24%
+-59
+5
+STAR
+STARUSDT
+0.4%
+83% L
+4.88
+17% S
+-0.63
+21%
+-62
+6
+TURTLE
+TURTLEUSDT
+2.4%
+83% L
+4.85
+17% S
+-0.02
+24%
+-59
+7
+COAI
+COAIUSDT
+4.1%
+83% L
+4.81
+17% S
+-0.42
+39%
+-43
+8
+FIGHT
+FIGHTUSDT
+2.9%
+83% L
+4.75
+17% S
+-0.39
+44%
+-38
+9
+GUA
+GUAUSDT
+1.8%
+82% L
+4.65
+18% S
+-0.98
+69%
+-13
+10
+CLANKER
+CLANKERUSDT
+3.1%
+82% L
+4.59
+18% S
+-0.16
+39%
+-43
+Show all
+
+Lists: pairs with more than $1M daily volume, coins listed for at least 10 days. Ratio: accounts with net longs divided by accounts with net shorts. Whales: the largest profitable traders on the pair. Gap: whales long share minus crowd long share. Positioning data, not a forecast.
+
+How to read the long short ratio
+Above 1 means more accounts are long than short. It counts accounts, not money: one big short can outweigh thousands of small longs.
+Compare with whales. When the crowd is heavily long and whales are mostly short, the two sides disagree. The gap column shows how far apart they are.
+A one-sided crowd means many positions share the same liquidation zone. See where those levels sit on the liquidation heatmap.
+What are long and short
+
+A long is a bet that the price goes up. A short is a bet that it goes down. On futures you can open either one with leverage, and the long short ratio shows how traders split between them.
+
+Long
+
+You buy BTC futures at $100,000. At $105,000 you are up 5%, with 10x leverage that is +50% on your margin. If the price falls, you lose.
+
+Short
+
+You sell BTC futures at $100,000. If the price falls to $95,000 you earn 5%, with 10x leverage +50%. If it rises, you lose.
+
+Questions
+Which coins have the highest long short ratio right now?
+
+On Binance futures the crowd is most long on MYX 5.13, LAB 5.06, COLLECT 4.95, ESPORTS 4.92, STAR 4.88. The lowest ratios, where shorts outnumber longs, are on BTW 0.32, PROM 0.37, NIL 0.43. The table above updates every minute.
+
+What is the long short ratio in crypto?
+
+The number of accounts holding net long positions on a pair divided by the number holding net short positions. A ratio of 2.0 means two accounts are long for every one that is short. Binance publishes it for each futures pair; this page shows all pairs at once.
+
+Is a high long short ratio bullish or bearish?
+
+Neither on its own. A high ratio shows that most accounts bet on a rise, but it counts accounts, not money. A crowded side also means many stops and liquidations sit close together. That is why the page puts whale positioning next to the crowd: the gap shows when the two disagree.
+
+What is the difference between the top trader ratio and this one?
+
+The top trader long short ratio from Binance covers only the largest accounts by margin. The ratio on this page covers all accounts on the pair, the crowd. Next to it you see whales: the largest profitable traders and the share of their positions in longs.
+
+How often is the data updated?
+
+Every pair is re-read every few minutes and the page refreshes itself every minute. The 24h change compares the ratio with its value a day earlier.
+
+Where does the data come from?
+
+From Binance USDT-M futures: the long/short account ratio Binance publishes for each pair, and its smart money data for whales. PumpGlass collects and lines them up, nothing is estimated.
+
+Whale positions with average entries are in the Crypto Whale Tracker, liquidation levels on the heatmap, the day's biggest moves in pumping coins today. Who pays funding on each pair is on the funding rates page.
+
+pumpglass.com
+
+Crypto futures analytics: pump detection, whale positioning and live charts.
+
+TOOLS
+Smart Money Tracker
+Charts
+Liquidation heatmap
+Pump Catcher
+Pump signals
+Pumping coins today
+Long short ratio
+Funding rates
+Binance delisting
+Pre-IPO stocks
+Futures calculator
+PRO
+Pricing
+Sign in
+ABOUT
+What is PumpGlass
+Learn
+Terms of Use
+Privacy Policy
+support@pumpglass.com
+COMMUNITY
+@pumpglas
+Telegram
+© 2026 PumpGlass
+Not financial advice

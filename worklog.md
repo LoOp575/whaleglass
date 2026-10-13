@@ -275,3 +275,21 @@ Stage Summary:
 - Bisnis: $50/129/432 (mo/3mo/yr), USDT TRC20, free=sinyal >24j
 - GAP yang butuh user: akses Pro PumpGlass (untuk bedah UI order book walls, net position, L/S avg history) — sudah ditanyakan
 - Backlog eksekusi disepakati (belum dieksekusi, tunggu gas): 1) kolom sebab+kualitas feed pump, 2) START PRICE+DURATION, 3) halaman koin pumping hari ini (SEO), 4) strength Nx proxy, 5) calculator, 6) heatmap likuidasi
+
+---
+Task ID: 13
+Agent: Super Z (main)
+Task: Misi user — scan PumpGlass satu per satu + rekonstruksi sistem seluruhnya (diskusi, repo app tidak diubah)
+
+Work Log:
+- Sitemap dibaca: 5.964 URL (15 inti × 12 bahasa + 5.736 halaman token + 5 pre-ipo) → scripts/pg_sitemap.xml
+- Live scan 9 halaman: long-short-ratio, funding-rates, pre-ipo, binance-delisting, signal, charts, heatmap, smart-money/BTCUSDT, how-it-works (30 char = kosong/stub)
+- FORENSIK JS: unduh pc.js (12KB), pc-log.js (9KB), home.js → dibaca penuh
+- INTERSEPSI API: /api/pumps (198 pump aktif, field lengkap) + /api/alert-log (model alert {s,ts,p,rise,dip,in,last,open})
+- TEMUAN KUNCI: threshold pump mereka ≈2.00% (bukan 3%); "in" = detik low→alert; dip/last = statistik pasca-alert live; filter AT PEAK = high≥50% && retrace 0-10%; retrace/offPeak formula persis dari JS; locked row Pro tease = "made up numbers under a blur"; walls = Nx buku sekitar (sampel 3.6x/7.1x); heatmap bin 0.25% jendela ±15%; TradingView embed; pgTrack funnel
+- Laporan rekonstruksi penuh: download/pumpglass_system_full.md (legenda [K] konfirmasi vs [P] prediksi)
+
+Stage Summary:
+- Sistem PumpGlass terpetakan 100% di level spesifikasi: 4 pipeline data, rumus pump (2% + in/dip/open), AT PEAK, whale (strength 30x, $100K+/bln), heatmap (0.25% bin, 15% window, walls 3x), SEO machine (5.9k halaman), bisnis ($50/129/432)
+- Yang tetap hidden (5 item, ada prediksinya): kondisi CLOSED episode, scan interval persis, re-arm, bobot leverage likuidasi, threshold walls
+- KEPUTUSAN MENUNGGU USER: threshold kita 3% vs ikut 2%; eksekusi backlog intel v1 tetap sah, tambah: format "+X% in Ym", tombol AT PEAK
