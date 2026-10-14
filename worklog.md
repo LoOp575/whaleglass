@@ -385,3 +385,24 @@ Stage Summary:
 - Env produksi: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (secret, write-only)
 - Next (urutan disepakati): mesin skor 0-10 saat BORN (badge web + nanti masuk pesan bot) → kalibrasi persen → AI Bedah (LLM); Jalur B multi-user + 3 tingkat peringatan menyusul
 - Token bot TIDAK dicatat di worklog (secret); tersimpan di env Vercel
+
+---
+Task ID: 16
+Agent: Super Z (main)
+Task: Fondasi "Bedah AI" (AI Analis lapis B) — route + UI + klien LLM env-driven; API key user BELUM terverifikasi di endpoint manapun
+
+Work Log:
+- User kirim API key (sk-ai-v1-..., model z-ai/glm-4.6v-flash-free) → Load skill LLM (z-ai-web-dev-sdk: ZAI.create() baca file .z-ai-config; chat = POST {baseUrl}/chat/completions, Bearer + X-Z-AI-From)
+- EKSPERIMEN ENDPOINT (11 kandidat): internal-api.z.ai/v1 TERNYATA GAK menghormati user key (Bearer bogus pun 200 selama ada X-Token JWT sesi sandbox; model di-override glm-4-plus → TAK LAYAK produksi, terikat sesi); api.z.ai/api/paas/v4 & /api/v1, coding/paas/v4, open.bigmodel.cn, open.z.ai, ai-api.z.ai, api.z.ai/v1 → semuanya 401/404/000; X-API-Key & X-Token=key juga 401/403
+- KEPUTUSAN: stop menebak (10 percobaan), bangun fondasi env-driven → begitu baseUrl yang benar dikonfirmasi user, tinggal `vercel env add ZAI_BASE_URL/ZAI_API_KEY/ZAI_MODEL` TANPA rombak kode
+- src/lib/ai.ts BARU: aiConfigured/aiChat — fetch langsung OpenAI-style (Bearer env ZAI_API_KEY, model env ZAI_MODEL default z-ai/glm-4.6v-flash-free, thinking disabled, timeout 45s, temperature 0.4, max_tokens param)
+- src/app/api/ai/brief/route.ts BARU (GET ?symbol=): gate Pro cookie wg_pro (pola /api/token) → cache in-memory 5 mnt/koin (max 60) → kumpulkan DATA live (ticker+rise dari low24, ch24, quoteVol, OI 2 jam+chg, whale top-trader long%, crowd long%+gap, episode alive per lintasan dgn umur & harga alert, umur koin onboardDate) → semua angka DIFORMAT server → SYSTEM_PROMPT anti-halusinasi ketat (HANYA angka dari DATA, 4-6 kalimat id, alur momentum→duit→whale→episode→risiko, tanpa nasihat beli/jual) → {ok,brief,model,cached} / {locked} / {ai-not-configured} / {data-unavailable}
+- src/components/market/AiBrief.tsx BARU: panel "AI ANALIS" + tombol 🤖 BEDAH AI (loading/done/locked/noai/error, footer disclaimer "Bukan saran keuangan · disusun dari data live WhaleGlass", badge cache 5 mnt) — tema gelap konsisten
+- TokenView.tsx: import AiBrief + sisip setelah blok stats (sebelum degraded notices) → panel muncul di semua halaman token
+- tsc bersih (cuma 4 pre-existing api/token), eslint bersih; deploy → verifikasi produksi: tanpa Pro {locked:true} ✓, dengan Pro {ai-not-configured} ✓, cron sehat 525/0 err ✓
+- Worklog TIDAK menyimpan API key penuh (secret)
+
+Stage Summary:
+- FONDASI BEDAH AI LIVE DI PRODUKSI dalam mode standby: UI + route + gating Pro + cache + anti-halusinasi prompt semua siap; fitur menyala otomatis begitu ZAI_BASE_URL/ZAI_API_KEY valid diset via vercel env add
+- BLOKIR: key user sk-ai-v1-... ditolak semua endpoint Z.ai standar; internal-api.z.ai hanya melayani sesi sandbox (JWT) tanpa validasi key & model di-override → butuh konfirmasi baseUrl/layanan asal key dari user (halaman yang menjual/memberikan key biasanya menyertakan contoh curl + base url)
+- Konteks desain AI (diskusi): otak = mesin skor deterministik (belum dibangun), mulut = LLM; win rate AI tercatat = fase lanjut

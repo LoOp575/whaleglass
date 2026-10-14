@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { fmtPrice, fmtUsd, pricePrecision, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
+import AiBrief from "./AiBrief";
 
 interface Kline {
   time: number;
@@ -365,6 +366,9 @@ export default function TokenView({
           </div>
         ))}
       </div>
+
+      {/* AI Analis — bedah koin (Pro) */}
+      <AiBrief symbol={symbol} />
 
       {/* degraded / stale notices */}
       {data?.degraded && (
