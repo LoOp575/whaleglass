@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Board from "@/components/market/Board";
 import TokenView from "@/components/market/TokenView";
 import PumpCatcher from "@/components/market/PumpCatcher";
+import PumpGate from "@/components/market/PumpGate";
 import TrackRecord from "@/components/market/TrackRecord";
 import HowItWorks from "@/components/market/HowItWorks";
 import ProModal from "@/components/market/ProModal";
@@ -11,7 +12,7 @@ import AlertsBell from "@/components/market/AlertsBell";
 import { usePro, track } from "@/components/market/usePro";
 import { fmtDate } from "@/lib/market/format";
 
-type Tab = "board" | "pump" | "track" | "how" | "token";
+type Tab = "board" | "pump" | "gate" | "track" | "how" | "token";
 
 export default function Home() {
   const [tab, setTab] = useState<Tab>("board");
@@ -33,6 +34,7 @@ export default function Home() {
   const tabs: { id: Tab; label: string }[] = [
     { id: "board", label: "Smart Money Board" },
     { id: "pump", label: "Pump Catcher" },
+    { id: "gate", label: "Pump Gate 🧪" },
     { id: "track", label: "Track Record 🧾" },
     { id: "how", label: "Cara Kerja" },
   ];
@@ -114,6 +116,7 @@ export default function Home() {
       <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-6">
         {tab === "board" && <Board onOpen={openToken} />}
         {tab === "pump" && <PumpCatcher onOpen={openToken} onUnlockPro={() => setProOpen(true)} />}
+        {tab === "gate" && <PumpGate onOpen={openToken} onUnlockPro={() => setProOpen(true)} />}
         {tab === "track" && <TrackRecord onOpen={openToken} />}
         {tab === "how" && <HowItWorks />}
         {tab === "token" && (

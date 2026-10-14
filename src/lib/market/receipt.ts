@@ -276,7 +276,7 @@ function emptyGroup(): GroupStat {
 export interface Scoreboard {
   windowDays: number;
   generatedAt: number;
-  groups: { pump: GroupStat; whale_long: GroupStat; whale_short: GroupStat };
+  groups: { pump: GroupStat; pump_gate: GroupStat; whale_long: GroupStat; whale_short: GroupStat };
   resolvedTotal: number;
 }
 
@@ -284,7 +284,12 @@ export interface Scoreboard {
 export async function scoreboard(): Promise<Scoreboard> {
   const now = Math.floor(Date.now() / 1000);
   const since = now - RETAIN_SEC;
-  const groups: Scoreboard["groups"] = { pump: emptyGroup(), whale_long: emptyGroup(), whale_short: emptyGroup() };
+  const groups: Scoreboard["groups"] = {
+    pump: emptyGroup(),
+    pump_gate: emptyGroup(),
+    whale_long: emptyGroup(),
+    whale_short: emptyGroup(),
+  };
   let resolvedTotal = 0;
 
   try {
@@ -293,13 +298,15 @@ export async function scoreboard(): Promise<Scoreboard> {
 
     const rowsOf: Record<keyof Scoreboard["groups"], { symbol: string; ts: number; dirPct: number; winHours: number | null }[]> = {
       pump: [],
+      pump_gate: [],
       whale_long: [],
       whale_short: [],
     };
     for (const p of pumps) {
       const v = parseOutcome(p.outcome);
       if (!v || isErr(v) || v.status !== "resolved") continue;
-      rowsOf.pump.push({
+      const key = p.source === "gate" ? "pump_gate" : "pump";
+      rowsOf[key].push({
         symbol: p.symbol,
         ts: p.ts,
         dirPct: Math.round((v.side === "short" ? -v.troughPct : v.peakPct) * 100) / 100,
@@ -324,7 +331,7 @@ export async function scoreboard(): Promise<Scoreboard> {
       g.total = rows.length;
       resolvedTotal += rows.length;
       if (!rows.length) continue;
-      const thr = key === "pump" ? 5 : 3;
+      const thr = key === "pump" || key === "pump_gate" ? 5 : 3;
       const wins = rows.filter((x) => x.dirPct >= thr);
       g.wins = wins.length;
       g.winRate = Math.round((wins.length / rows.length) * 1000) / 10;

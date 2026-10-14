@@ -1,10 +1,13 @@
 /**
  * Episode Lifecycle — "satu pergerakan koin = satu episode".
  *
- * State machine per simbol (disimpan di DB → tahan cold start):
+ * State machine per (simbol, sumber) — sumber = lintasan eksperimen:
+ *   catcher (threshold 3%, semua koin) | gate (threshold 2%, koin lolos gate)
+ * Dua lintasan INDEPENDEN: alert gate tidak memblok alert catcher untuk
+ * gerakan yang sama (dan sebaliknya) — itu inti duel eksperimen Pump Gate.
  *
  *   BORN      sinyal pump pertama tertangkap → alertPrice & base (low24) terkunci
- *   ALIVE     sinyal baru untuk koin yang sama DIBLOK (anti duplikat);
+ *   ALIVE     sinyal baru untuk (koin, sumber) yang sama DIBLOK (anti duplikat);
  *             tiap tick dicek vs harga live bulk ticker:
  *               - umur ≥ 4 jam              → SURVIVED
  *               - harga < alert × 0.995     → ELIMINATED (buffer −0.5%)
@@ -14,8 +17,9 @@
  *   RE-ARM    episode baru hanya boleh lahir bila harga sudah kembali
  *             ≤ base × 1.01 (ketat) dari episode terakhir dalam 48 jam
  *
- * Anti-duplikat lintas instance: partial unique index (symbol) WHERE
- * state='alive' di Turso — mustahil ada 2 episode alive untuk koin sama.
+ * Anti-duplikat lintas instance: partial unique index (symbol, source) WHERE
+ * state='alive' di Turso — mustahil ada 2 episode alive untuk pasangan
+ * (koin, sumber) sama. Dua sumber boleh alive bersamaan utk koin sama.
  */
 import { db } from "@/lib/db";
 
@@ -28,9 +32,14 @@ export const EP_REARM_FACTOR = 1.01;
 /** Re-arm hanya melihat episode terakhir dalam window ini (sama dgn feed 48 jam). */
 export const EP_REARM_SCOPE_SEC = 48 * 3600;
 
+/** Sumber episode/sinyal yang sah. */
+export const PUMP_SOURCES = ["catcher", "gate"] as const;
+export type PumpSource = (typeof PUMP_SOURCES)[number];
+
 export interface EpisodeRec {
   id: string;
   symbol: string;
+  source: string;
   alertPrice: number;
   base: number;
   risePct: number;
@@ -38,18 +47,21 @@ export interface EpisodeRec {
   signalId: string;
 }
 
+/** Kunci cache composite: lintasan dan simbol diletakkan rapi. */
+const keyOf = (source: string, symbol: string) => `${source}:${symbol}`;
+
 // Versi-key global (pola anti-HMR-orphan dari Task 4): kalau struktur lama
 // bertahan lewat hot reload, key baru memastikan kita mulai bersih.
 const gEp = globalThis as unknown as {
-  __wg_ep2?: {
-    alive: Map<string, EpisodeRec>; // symbol → episode alive (cache, TTL di bawah)
+  __wg_ep3?: {
+    alive: Map<string, EpisodeRec>; // "source:symbol" → episode alive (cache, TTL di bawah)
     loadedAt: number; // ms terakhir cache di-refresh dari DB
     lastTry: number; // ms percobaan refresh terakhir (anti spam DB saat gagal)
   };
 };
 
 function epState() {
-  return (gEp.__wg_ep2 ??= { alive: new Map(), loadedAt: 0, lastTry: 0 });
+  return (gEp.__wg_ep3 ??= { alive: new Map(), loadedAt: 0, lastTry: 0 });
 }
 
 const ALIVE_TTL_MS = 30_000;
@@ -66,9 +78,10 @@ export async function aliveMap(): Promise<Map<string, EpisodeRec>> {
     const rows = await db.pumpEpisode.findMany({ where: { state: "alive" } });
     const m = new Map<string, EpisodeRec>();
     for (const r of rows) {
-      m.set(r.symbol, {
+      m.set(keyOf(r.source, r.symbol), {
         id: r.id,
         symbol: r.symbol,
+        source: r.source,
         alertPrice: r.alertPrice,
         base: r.base,
         risePct: r.risePct,
@@ -85,33 +98,33 @@ export async function aliveMap(): Promise<Map<string, EpisodeRec>> {
 }
 
 /**
- * Step lifecycle tiap tick: evaluasi semua episode ALIVE vs harga live
- * (bulk ticker — 1 request dibagi semua caller, tanpa biaya tambahan).
+ * Step lifecycle tiap tick: evaluasi semua episode ALIVE (kedua sumber,
+ * aturan sama) vs harga live (bulk ticker — 1 request dibagi semua caller).
  * Dipanggil dari tickOnce di sandbox (interval) & Vercel (request-driven).
  */
 export async function lifecycleStep(bulk: Map<string, { price: number }>): Promise<void> {
   const now = Math.floor(Date.now() / 1000);
   const alive = await aliveMap();
   if (!alive.size) return;
-  for (const [sym, e] of [...alive]) {
+  for (const [key, e] of [...alive]) {
     const age = now - e.bornTs;
     if (age >= EP_SURVIVE_SEC) {
-      await endEpisode(sym, "survived", e.bornTs + EP_SURVIVE_SEC);
+      await endEpisode(key, "survived", e.bornTs + EP_SURVIVE_SEC);
       continue;
     }
-    const t = bulk.get(sym);
+    const t = bulk.get(e.symbol);
     if (!t || !(t.price > 0)) continue; // harga tak tersedia — cek tick berikutnya
     if (t.price < e.alertPrice * EP_ELIM_FACTOR) {
-      await endEpisode(sym, "eliminated", now);
+      await endEpisode(key, "eliminated", now);
     }
   }
 }
 
-async function endEpisode(symbol: string, state: "survived" | "eliminated", endTs: number) {
+async function endEpisode(key: string, state: "survived" | "eliminated", endTs: number) {
   const ep = epState();
-  const e = ep.alive.get(symbol);
+  const e = ep.alive.get(key);
   if (!e) return;
-  ep.alive.delete(symbol); // hapus dari cache dulu — transisi idempoten
+  ep.alive.delete(key); // hapus dari cache dulu — transisi idempoten
   if (!e.id) return; // episode memory-only (create gagal) — tak ada yang diupdate
   await db.pumpEpisode
     .update({ where: { id: e.id }, data: { state, endTs } })
@@ -124,19 +137,19 @@ export interface BornCheck {
 }
 
 /**
- * Bolehkah episode (dan sinyal) baru lahir untuk simbol ini?
- * - ada episode ALIVE → TIDAK (inti anti-duplikat)
- * - episode terakhir (≤48 jam) sudah berakhir → hanya jika harga sudah
- *   kembali ≤ base × 1.01 (re-arm ketat, disetujui user)
+ * Bolehkah episode (dan sinyal) baru lahir untuk (simbol, sumber) ini?
+ * - ada episode ALIVE utk pasangan ini → TIDAK (inti anti-duplikat)
+ * - episode terakhir pasangan ini (≤48 jam) sudah berakhir → hanya jika
+ *   harga sudah kembali ≤ base × 1.01 (re-arm ketat)
  * - DB down → fail-open (perilaku lama; pushPump memory 4j masih jaga jlem)
  */
-export async function canBorn(symbol: string, price: number): Promise<BornCheck> {
+export async function canBorn(symbol: string, price: number, source: string): Promise<BornCheck> {
   const alive = await aliveMap();
-  if (alive.has(symbol)) return { ok: false, reason: "episode-alive" };
+  if (alive.has(keyOf(source, symbol))) return { ok: false, reason: "episode-alive" };
   try {
     const now = Math.floor(Date.now() / 1000);
     const last = await db.pumpEpisode.findFirst({
-      where: { symbol, bornTs: { gte: now - EP_REARM_SCOPE_SEC } },
+      where: { symbol, source, bornTs: { gte: now - EP_REARM_SCOPE_SEC } },
       orderBy: { bornTs: "desc" },
     });
     if (!last) return { ok: true, reason: "first" };
@@ -150,11 +163,12 @@ export async function canBorn(symbol: string, price: number): Promise<BornCheck>
 
 /**
  * Lahirkan episode (BORN): tulis DB + catat di cache alive. Jika tabel
- * menolak (partial unique index — instance lain sudah melahirkan), return
+ * menolak (partial unique index — instance lain menang), return
  * false dan pemanggil wajib hapus sinyal duplikat yang barusan dibuat.
  */
 export async function bornEpisode(input: {
   symbol: string;
+  source: string;
   alertPrice: number;
   base: number;
   risePct: number;
@@ -169,20 +183,19 @@ export async function bornEpisode(input: {
     /* unique violation (instance lain menang) atau DB down */
   }
   const ep = epState();
-  ep.alive.set(input.symbol, { ...input, id }); // konservatif: blok di proses ini
+  ep.alive.set(keyOf(input.source, input.symbol), { ...input, id }); // konservatif: blok di proses ini
   return !!id;
 }
 
-/** Statistik ringkas untuk meta /api/pump (48 jam terakhir). */
-export async function episodeStats(sinceSec: number): Promise<{
-  alive: number;
-  eliminated: number;
-  survived: number;
-}> {
+/** Statistik ringkas per sumber untuk meta /api/pump (48 jam terakhir). */
+export async function episodeStats(
+  sinceSec: number,
+  source?: string
+): Promise<{ alive: number; eliminated: number; survived: number }> {
   try {
     const now = Math.floor(Date.now() / 1000);
     const rows = await db.pumpEpisode.findMany({
-      where: { bornTs: { gte: now - sinceSec } },
+      where: { bornTs: { gte: now - sinceSec }, ...(source ? { source } : {}) },
       select: { state: true },
     });
     return {

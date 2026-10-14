@@ -425,16 +425,62 @@ export function getOiHistLong(symbol: string, period = "1h", limit = 48): Promis
   );
 }
 
+export interface ExchangeMeta {
+  symbols: string[];
+  onboard: Map<string, number>; // symbol → onboardDate (ms epoch) — umur koin (gate kualitas)
+}
+
+// Last-known-good exchange meta (tanpa expiry): onboard data nyaris statis,
+// jadi kegagalan sesaat (ban/timeout) tetap dilayani data terakhir yang benar.
+const gMeta = globalThis as unknown as { __wg_exmeta?: ExchangeMeta };
+
+/** exchangeInfo (cached 6h + last-known-good): simbol aktif + tanggal onboard per simbol.
+ * Sengaja DI LUAR antrean paced & gerbang ban — 1 panggilan per 6 jam, payload besar
+ * (±2–3 MB), dan kegagalan tak boleh melumpuhkan boot simbol / gate kualitas. */
+export async function getExchangeMeta(): Promise<ExchangeMeta> {
+  const hit = memo.get("exmeta");
+  const now = Date.now();
+  if (hit && now - hit.t < 6 * 3600_000) return hit.data as ExchangeMeta;
+  try {
+    const res = await fetch(FAPI + "/fapi/v1/exchangeInfo", {
+      headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
+      signal: AbortSignal.timeout(25_000),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`binance ${res.status} /fapi/v1/exchangeInfo`);
+    const info = (await res.json()) as {
+      symbols: { symbol: string; contractType: string; quoteAsset: string; status: string; onboardDate?: number }[];
+    };
+    const symbols: string[] = [];
+    const onboard = new Map<string, number>();
+    for (const s of info.symbols) {
+      if (s.contractType !== "PERPETUAL" || s.quoteAsset !== "USDT" || s.status !== "TRADING") continue;
+      symbols.push(s.symbol);
+      if (s.onboardDate && s.onboardDate > 0) onboard.set(s.symbol, s.onboardDate);
+    }
+    const meta: ExchangeMeta = { symbols, onboard };
+    if (symbols.length) {
+      memo.set("exmeta", { t: now, data: meta });
+      gMeta.__wg_exmeta = meta;
+    }
+    return meta;
+  } catch {
+    // ban / jaringan → last-known-good (atau kosong saat proses baru)
+    if (gMeta.__wg_exmeta) return gMeta.__wg_exmeta;
+    throw new Error("exchangeInfo unavailable (no last-known-good)");
+  }
+}
+
 /** All trading USDT perpetuals (cached 6h). */
 export function getPerpSymbols(): Promise<string[]> {
-  return cached("symbols", 6 * 3600_000, async () => {
-    const info = await fapi<{
-      symbols: { symbol: string; contractType: string; quoteAsset: string; status: string }[];
-    }>("/fapi/v1/exchangeInfo");
-    return info.symbols
-      .filter((s) => s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && s.status === "TRADING")
-      .map((s) => s.symbol);
-  });
+  return getExchangeMeta().then((m) => m.symbols);
+}
+
+/** Umur koin dalam hari sejak onboard (null = tak diketahui). */
+export async function symbolAgeDays(symbol: string): Promise<number | null> {
+  const od = (await getExchangeMeta()).onboard.get(symbol);
+  if (!od) return null;
+  return Math.floor((Date.now() - od) / 86_400_000);
 }
 
 export interface AggTrade {

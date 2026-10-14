@@ -11,6 +11,7 @@ import { db } from "@/lib/db";
 import {
   bulkAt,
   getCrowdRatio,
+  getExchangeMeta,
   getKlines,
   getOiHist,
   getPerpSymbols,
@@ -21,7 +22,7 @@ import {
   probeBinance,
 } from "./binance";
 import { emitAlert, memCool } from "./alerts";
-import { SEED } from "./constants";
+import { GATE_MIN_AGE_DAYS, GATE_MIN_VOL24_USD, GATE_THRESHOLD_PCT, SEED } from "./constants";
 import { ensureWsFeed } from "./wsfeed";
 import { pushPump, pushSnap, store, type Snap } from "./store";
 import { bornEpisode, canBorn, lifecycleStep } from "./episode";
@@ -145,7 +146,61 @@ async function evalAlerts(snap: Snap) {
 
 const TICK_MS = 30_000; // one tick every 30s (polite on /futures/data limits)
 const BATCH = 6; // symbols per tick
-const PUMP_THRESHOLD = 3; // % rise from 24h low
+const PUMP_THRESHOLD = 3; // % rise from 24h low (lintasan catcher)
+
+/**
+ * Lintasan deteksi pump (Task 14 — duel Pump Gate):
+ * - catcher: rise ≥ 3% — SEMUA koin (perilaku lama, grup kontrol)
+ * - gate:    rise ≥ 2% — hanya koin lolos gate kualitas (vol 24j ≥ $1M + umur ≥ 10 hari)
+ * Keduanya independen: gerakan yang sama boleh lahir di dua lintasan.
+ */
+const PUMP_TRACKS = [
+  { source: "catcher", threshold: PUMP_THRESHOLD, gated: false },
+  { source: "gate", threshold: GATE_THRESHOLD_PCT, gated: true },
+] as const;
+
+/**
+ * Gate kualitas koin: volume 24 jam ≥ $1M (quote) DAN umur ≥ 10 hari sejak
+ * onboard Binance. Data dari ticker per-simbol (sudah di-fetch scan ini) +
+ * exchangeInfo (cached 6h). Fail-closed: koin tanpa data onboard tidak lolos
+ * (koin baru memang tak lolos umur).
+ */
+async function gateCheck(symbol: string, quoteVol24: number): Promise<boolean> {
+  if (!(quoteVol24 >= GATE_MIN_VOL24_USD)) return false;
+  try {
+    const od = (await getExchangeMeta()).onboard.get(symbol);
+    if (!od) return false;
+    return Date.now() - od >= GATE_MIN_AGE_DAYS * 86_400_000;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Statistik watchlist gate untuk meta /api/pump: berapa koin dari watchlist
+ * yang lolos gate saat ini (vol 24j + umur) — bahan blok "pintu" di UI.
+ */
+export async function gateWatch(): Promise<{ passed: number; total: number }> {
+  const st = store();
+  const bulk = await getTickersBulk();
+  const total = st.symbols.length;
+  if (!bulk.size || !total) return { passed: 0, total };
+  try {
+    const { onboard } = await getExchangeMeta();
+    const now = Date.now();
+    let passed = 0;
+    for (const s of st.symbols) {
+      const t = bulk.get(s);
+      if (!t || !(t.quoteVol >= GATE_MIN_VOL24_USD)) continue;
+      const od = onboard.get(s);
+      if (!od || now - od < GATE_MIN_AGE_DAYS * 86_400_000) continue;
+      passed += 1;
+    }
+    return { passed, total };
+  } catch {
+    return { passed: 0, total };
+  }
+}
 
 // ---- heat map: kecepatan gerak menit-terakhir dari snapshot bulk ticker ----
 // Koin yang harganya bergerak paling cepat sejak snapshot sebelumnya
@@ -184,7 +239,7 @@ async function refreshHeat(): Promise<void> {
   h.prevAt = at;
 }
 
-async function scanSymbol(symbol: string, pumpThreshold: number): Promise<boolean> {
+async function scanSymbol(symbol: string): Promise<boolean> {
   const st = store();
   try {
     const [tk, wr, crr, oi] = await Promise.all([
@@ -216,14 +271,18 @@ async function scanSymbol(symbol: string, pumpThreshold: number): Promise<boolea
     // Alerts: whale flip / sharp move / whale entry (fire-and-forget)
     evalAlerts(snap).catch(() => {});
 
-    // Pump Catcher: rise from rolling 24h low beyond threshold
-    // + Episode Lifecycle: satu pergerakan = satu episode (anti duplikat
-    // tahan cold start, eliminasi harga, re-arm ketat — lihat episode.ts)
+    // Pump Catcher + Pump Gate: rise dari rolling 24h low per lintasan
+    // (catcher 3% semua koin; gate 2% hanya koin lolos gate kualitas)
+    // + Episode Lifecycle per lintasan: satu pergerakan = satu episode
+    // (anti duplikat tahan cold start, eliminasi harga, re-arm ketat — episode.ts)
     if (tk.low24 > 0) {
       const rise = ((tk.price - tk.low24) / tk.low24) * 100;
-      if (rise >= pumpThreshold) {
-        const guard = await canBorn(symbol, tk.price);
-        if (guard.ok) {
+      if (rise >= PUMP_TRACKS[PUMP_TRACKS.length - 1].threshold) {
+        for (const tr of PUMP_TRACKS) {
+          if (rise < tr.threshold) continue;
+          if (tr.gated && !(await gateCheck(symbol, tk.quoteVol))) continue;
+          const guard = await canBorn(symbol, tk.price, tr.source);
+          if (!guard.ok) continue;
           const sig = {
             symbol,
             risePct: Math.round(rise * 100) / 100,
@@ -231,6 +290,7 @@ async function scanSymbol(symbol: string, pumpThreshold: number): Promise<boolea
             low24: tk.low24,
             high24: tk.high24,
             ts: snap.ts,
+            source: tr.source,
           };
           // keputusan episode bersifat final → lewati dedupe memory 4j supaya
           // re-entry legit (koin turun balik ke base lalu pump lagi) tidak
@@ -240,6 +300,7 @@ async function scanSymbol(symbol: string, pumpThreshold: number): Promise<boolea
             if (row) {
               bornEpisode({
                 symbol,
+                source: tr.source,
                 alertPrice: sig.price,
                 base: sig.low24,
                 risePct: sig.risePct,
@@ -248,7 +309,7 @@ async function scanSymbol(symbol: string, pumpThreshold: number): Promise<boolea
               })
                 .then((born) => {
                   if (!born) {
-                    // instance lain sudah melahirkan episode utk koin ini —
+                    // instance lain sudah melahirkan episode utk (koin, sumber) ini —
                     // hapus sinyal duplikat yang barusan dibuat
                     db.pumpSignal.delete({ where: { id: row.id } }).catch(() => {});
                   }
@@ -324,7 +385,7 @@ export async function tickOnce(maxBatch = BATCH) {
     ];
     const results: Snap[] = [];
     for (const s of batch) {
-      const ok = await scanSymbol(s, PUMP_THRESHOLD);
+      const ok = await scanSymbol(s);
       if (ok) {
         const snap = st.snaps.get(s);
         if (snap) results.push(snap);

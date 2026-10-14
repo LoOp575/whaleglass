@@ -23,6 +23,7 @@ export interface PumpSig {
   low24: number;
   high24: number;
   ts: number;
+  source: string; // catcher (3%, semua koin) | gate (2%, koin lolos gate)
 }
 
 export interface TrackEvt {
@@ -91,6 +92,8 @@ export function store(): Store {
   if (!st.alerts) st.alerts = [];
   if (!st.events) st.events = [];
   if (!st.pump) st.pump = [];
+  // hot-reload migration: PumpSig lama tanpa source → catcher
+  for (const p of st.pump) if (!p.source) p.source = "catcher";
   if (!st.snaps) st.snaps = new Map();
   if (!st.hist) st.hist = new Map();
   if (!st.ticker) st.ticker = new Map();
@@ -129,12 +132,12 @@ export function snap24hAgo(symbol: string): Snap | null {
 
 export function pushPump(sig: PumpSig, opts?: { force?: boolean }) {
   const st = store();
-  // dedupe memory 4j per simbol — kini hanya pengaman sekunder (mode
+  // dedupe memory 4j per (simbol, sumber) — kini hanya pengaman sekunder (mode
   // db-down / proses lama). Polisi utama anti-duplikat = episode guard DB
   // (episode.ts): keputusan final diteruskan dengan {force:true} agar
-  // re-entry legit tidak tertelan.
+  // re-entry legit tidak tertelan. Catcher & gate = lintasan independen.
   if (!opts?.force) {
-    const last = st.pump.find((p) => p.symbol === sig.symbol);
+    const last = st.pump.find((p) => p.symbol === sig.symbol && p.source === sig.source);
     if (last && sig.ts - last.ts < 4 * 3600) return false;
   }
   st.pump.unshift(sig);
