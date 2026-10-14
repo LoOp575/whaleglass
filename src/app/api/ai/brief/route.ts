@@ -23,19 +23,27 @@ import {
 import { aiChat, aiConfigured, AI_MODEL } from "@/lib/ai";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // LLM free + retry backoff butuh anggaran waktu luas
 
-const CACHE_TTL_MS = 5 * 60_000;
+const CACHE_TTL_MS = 15 * 60_000;
+const STALE_TTL_MS = 24 * 3600_000;
 const CACHE_MAX = 60;
 const gCache = globalThis as unknown as { __wg_ai_brief?: Map<string, { at: number; brief: string }> };
 
-function cacheGet(symbol: string): string | null {
+function cacheGetFresh(symbol: string): string | null {
   const c = (gCache.__wg_ai_brief ??= new Map());
   const hit = c.get(symbol);
   if (!hit) return null;
-  if (Date.now() - hit.at > CACHE_TTL_MS) {
-    c.delete(symbol);
-    return null;
-  }
+  if (Date.now() - hit.at > CACHE_TTL_MS) return null;
+  return hit.brief;
+}
+
+/** Hasil kadaluarsa (≤24 jam) — dipakai sebagai benteng saat LLM mentok 429. */
+function cacheGetStale(symbol: string): string | null {
+  const c = (gCache.__wg_ai_brief ??= new Map());
+  const hit = c.get(symbol);
+  if (!hit) return null;
+  if (Date.now() - hit.at > STALE_TTL_MS) return null;
   return hit.brief;
 }
 
@@ -87,8 +95,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, reason: "ai-not-configured" });
   }
 
-  const cached = cacheGet(symbol);
+  const cached = cacheGetFresh(symbol);
   if (cached) return NextResponse.json({ ok: true, brief: cached, model: AI_MODEL, cached: true });
+  const stale = cacheGetStale(symbol);
 
   // ---- kumpulkan DATA live (semua angka disiapkan di sini, bukan oleh LLM) ----
   const lines: string[] = [];
@@ -156,7 +165,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const brief = await aiChat(
+    const r = await aiChat(
       [
         { role: "system", content: SYSTEM_PROMPT },
         {
@@ -166,9 +175,14 @@ export async function GET(req: NextRequest) {
       ],
       700
     );
-    cachePut(symbol, brief);
-    return NextResponse.json({ ok: true, brief, model: AI_MODEL, cached: false });
+    cachePut(symbol, r.text);
+    return NextResponse.json({ ok: true, brief: r.text, model: r.model, cached: false });
   } catch (e) {
+    console.warn("[ai/brief]", symbol, e instanceof Error ? e.message : e);
+    // Benteng terakhir: balas hasil sebelumnya (≤24 jam) daripada error.
+    if (stale) {
+      return NextResponse.json({ ok: true, brief: stale, model: AI_MODEL, cached: true, stale: true });
+    }
     const reason = e instanceof Error && e.message === "ai-not-configured" ? "ai-not-configured" : "ai-error";
     return NextResponse.json({ ok: false, reason }, { status: 502 });
   }

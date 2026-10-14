@@ -11,7 +11,7 @@ import { useState } from "react";
 type State =
   | { s: "idle" }
   | { s: "loading" }
-  | { s: "done"; brief: string; cached: boolean }
+  | { s: "done"; brief: string; cached: boolean; stale: boolean }
   | { s: "locked" }
   | { s: "noai" }
   | { s: "err"; msg: string };
@@ -24,11 +24,11 @@ export default function AiBrief({ symbol }: { symbol: string }) {
     try {
       const r = await fetch(`/api/ai/brief?symbol=${encodeURIComponent(symbol)}`);
       const j = await r.json();
-      if (j?.ok) setSt({ s: "done", brief: j.brief, cached: !!j.cached });
+      if (j?.ok) setSt({ s: "done", brief: j.brief, cached: !!j.cached, stale: !!j.stale });
       else if (j?.locked) setSt({ s: "locked" });
       else if (j?.reason === "ai-not-configured") setSt({ s: "noai" });
       else if (j?.reason === "data-unavailable") setSt({ s: "err", msg: "Data koin belum tersedia — coba lagi beberapa detik." });
-      else setSt({ s: "err", msg: "Analisis gagal disusun — coba lagi." });
+      else setSt({ s: "err", msg: "Model AI sedang kepanasan (terlalu ramai) — tunggu 1-2 menit lalu klik lagi." });
     } catch {
       setSt({ s: "err", msg: "Koneksi bermasalah — coba lagi." });
     }
@@ -57,7 +57,7 @@ export default function AiBrief({ symbol }: { symbol: string }) {
           <p className="text-sm leading-relaxed text-[#DDE2DA] whitespace-pre-line">{st.brief}</p>
           <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-[#5A625A]">
             <span>Bukan saran keuangan · disusun dari data live WhaleGlass</span>
-            {st.cached && <span className="shrink-0">cache 5 mnt</span>}
+            <span className="shrink-0">{st.stale ? "hasil sebelumnya · cache lama" : st.cached ? "cache 15 mnt" : ""}</span>
           </div>
         </div>
       )}

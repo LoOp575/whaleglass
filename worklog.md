@@ -406,3 +406,28 @@ Stage Summary:
 - FONDASI BEDAH AI LIVE DI PRODUKSI dalam mode standby: UI + route + gating Pro + cache + anti-halusinasi prompt semua siap; fitur menyala otomatis begitu ZAI_BASE_URL/ZAI_API_KEY valid diset via vercel env add
 - BLOKIR: key user sk-ai-v1-... ditolak semua endpoint Z.ai standar; internal-api.z.ai hanya melayani sesi sandbox (JWT) tanpa validasi key & model di-override → butuh konfirmasi baseUrl/layanan asal key dari user (halaman yang menjual/memberikan key biasanya menyertakan contoh curl + base url)
 - Konteks desain AI (diskusi): otak = mesin skor deterministik (belum dibangun), mulut = LLM; win rate AI tercatat = fase lanjut
+---
+Task ID: 17
+Agent: Super Z (main)
+Task: Nyalakan API AI — ZenMux (https://zenmux.ai/api/v1, model z-ai/glm-4.6v-flash-free, key sk-ai-v1-...)
+
+Work Log:
+- User kasih contoh kode ZenMux → base url terjawab: OpenAI-compatible https://zenmux.ai/api/v1
+- Probing curl body persis src/lib/ai.ts (termasuk thinking.disabled) → 200 OK, format standar OpenAI → NOL perubahan kode untuk koneksi dasar
+- Set env Vercel: ZAI_BASE_URL / ZAI_API_KEY / ZAI_MODEL (secret) → deploy → TERNYATA kena 429 "该模型当前访问量过大" (model free kepanasan, transient)
+- Route debug sekali-pakai (ai-debug?k=..., DIHAPUS setelah diagnosis) membuktikan env+key benar, gagalnya murni 429
+- PERTEMPURAN 429: retry backoff 2s/5s → masih kalah; 3s/8s/15s → kadang menang (BTC/SOL/XRP ok, ETH ok); saat rusuh parah >55 dtk → function 504 di 60 dtk (maxDuration=60 plan-default terbukti via inspect + 504 time=60.09s)
+- LIST MODEL via key: 207 model, FREE cuma 2 → z-ai/glm-4.6v-flash-free & z-ai/glm-4.7-flash-free (LEBIH BARU)
+- glm-4.7-flash-free = reasoning model; thinking:{type:"disabled"} DIHORMATI ZenMux (reasoning_tokens:0, jawab langsung) → kompatibel kode existing
+- REWORK ai.ts final: aiChat → AiResult{text, model}; CHAIN ALTERNASI model per attempt (primary↔fallback, delay 0/4/8/14/22/30 dtk) + DEADLINE GUARD 48 dtk (boot+data+chain < maxDuration 60)
+- Env baru: ZAI_MODEL_FALLBACK=z-ai/glm-4.7-flash-free (secret)
+- Route brief: cache fresh 5→15 mnt + STALE-WHILE-ERROR (cache ≤24 jam dibalas sbg {cached:true,stale:true} saat LLM mentok) + respons bawa model aktual (r.model)
+- UI AiBrief: teks error jujur "Model AI sedang kepanasan — tunggu 1-2 menit"; label footer cache 15 mnt / "hasil sebelumnya · cache lama"
+- VERIFIKASI PRODUKSI: XRPUSDT ok via 4.7 (fallback bekerja!), cache hit instan ok, gate non-Pro locked ok, UI klik BEDAH AI → brief 5 kalimat tampil sempurna (screenshot download/ai-bedah-hasil.png), angka cocok dgn data ($730.90M)
+- Deployments final: whaleglass-di00us9m1; tsc bersih utk file ubahan
+
+Stage Summary:
+- BEDAH AI (AI Analis lapis B) LIVE & NYALA di produksi: LLM ZenMux glm-4.6v-flash-free + fallback otomatis glm-4.7-flash-free, anti-halusinasi (semua angka disuntik server), gate Pro, cache 15 mnt, stale-while-error 24 jam, chain alternasi model tahan 429
+- REALITAS model FREE: saat kedua model kepanasan bersamaan (jarang), klik gagal dgn pesan jujur; coba lagi 1-2 menit berhasil — keterbatasan layanan gratis, bukan bug
+- Path upgrade reliabilitas: model berbayar ZenMux (mis. glm-4.6 non-free) tinggal ganti env, tanpa rombak kode
+- Secret TIDAK dicatat di worklog (key ZenMux ada di env Vercel ZAI_API_KEY)
