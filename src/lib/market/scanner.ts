@@ -26,6 +26,7 @@ import { GATE_MIN_AGE_DAYS, GATE_MIN_VOL24_USD, GATE_THRESHOLD_PCT, SEED } from 
 import { ensureWsFeed } from "./wsfeed";
 import { pushPump, pushSnap, store, type Snap } from "./store";
 import { bornEpisode, canBorn, lifecycleStep } from "./episode";
+import { tgFlush, tgQueueBorn, tgQueueSurvived } from "./telegram";
 import { after } from "next/server";
 
 /** Vercel serverless: tanpa interval — ticks digerakkan request via after(). */
@@ -298,7 +299,9 @@ async function scanSymbol(symbol: string): Promise<boolean> {
           if (pushPump(sig, { force: guard.reason !== "db-down-fail-open" })) {
             const row = await db.pumpSignal.create({ data: sig }).catch(() => null);
             if (row) {
-              bornEpisode({
+              // await (bukan fire-and-forget): keputusan lahir/kalah balapan harus
+              // selesai sebelum tick berakhir supaya notif tidak tertukar tick.
+              const born = await bornEpisode({
                 symbol,
                 source: tr.source,
                 alertPrice: sig.price,
@@ -306,15 +309,24 @@ async function scanSymbol(symbol: string): Promise<boolean> {
                 risePct: sig.risePct,
                 bornTs: sig.ts,
                 signalId: row.id,
-              })
-                .then((born) => {
-                  if (!born) {
-                    // instance lain sudah melahirkan episode utk (koin, sumber) ini —
-                    // hapus sinyal duplikat yang barusan dibuat
-                    db.pumpSignal.delete({ where: { id: row.id } }).catch(() => {});
-                  }
-                })
-                .catch(() => {});
+              }).catch(() => false);
+              if (born) {
+                // Menang INSERT (unique index antar-instance) → episode sah
+                // lahir di proses ini → hanya di sini kabar BORN diantrekan.
+                tgQueueBorn({
+                  symbol,
+                  source: tr.source,
+                  alertPrice: sig.price,
+                  risePct: sig.risePct,
+                  price: tk.price,
+                  vol24: tk.quoteVol,
+                  oiUsd: oiNow * tk.price,
+                });
+              } else {
+                // instance lain sudah melahirkan episode utk (koin, sumber) ini —
+                // hapus sinyal duplikat yang barusan dibuat
+                db.pumpSignal.delete({ where: { id: row.id } }).catch(() => {});
+              }
             }
           }
         }
@@ -331,12 +343,17 @@ export async function tickOnce(maxBatch = BATCH) {
   const st = store();
   if (st.sweeping) return;
   if (Date.now() - st.lastTick < 15_000) return; // throttle tick request-driven
-  // Episode lifecycle berjalan INDEPENDEN dari ban scanner — hanya butuh DB
+  // Episode lifecycle berjalan INDEPENDENT dari ban scanner — hanya butuh DB
   // + bulk ticker (endpoint ticker/24hr sering lolos saat ban per-endpoint).
   // Transisi (eliminated/survived) tidak boleh tertahan ban.
   try {
     const bulk = await getTickersBulk();
-    if (bulk.size) await lifecycleStep(bulk);
+    if (bulk.size) {
+      const lc = await lifecycleStep(bulk);
+      // SURVIVED 🛡 → antre kabar ke Telegram (dikirim di tgFlush akhir tick).
+      // ELIMINATED sengaja tidak dikirim — biar feed HP tetap bersih.
+      for (const s of lc.survived) tgQueueSurvived(s);
+    }
   } catch {
     /* bulk gagal — episode dievaluasi di tick berikutnya */
   }
@@ -404,6 +421,10 @@ export async function tickOnce(maxBatch = BATCH) {
     }
   } finally {
     st.sweeping = false;
+    // Kurir Telegram: buang semua event tick ini (BORN + SURVIVED) dalam
+    // MAKSIMAL satu pesan. Silent-fail total — Telegram tak boleh mengganggu
+    // scanner. Queue terisi sebelum early-return (mis. banned) ikut terkirim.
+    await tgFlush().catch(() => {});
   }
 }
 

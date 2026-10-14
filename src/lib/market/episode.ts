@@ -102,14 +102,35 @@ export async function aliveMap(): Promise<Map<string, EpisodeRec>> {
  * aturan sama) vs harga live (bulk ticker — 1 request dibagi semua caller).
  * Dipanggil dari tickOnce di sandbox (interval) & Vercel (request-driven).
  */
-export async function lifecycleStep(bulk: Map<string, { price: number }>): Promise<void> {
+/** Episode yang barusan dinyatakan SURVIVED di tick ini (bahan notif). */
+export interface SurvivedEvent {
+  symbol: string;
+  source: string;
+  alertPrice: number;
+  price: number | null; // harga live saat survived (null bila bulk tak menyediakan)
+}
+
+export async function lifecycleStep(
+  bulk: Map<string, { price: number }>
+): Promise<{ survived: SurvivedEvent[] }> {
   const now = Math.floor(Date.now() / 1000);
   const alive = await aliveMap();
-  if (!alive.size) return;
+  const survived: SurvivedEvent[] = [];
+  if (!alive.size) return { survived };
   for (const [key, e] of [...alive]) {
     const age = now - e.bornTs;
     if (age >= EP_SURVIVE_SEC) {
-      await endEpisode(key, "survived", e.bornTs + EP_SURVIVE_SEC);
+      const t = bulk.get(e.symbol);
+      if (
+        await endEpisode(key, "survived", e.bornTs + EP_SURVIVE_SEC)
+      ) {
+        survived.push({
+          symbol: e.symbol,
+          source: e.source,
+          alertPrice: e.alertPrice,
+          price: t && t.price > 0 ? t.price : null,
+        });
+      }
       continue;
     }
     const t = bulk.get(e.symbol);
@@ -118,17 +139,33 @@ export async function lifecycleStep(bulk: Map<string, { price: number }>): Promi
       await endEpisode(key, "eliminated", now);
     }
   }
+  return { survived };
 }
 
-async function endEpisode(key: string, state: "survived" | "eliminated", endTs: number) {
+/**
+ * Akhiri episode. Return true HANYA bila baris DB benar-benar berpindah
+ * state oleh panggilan ini (updateMany WHERE state='alive' — atomik; dua
+ * instance yang balapan → hanya satu yang dapat count>0 → kabar tidak dobel).
+ */
+async function endEpisode(
+  key: string,
+  state: "survived" | "eliminated",
+  endTs: number
+): Promise<boolean> {
   const ep = epState();
   const e = ep.alive.get(key);
-  if (!e) return;
+  if (!e) return false;
   ep.alive.delete(key); // hapus dari cache dulu — transisi idempoten
-  if (!e.id) return; // episode memory-only (create gagal) — tak ada yang diupdate
-  await db.pumpEpisode
-    .update({ where: { id: e.id }, data: { state, endTs } })
-    .catch(() => {}); // gagal → muncul lagi saat refresh cache & dievaluasi ulang
+  if (!e.id) return false; // episode memory-only (create gagal) — tak ada yang diupdate
+  try {
+    const res = await db.pumpEpisode.updateMany({
+      where: { id: e.id, state: "alive" },
+      data: { state, endTs },
+    });
+    return res.count > 0;
+  } catch {
+    return false; // gagal → muncul lagi saat refresh cache & dievaluasi ulang
+  }
 }
 
 export interface BornCheck {

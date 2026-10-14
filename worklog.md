@@ -364,3 +364,24 @@ Stage Summary:
 - Arsitektur siap uji lanjutan (grading A/B/C, buffer eliminasi 0.99) di lintasan gate tanpa sentuh produk utama
 - Kredensial: jalur baru migrasi via route admin sementara (2 fase deploy) — dipakai lagi kalau env hilang & JWT tak ada
 - Screenshot: download/wg_gate_local.png, wg_gate_tr_local.png, wg_gate_prod.png
+
+---
+Task ID: 15
+Agent: Super Z (main)
+Task: Bot Telegram — kurir notifikasi episode (BORN 🔫 / SURVIVED 🛡) ke chat pemilik (Jalur A MVP)
+
+Work Log:
+- Diskusi 6 putaran (tanpa kode): menu bot (Jalur A tanpa menu vs Jalur B interaktif), 3 tingkat peringatan (Instan/Hot/Digest + filter waktu 15 menit), AI Analis (mesin skor deterministik + LLM narator; "80%" → poin sekarang, persen kalibrasi nanti), roadmap 5 gelombang → user pilih Telegram dulu + kirim token bot
+- Token @Analzie_bot (Analize) verifikasi via getMe OK; Vercel credentials & .vercel/project.json hilang lagi → relink + deploy via --token vcp_...
+- src/lib/market/telegram.ts BARU: tgConfigured/tgSend (HTML parse, timeout 5s, silent-fail, link preview off), buffer per tick (tgQueueBorn/tgQueueSurvived), tgFlush (1 pesan per tick; digest >1 episode, max 8 blok + "+N lainnya"; umur koin dari getExchangeMeta cached 6h, gagal → baris umur dilewati); env belum diset → queue dibuang, tick tetap sehat (iron rule: Telegram tak boleh bunuh scanner)
+- episode.ts: endEpisode → updateMany WHERE id AND state='alive' (ATOMIK — 2 instance balapan, hanya 1 dapat count>0 → notif tak dobel) + return bool; lifecycleStep return {survived: [{symbol,source,alertPrice,price}]}
+- scanner.ts: bornEpisode kini di-AWAIT (bukan fire-and-forget) — menang INSERT unique index = satu-satunya titik queue BORN (anti-dobel bawaan); SURVIVED dari lifecycleStep di-queue; ELIMINATED sengaja TIDAK dikirim; tgFlush di FINALLY tickOnce (event pra-early-return ikut terkirim)
+- Route tes sekali-pakai api/tg-test (kunci acak, 404 utk key salah) → deploy 1; getUpdates polling → user chat "Halo" → chat_id 972483165 (private, Ramdani @Arrung) → env TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID (production, secret) → deploy 2 → route tes return {ok:true,configured:true} (pesan ✅ mendarat di HP user) → route DIHAPUS → deploy 3 → 404 terverifikasi; /api/cron sehat (525 simbol, 0 err)
+- Kebijakan notif MVP (dari diskusi): telanjang semua episode BORN + SURVIVED, tag CATCHER/GATE 🧪, burst digest, tanpa skor (menunggu mesin skor — pesan disusun siap nampung upgrade)
+
+Stage Summary:
+- BOT TELEGRAM LIVE: setiap episode baru (🔫 +X% dari low 24j, harga alert→sekarang, vol, OI, umur koin, link) & episode 🛡 4 jam otomatis dikirim ke chat 972483165 — maksimal 1 pesan per tick, silent-fail, anti-dobel atomik di level DB
+- Notif terikat ke transisi DB sukses (INSERT menang / updateMany count>0) — restart, balapan instance, maupun Telegram down tidak menghasilkan kabar palsu/ganda
+- Env produksi: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (secret, write-only)
+- Next (urutan disepakati): mesin skor 0-10 saat BORN (badge web + nanti masuk pesan bot) → kalibrasi persen → AI Bedah (LLM); Jalur B multi-user + 3 tingkat peringatan menyusul
+- Token bot TIDAK dicatat di worklog (secret); tersimpan di env Vercel
