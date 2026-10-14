@@ -17,6 +17,7 @@
  */
 import { getExchangeMeta } from "./binance";
 import { fmtPrice, fmtUsd } from "./format";
+import { db } from "@/lib/db";
 
 const TG_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const TG_CHAT = process.env.TELEGRAM_CHAT_ID ?? "";
@@ -26,8 +27,39 @@ export function tgConfigured(): boolean {
   return Boolean(TG_TOKEN && TG_CHAT);
 }
 
-/** Kirim satu pesan HTML. Return true bila Telegram menerimanya. */
-export async function tgSend(text: string): Promise<boolean> {
+// ---- toggle alert otomatis (/stop //start dari bot) ------------------------
+// Flag disimpan di TrackEvent (name tg_alerts_off / tg_alerts_on) — table
+// analytics yang sudah ada, nol migration. Cache 30 dtk biar tick scanner
+// tidak nge-hit DB tiap event.
+
+const gAlerts = globalThis as unknown as { __wg_tg_alerts?: { val: boolean; at: number } };
+
+export async function alertsEnabled(): Promise<boolean> {
+  const c = gAlerts.__wg_tg_alerts;
+  if (c && Date.now() - c.at < 30_000) return c.val;
+  let val = true; // default: NYALA (belum pernah di-stop)
+  try {
+    const last = await db.trackEvent.findFirst({
+      where: { name: { in: ["tg_alerts_off", "tg_alerts_on"] } },
+      orderBy: { ts: "desc" },
+    });
+    if (last) val = last.name !== "tg_alerts_off";
+  } catch {
+    /* DB gagal → anggap nyala (kurir jalan normal) */
+  }
+  gAlerts.__wg_tg_alerts = { val, at: Date.now() };
+  return val;
+}
+
+export async function setAlertsEnabled(on: boolean): Promise<void> {
+  await db.trackEvent.create({
+    data: { name: on ? "tg_alerts_on" : "tg_alerts_off", meta: "telegram", path: "/tg", ts: Math.floor(Date.now() / 1000) },
+  }).catch(() => {});
+  gAlerts.__wg_tg_alerts = { val: on, at: Date.now() }; // cache langsung segar
+}
+
+/** Kirim satu pesan HTML. chatId kosong → default TG_CHAT (kurir). */
+export async function tgSendTo(text: string, chatId?: string | number): Promise<boolean> {
   if (!tgConfigured()) return false;
   try {
     const ctrl = new AbortController();
@@ -36,7 +68,7 @@ export async function tgSend(text: string): Promise<boolean> {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        chat_id: TG_CHAT,
+        chat_id: chatId ?? TG_CHAT,
         text,
         parse_mode: "HTML",
         disable_web_page_preview: true,
@@ -53,6 +85,29 @@ export async function tgSend(text: string): Promise<boolean> {
   } catch (e) {
     console.warn("[tg] sendMessage error:", e instanceof Error ? e.message : e);
     return false;
+  }
+}
+
+/** Alias kompatibilitas kurir (ke chat default). */
+export async function tgSend(text: string): Promise<boolean> {
+  return tgSendTo(text);
+}
+
+/** Indikator "typing…" di chat (kadaluarsa ±5 dtk, cukup buat feedback). */
+export async function tgTyping(chatId?: string | number): Promise<void> {
+  if (!tgConfigured()) return;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendChatAction`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId ?? TG_CHAT, action: "typing" }),
+      signal: ctrl.signal,
+    }).catch(() => {});
+    clearTimeout(timer);
+  } catch {
+    /* silent — kosmetik saja */
   }
 }
 
@@ -140,6 +195,7 @@ export async function tgFlush(): Promise<void> {
   if (!q.queue.length) return;
   const items = q.queue.splice(0, q.queue.length);
   if (!tgConfigured()) return; // kredensial belum ada — buang diam-diam
+  if (!(await alertsEnabled().catch(() => true))) return; // /stop → buang diam-diam
 
   // Umur koin (bahan pesan BORN) — exchangeInfo cached 6 jam, murah.
   // Gagal → baris umur dilewati, pesan tetap terkirim.

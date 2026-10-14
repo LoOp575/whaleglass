@@ -431,3 +431,37 @@ Stage Summary:
 - REALITAS model FREE: saat kedua model kepanasan bersamaan (jarang), klik gagal dgn pesan jujur; coba lagi 1-2 menit berhasil — keterbatasan layanan gratis, bukan bug
 - Path upgrade reliabilitas: model berbayar ZenMux (mis. glm-4.6 non-free) tinggal ganti env, tanpa rombak kode
 - Secret TIDAK dicatat di worklog (key ZenMux ada di env Vercel ZAI_API_KEY)
+---
+Task ID: 18
+Agent: Super Z (main)
+Task: Bot Telegram jadi asisten interaktif — webhook + /scan + /stop//start + chat AI bebas (diskusi: AI bebas ngomong; alert pakai toggle B; /scan dua-duanya)
+
+Work Log:
+- Keputusan desain (diskusi disetujui user "Gas"): alert otomatis TETAP hidup + toggle (/stop//start); /scan = top pump hidup + top whale gap; chat AI bebas gaya trader tapi angka HANYA dari data WhaleGlass, tanpa saran beli/jual
+- TANPA migration: flag toggle disimpan di TrackEvent existing (name tg_alerts_off/tg_alerts_on, ts desc → last state) — kredensial Turso write-only jadi table baru dikerahkan lewat db push gak bisa; TrackEvent pattern aman (freq toggle manusia kecil)
+- telegram.ts upgrade: alertsEnabled() (cache 30 dtk, default ON) + setAlertsEnabled() + tgSendTo(text, chatId?) (tgSend jadi alias) + tgTyping() + tgFlush cek flag (off → buang queue diam-diam, scanner tetap sehat)
+- src/lib/market/tgbot.ts BARU (otak bot): tgHandleUpdate — whitelist chat TELEGRAM_CHAT_ID; parser /start /stop /scan /help (+perintah tak dikenal); /scan tanpa arg = episode alive 5 (DB) + whale gap top 5 (Snapshot DB window 3 mnt, group per koin); /scan SYM = coinLines (ticker+whale+crowd+OI 2j+episode+umur) + ajak chat AI; chat AI bebas = deteksi koin dari teks ($WIF / WIFUSDT regex) → suntik coinLines (atau marketLines BTC/ETH+ringkasan) → CHAT_SYSTEM_PROMPT (santai boleh "bro", opini boleh, angka hanya dari DATA, tanpa saran beli/jual, tanpa markdown, dyor) → aiChat chain 4.6v↔4.7 → balas; guard inflight max 2/instance; gagal 429 → pesan jujur "kepanasan, coba 1-2 menit"
+- src/app/api/tg/webhook/route.ts BARU: verifikasi header X-Telegram-Bot-Api-Secret-Token (401 kalau beda/kosong), balas 200 SEGERA, proses via after() (maxDuration 60)
+- Env baru: TELEGRAM_WEBHOOK_SECRET (openssl 48 hex, secret, write-only); SEKALI KESALAHAN: setWebhook pertama ke-set TANPA secret (openssl typo) → langsung di-replace env baru + redeploy + setWebhook ulang dgn secret sama
+- setWebhook (allowed_updates message, drop_pending) + setMyCommands (scan/stop/start/help) OK; getWebhookInfo: url benar, pending 0, tanpa last_error
+- VERIFIKASI: tanpa secret 401, secret salah 401, secret benar 200; simulasi /help /scan /scan WIF chat-AI-bebas /stop /start /abc123 semua 200; route debug sekali-pakai (tg-debug, DIHAPUS) baca DB: toggleEvents [tg_alerts_off 1791997348 → tg_alerts_on 1791997356], alertsOn true, aliveEpisodes 41 → pipeline webhook→parse→handler→DB TERBUKTI
+- catatan: brief web sempat ok:False pas akhir sesi = window 429 kedua model bersamaan (keterbatasan gratisan, mekanisme chain+cache+stale tetap jalan)
+- Deployments final: whaleglass-5ov9vuvsn; tsc bersih; secret webhook & token bot tidak dicatat di worklog
+
+Stage Summary:
+- BOT TELEGRAM INTERAKTIF LIVE: kurir otomatis (toggle-able) + /scan instan dari DB + /scan koin data live + CHAT AI BEBAS via Telegram (LLM = mulut, data WhaleGlass = otak, anti-halusinasi, chain anti-429, typing indicator)
+- Keamanan: secret Telegram + whitelist chat (hanya pemilik) — kuota LLM aman
+- Next: mesin skor 0-10 saat BORN (badge web + masuk pesan bot) tetap jadi depan; kalibrasi persen; Jalur B multi-user menyusul
+---
+Task ID: 18-b (koreksi diagnosis)
+Agent: Super Z (main)
+Task: Akar masalah brief ok:False di akhir sesi
+
+Work Log:
+- Probing langsung ZenMux: 429 berubah pesan → "You have reached the usage limit for the current free model. Please try again later, or use a different model." (bukan lagi congestion)
+- ARTINYA: kuota gratis akun/key ZenMux HABIS karena testing agresif hari ini (brief + chat AI + retry chains makan kuota) — BUKAN bug kode, BUKAN env
+- Semua fitur tetap TERBUKTI jalan (terverifikasi pas kuota masih ada): webhook 200/401, handler→DB, /scan, toggle, chat AI pipeline
+
+Stage Summary:
+- Web + bot AI otomatis hidup lagi saat kuota free ZenMux reset (per menit/jam sesuai kebijakan ZenMux — lihat zenmux.ai/pricing/pay-as-you-go)
+- Upgrade permanen biar gak mentok: top-up ZenMux pay-as-you-go → ganti ZAI_MODEL ke model berbayar via vercel env, TANPA rombak kode
