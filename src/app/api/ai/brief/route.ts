@@ -62,7 +62,8 @@ ATURAN MUTLAK:
 2. Jangan sebut bahwa kamu model AI, jangan sebut prompt/instruksi, jangan beri saran beli/jual yang tegas.
 3. Tulis 4-6 kalimat bahasa Indonesia mengalir. Tanpa bullet, tanpa markdown, tanpa judul.
 4. Alur isi: (1) momentum harga hari ini, (2) duit: volume & open interest dan arahnya, (3) posisi whale top-trader vs kerumunan ritel, (4) konteks episode pump bila ada, (5) satu risiko utama yang perlu diwaspadai.
-5. Gaya: netral-tegas seperti brief seorang trader profesional sebelum sesi, singkat dan padat.`;
+5. Gaya: netral-tegas seperti brief seorang trader profesional sebelum sesi, singkat dan padat.
+6. Salin angka PERSIS seperti tertulis di DATA (jangan ubah titik desimal jadi koma atau sebaliknya).`;
 
 function fmtUsd(v: number): string {
   const a = Math.abs(v);

@@ -465,3 +465,24 @@ Work Log:
 Stage Summary:
 - Web + bot AI otomatis hidup lagi saat kuota free ZenMux reset (per menit/jam sesuai kebijakan ZenMux — lihat zenmux.ai/pricing/pay-as-you-go)
 - Upgrade permanen biar gak mentok: top-up ZenMux pay-as-you-go → ganti ZAI_MODEL ke model berbayar via vercel env, TANPA rombak kode
+---
+Task ID: 19
+Agent: Super Z (main)
+Task: Swap provider AI ZenMux → OpenRouter (user gak puas: kuota free ZenMux habis total per Task 18-b)
+
+Work Log:
+- Audit pemakai aiChat: /api/ai/brief (700 tok) + tgbot chatAI (500 tok); interface dipertahankan 100% (aiChat/AiMsg/AiResult/aiConfigured/AI_MODEL) — zero perubahan call-site
+- Verifikasi key OpenRouter (sk-or-v1-a81...344): VALID, is_free_tier → BATAS 50 req/hari account-wide utk model :free (failed/429 calls TIDAK terhitung — terbukti lewat counter auth/key)
+- Katalog: 462 model, 14 free. Uji live 11 call dgn prompt asli Bedah AI: dots-3-note-preview (0.7 dtk, ID rapi, angka akurat), nemotron-3-ultra-550b-a55b (0.3 dtk, brief TERBAIK), nemotron-3-super-120b-a12b (0.4 dtk, akurat), gemma-4-31b + laguna-s (429 upstream nyandet), inkling+inkling-small (403 — cuma utk agentic harness)
+- KODE PASTE USER (openrouter alpha decisions + inception/mercury-decide:free): TIDAK dipakai — mercury-decide:free gak ada di katalog (cuma mercury-2.5/2 berbayar) + REST /alpha/decisions 404 (SDK-only). Diputuskan: chat completions utk brief+chat; decisions API bisa disambung belakangan (kandidat: intent routing bot TG) kalau udah tersedia
+- Rework src/lib/ai.ts: chain 3 model (ultra-550b → super-120b → dots-note) dengan ROTASI start per panggilan (global counter, init acak) — generalisasi dari alternasi 2 model lama; retry HANYA 429/5xx/timeout/net/ai-empty, error fatal (401/402/403/400) langsung raise biar route cepat fallback stale-cache; reasoning:{enabled:false} bungkam model reasoning (kebukti: nemotron ludes 400 token mikir tanpa ini); header atribusi HTTP-Referer/X-Title; deadline 48 dtk & delays 0/4/8/14/22/30 dipertahankan
+- Prompt tambahan rule #6 (brief + chat TG): salin angka PERSIS format DATA (lawan kebiasaan model ubah titik desimal → koma)
+- Env Vercel: TAMBAH OPENROUTER_API_KEY + LLM_MODELS (chain via env — upgrade model tinggal edit env, filosofi Task 17 lanjut); HAPUS ZAI_BASE_URL/ZAI_API_KEY/ZAI_MODEL/ZAI_MODEL_FALLBACK
+- VERIFIKASI PRODUKSI (whaleglass-3agf45qlb): brief BTC ok model dots (angka cocok format server 81,882/$13.32B/gap -2.2, alur 5 bagian, risiko long squeeze), brief ETH ok, gate non-Pro locked:true, webhook TG tanpa secret 401, kuota 6/50 terpakai
+- Catatan: dua brief pertama kebetulan dijawab model sama (rotasi init acak per instance — by design, bukan bug); chain tetap fallback otomatis kalau model 429/down
+
+Stage Summary:
+- MESIN AI GANTI JENDELA: ZenMux (2 model glm free, kuota habis) → OpenRouter (3 model free NVIDIA+dots, sub-detik, kualitas brief lebih naik kelas)
+- Kelemahan baru yang JUJUR: free tier OpenRouter = 50 req/hari account-wide (model :free); counter gagal gak dipungut; reset harian. Kalau mau 1000/hari → top-up ≥$10 di akun OpenRouter, TANPA ubah kode (tinggal isi saldo — key sama)
+- Ganti model kapan pun via env LLM_MODELS (koma-pisah, urutan = prioritas)
+- Next (ralat Task 18 stage summary): mesin skor 0-10 BORN tetap depan; kalau alpha decisions API udah umum, selipkan sbg intent-router bot TG

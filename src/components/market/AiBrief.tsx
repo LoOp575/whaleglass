@@ -68,7 +68,7 @@ export default function AiBrief({ symbol }: { symbol: string }) {
       )}
       {st.s === "noai" && (
         <div className="mt-3 rounded-md border border-[#E0A23A]/40 bg-[#E0A23A]/10 p-3 text-xs text-[#E0A23A]">
-          Layanan AI belum terpasang di server (env ZAI_* belum lengkap). Fitur otomatis menyala begitu kredensial diset.
+          Layanan AI belum terpasang di server (env LLM belum lengkap). Fitur otomatis menyala begitu kredensial diset.
         </div>
       )}
       {st.s === "err" && (
