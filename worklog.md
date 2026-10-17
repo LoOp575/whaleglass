@@ -486,3 +486,23 @@ Stage Summary:
 - Kelemahan baru yang JUJUR: free tier OpenRouter = 50 req/hari account-wide (model :free); counter gagal gak dipungut; reset harian. Kalau mau 1000/hari → top-up ≥$10 di akun OpenRouter, TANPA ubah kode (tinggal isi saldo — key sama)
 - Ganti model kapan pun via env LLM_MODELS (koma-pisah, urutan = prioritas)
 - Next (ralat Task 18 stage summary): mesin skor 0-10 BORN tetap depan; kalau alpha decisions API udah umum, selipkan sbg intent-router bot TG
+
+---
+Task ID: 20 (diskusi + forensik — TANPA perubahan kode produksi)
+Agent: Super Z (main)
+Task: Bedah bug "alert kembali ke awal" (kasus AGT) + backtest perbandingan aturan lama vs usulan user
+
+Work Log:
+- Forensik produksi (read-only): /api/pump AGT = 0 baris (meta hidden:80); receipt track-record AGT = BORN 16 Okt 23:20 UTC @0.054247 (+67.76%), trough -2.30% -> ELIMINATED ~23:44 oleh buffer -0.5%.
+- Rekonstruksi sim 1m (scripts/agt_sim.mjs, agt_full.mjs): BORN +79.9% -> ELIM -1.65% dalam 3 menit -> hening (re-arm terkunci, harga jauh di atas base*1.01).
+- IP sandbox kena ban Binance REST s/d ~15:47 UTC; pivot ke data.binance.vision (tidak rate-limited): CSV 1m 14-15 Okt utk 15 koin (AGT + mayor + mover feed).
+- Backtest 3 mesin (scripts/bt_compare.mjs, rule identik episode.ts): OLD (elim wick -0.5%, re-arm ketat, survive 4j) vs NEW1 (elim close -5%, umur 24j, tanpa re-arm, cooldown 60m) vs NEW2 (= NEW1 + konfirmasi 2 candle).
+- Chart timeline AGT: download/wg_bt_agt_old_vs_new.png (scripts/bt_chart.py).
+
+Stage Summary:
+- Hasil 15 koin x 2 lintasan (15 Okt): OLD 52 BORN / 47 ELIM / 44 mati <1 jam / 5 dibunuh saat pump / blackout 29.230 menit / cover median 5%. NEW1 50/20/4/0, blackout 2 menit, cover 100%. NEW2 49/19/4/0 (identik NEW1 +1 menit).
+- Jumlah alert hampir sama (52 vs 50) -> hapus re-arm TIDAK membanjiri alert; reset -5% + cooldown sudah menjaga churn.
+- AGT 15 Okt: OLD 7 lahir 7 mati, pump sore +185% (0.0149->0.0425) lewat tanpa satu pun episode hidup; NEW episode hidup cover 99% termasuk seluruh pump sore.
+- Diagnosis akar: (1) buffer eliminasi -0.5% terlalu sensitif utk koin volatil, (2) re-arm base*1.01 memblackout koin uptrend 48 jam, (3) tidak ada jejak lanjutan saat ALIVE.
+- Usulan user (elim -5% dump nyata = satu-satunya kematian, eliminasi = tiket scan ulang) terbukti memperbaiki ketiganya sekaligus di backtest.
+- KEPUTUSAN MENUNGGU USER: masih mode diskusi — belum ada perubahan kode produksi. Terbuka: eliminasi sentuh vs konfirmasi (saran: 2x), umur 24j menggantikan survive 4j, anchor -5% ke alert (bukan trailing puncak), cooldown 1 jam.
