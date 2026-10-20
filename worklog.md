@@ -586,3 +586,22 @@ Stage Summary:
 - MFI KINI TERLIHAT di 3 tempat: kolom feed web (live, cache 10 mnt), struk episode (saat lahir vs sekarang), tag TG (alert baru) — pengamat murni, NOL keputusan, engine tidak tersentuh
 - Timing pas: 158 baris = gelombang pump sedang berjalan → cache & TrackEvent mfi_shadow penuh data buat evaluasi 48 jam + promosi v3
 - Rate-limit aman: 6 hitung baru/request × poll 20 dtk ≈ 18 klines 15m/menit (bobot kecil), berbagi cache antar feed catcher+gate
+
+---
+Task ID: 23
+Agent: main (Z.ai)
+Task: Persiapan paket Kronos untuk Hugging Face Space (fase pra-deploy; WhaleGlass produksi TIDAK disentuh)
+
+Work Log:
+- Baca repo github.com/shiyu-coder/Kronos (master branch): vendor 3 file model/ (__init__.py, kronos.py 662 baris, module.py 570 baris) ke kronos-space/model/ via raw.githubusercontent
+- Tulis paket HF Space lengkap di /home/z/my-project/kronos-space/: app.py (FastAPI: GET /health, POST /predict — mode symbol via Binance fapi klines ATAU candles mentah; summary direction up/flat/down + predReturnPct/peak/trough; optional auth header X-WG-Key via env WG_SPACE_KEY; thread-lock 1 prediksi sekaligus), Dockerfile (python:3.10-slim + torch CPU wheel + uvicorn port 7860, sdk: docker per README frontmatter), requirements.txt (numpy<2, pandas 2.2.2, einops, huggingface_hub, fastapi, uvicorn), README.md (frontmatter Space + contoh request/response), .gitignore (.venv)
+- Smoke test lokal via venv (kronos-space/.venv, python 3.12 + torch 2.14.1+cpu):
+  * Kronos-mini + Tokenizer-2k: load 6.5s, predict 24 candle 15m = 0.69s CPU → PASS
+  * Kronos-small + Tokenizer-base (default Space): load 10.3s, predict 24 candle = 5.05s CPU → PASS
+- Skrip uji tersimpan: scripts/kronos_smoke.py (env override KRONOS_MODEL_ID/KRONOS_TOKENIZER_ID)
+
+Stage Summary:
+- Paket Space siap upload: README.md, app.py, Dockerfile, requirements.txt, model/ (3 file) — total 112KB (JANGAN upload .venv)
+- Deploy butuh akun HF user: jalur A (kasih token write hf_... → gue deploy via API/git) atau jalur B (manual: buat Space SDK Docker → drag&drop file → tunggu build → tes /health)
+- WhaleGlass produksi tidak berubah sama sekali; integrasi shadow (kronos_shadow) = fase terpisah SETELAH Space hidup
+- Catatan performa: di HF free CPU expect prediksi ~5-15s/call (kronos-small) — cukup untuk mode pengamat
