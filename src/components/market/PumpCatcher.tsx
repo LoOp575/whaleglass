@@ -70,12 +70,13 @@ export default function PumpCatcher({
           <b className="text-[#E7C75B]"> HARGA ALERT</b> (terkunci saat sinyal tertangkap) dan harga
           sekarang — berapapun telatnya lo buka HP, tetap terlihat <b>0.97 → 1.00</b> begitu saja.
           Kolom <b>SEJAK ALERT</b> adalah pergerakan live sejak sinyal: hijau = masih di atas harga
-          alert, merah = di bawahnya. Setiap pergerakan = <b>satu episode</b>: kalau harga turun{" "}
-          <b className="text-[#F2555A]">&gt;0,5% di bawah harga alert</b> sebelum 4 jam, barisnya
-          otomatis dieliminasi dari feed (struknya tetap tampil di Track Record — anti cherry-picking);
-          lolos 4 jam dapat badge <b className="text-[#E7C75B]">SURVIVED</b>. Koin baru memberi sinyal
-          lagi hanya jika harganya sudah turun balik ke titik awal episode sebelumnya — jadi tidak ada
-          duplikat untuk gerakan yang sama. Sinyal <b>baru (&lt;24 jam)</b> diberi badge PRO:
+          alert, merah = di bawahnya. Setiap pergerakan = <b>satu episode</b> dengan kematian tunggal:
+          cuma <b className="text-[#F2555A]">close candle 1m −5% di bawah harga alert</b> yang mengeliminasi
+          (wick kecil tidak berbahaya — pump tidak mematikan episode). Baris mayat otomatis di-hide dari
+          feed (struknya tetap tampil di Track Record — anti cherry-picking); lolos 24 jam dapat badge{" "}
+          <b className="text-[#E7C75B]">SURVIVED</b>. Begitu tereliminasi, koin langsung dapat tiket balik
+          ke kolam scan (cooldown 60 menit) — pump lanjutan tetap tertangkap, tanpa blackout 48 jam.
+          Sinyal <b>baru (&lt;24 jam)</b> diberi badge PRO:
           di sistem aslinya, sinyal real-time berbayar, sinyal lama gratis.
         </p>
         <div className="mt-2 text-[11px] text-[#6A726A]">
@@ -131,7 +132,7 @@ export default function PumpCatcher({
                     {r.state === "survived" && (
                       <Badge
                         className="ml-2 border border-[#E7C75B]/60 bg-transparent text-[#E7C75B] hover:bg-[#E7C75B]/10 font-bold text-[10px]"
-                        title="Episode lolos 4 jam tanpa tersentuh eliminasi (harga tak pernah −0,5% di bawah alert)"
+                        title="Episode lolos 24 jam tanpa tersentuh eliminasi (close 1m tak pernah −5% di bawah alert)"
                       >
                         🛡 SURVIVED
                       </Badge>

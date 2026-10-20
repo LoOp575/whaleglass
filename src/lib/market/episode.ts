@@ -1,36 +1,50 @@
 /**
- * Episode Lifecycle — "satu pergerakan koin = satu episode".
+ * Episode Lifecycle v2 — "satu pergerakan koin = satu episode".
+ * (Mesin Alert v2 — disepakati via diskusi + backtest Task 20)
  *
  * State machine per (simbol, sumber) — sumber = lintasan eksperimen:
  *   catcher (threshold 3%, semua koin) | gate (threshold 2%, koin lolos gate)
  * Dua lintasan INDEPENDEN: alert gate tidak memblok alert catcher untuk
  * gerakan yang sama (dan sebaliknya) — itu inti duel eksperimen Pump Gate.
  *
- *   BORN      sinyal pump pertama tertangkap → alertPrice & base (low24) terkunci
+ *   BORN      sinyal pump pertama tertangkap → alertPrice terkunci.
+ *             Selama koin PUMP, episode TIDAK MATI — wick kecil bukan hukuman.
  *   ALIVE     sinyal baru untuk (koin, sumber) yang sama DIBLOK (anti duplikat);
- *             tiap tick dicek vs harga live bulk ticker:
- *               - umur ≥ 4 jam              → SURVIVED
- *               - harga < alert × 0.995     → ELIMINATED (buffer −0.5%)
- *   SURVIVED  lolos 4 jam — badge di feed, struk jalan sampai window 24 jam
+ *             tiap tick dicek vs harga live bulk ticker, kematian TUNGGAL:
+ *               - CLOSE candle 1m terakhir < alert × 0.95 → ELIMINATED
+ *                 (dump nyata −5% dari harga alert; wick TIDAK menghitung —
+ *                 fallback dua-tick saat kline tak tersedia, mis. ban REST)
+ *               - umur ≥ 24 jam            → SURVIVED
+ *   SURVIVED  lolos 24 jam — badge di feed, struk jalan sampai window 24 jam
  *   ELIMINATED "mayat": baris di-hide dari feed, struk tetap tampil di
  *             Track Record (jujur — anti cherry-picking)
- *   RE-ARM    episode baru hanya boleh lahir bila harga sudah kembali
- *             ≤ base × 1.01 (ketat) dari episode terakhir dalam 48 jam
+ *   RE-ENTRY  episode baru boleh lahir SEGERA setelah eliminasi (tiket balik
+ *             ke kolam scan — pump lanjutan tetap tertangkap) dengan cooldown
+ *             60 menit per (koin, sumber) sebagai penjaga anti-churn.
+ *             TIDAK ADA re-arm base×1.01 / blackout 48 jam (pembunuh AGT).
  *
  * Anti-duplikat lintas instance: partial unique index (symbol, source) WHERE
  * state='alive' di Turso — mustahil ada 2 episode alive untuk pasangan
  * (koin, sumber) sama. Dua sumber boleh alive bersamaan utk koin sama.
+ *
+ * MFI 14 (TF 15m) hadir sebagai SHADOW: dicatat di momen born/elim/survived
+ * + snapshot per jam (max 2/tick) ke TrackEvent, tag di pesan TG — tanpa
+ * kekuatan keputusan (lihat mfi.ts).
  */
 import { db } from "@/lib/db";
+import { getKlines } from "./binance";
+import { mfi15m, mfiShadowLog } from "./mfi";
 
-/** Eliminasi: harga live < alertPrice × EP_ELIM_FACTOR (buffer −0.5%). */
-export const EP_ELIM_FACTOR = 0.995;
-/** Umur episode (detik) untuk lolos → SURVIVED. */
-export const EP_SURVIVE_SEC = 4 * 3600;
-/** Re-arm ketat: harga harus kembali ≤ base × EP_REARM_FACTOR. */
-export const EP_REARM_FACTOR = 1.01;
-/** Re-arm hanya melihat episode terakhir dalam window ini (sama dgn feed 48 jam). */
-export const EP_REARM_SCOPE_SEC = 48 * 3600;
+/** Eliminasi: CLOSE candle 1m terakhir < alertPrice × EP_ELIM_FACTOR (−5%). */
+export const EP_ELIM_FACTOR = 0.95;
+/** Umur episode (detik) untuk lolos → SURVIVED (24 jam). */
+export const EP_SURVIVE_SEC = 24 * 3600;
+/** Cooldown re-entry per (simbol, sumber) setelah episode berakhir (detik). */
+export const EP_COOLDOWN_SEC = 60 * 60;
+/** Versi aturan episode (dipakai shadow log + meta /api/pump — kejujuran Track Record). */
+export const RULE_VERSION = 2;
+/** Batas epoch (detik) episode v2 — lahir setelah ini = aturan v2 (±±10 menit, lihat worklog). */
+export const RULES_V2_TS = 1792502639;
 
 /** Sumber episode/sinyal yang sah. */
 export const PUMP_SOURCES = ["catcher", "gate"] as const;
@@ -53,7 +67,7 @@ const keyOf = (source: string, symbol: string) => `${source}:${symbol}`;
 // Versi-key global (pola anti-HMR-orphan dari Task 4): kalau struktur lama
 // bertahan lewat hot reload, key baru memastikan kita mulai bersih.
 const gEp = globalThis as unknown as {
-  __wg_ep3?: {
+  __wg_ep4?: {
     alive: Map<string, EpisodeRec>; // "source:symbol" → episode alive (cache, TTL di bawah)
     loadedAt: number; // ms terakhir cache di-refresh dari DB
     lastTry: number; // ms percobaan refresh terakhir (anti spam DB saat gagal)
@@ -61,7 +75,7 @@ const gEp = globalThis as unknown as {
 };
 
 function epState() {
-  return (gEp.__wg_ep3 ??= { alive: new Map(), loadedAt: 0, lastTry: 0 });
+  return (gEp.__wg_ep4 ??= { alive: new Map(), loadedAt: 0, lastTry: 0 });
 }
 
 const ALIVE_TTL_MS = 30_000;
@@ -97,6 +111,59 @@ export async function aliveMap(): Promise<Map<string, EpisodeRec>> {
   return ep.alive;
 }
 
+// ---- eliminasi close-based (v2) ---------------------------------------------
+// Fallback dua-tick: saat kline 1m tak tersedia (mis. ban REST), eliminasi
+// boleh diputuskan bila harga live di bawah ambang pada DUA evaluasi tick
+// berurutan (±30 dtk) — aproksimasi "close" yang tahan ban.
+
+const gElim = globalThis as unknown as {
+  __wg_elim2?: Map<string, number>; // episode key → epoch (dtk) tick pertama di bawah ambang
+};
+
+function elimMap(): Map<string, number> {
+  return (gElim.__wg_elim2 ??= new Map());
+}
+
+/**
+ * Apakah episode ini layak ELIMINATED di tick ini? (aturan tunggal v2)
+ * Harga live ≥ ambang → bersih (hapus fallback timer). Di bawah ambang →
+ * konfirmasi CLOSE candle 1m terakhir yang SUDAH TUTUP (bukan wick, bukan
+ * candle berjalan). Kline basi (vault fallback) / gagal → fallback dua-tick.
+ */
+async function shouldEliminate(
+  key: string,
+  symbol: string,
+  alertPrice: number,
+  livePrice: number
+): Promise<boolean> {
+  const thr = alertPrice * EP_ELIM_FACTOR;
+  if (!(livePrice > 0) || livePrice >= thr) {
+    elimMap().delete(key);
+    return false;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    const { klines, stale } = await getKlines(symbol, "1m", 2);
+    const closed = !stale && klines.length >= 2 ? klines[klines.length - 2] : undefined;
+    if (closed && closed.close > 0 && now - closed.time < 180) {
+      elimMap().delete(key); // jalur close utama aktif — timer fallback di-reset
+      return closed.close < thr;
+    }
+  } catch {
+    /* ban/timeout → jalur fallback dua-tick di bawah */
+  }
+  const first = elimMap().get(key);
+  if (!first) {
+    elimMap().set(key, now);
+    return false;
+  }
+  if (now - first >= 25) {
+    elimMap().delete(key);
+    return true; // dua evaluasi berturut-turut di bawah ambang → dump nyata
+  }
+  return false;
+}
+
 /**
  * Step lifecycle tiap tick: evaluasi semua episode ALIVE (kedua sumber,
  * aturan sama) vs harga live (bulk ticker — 1 request dibagi semua caller).
@@ -116,30 +183,85 @@ export async function lifecycleStep(
   const now = Math.floor(Date.now() / 1000);
   const alive = await aliveMap();
   const survived: SurvivedEvent[] = [];
-  if (!alive.size) return { survived };
-  for (const [key, e] of [...alive]) {
-    const age = now - e.bornTs;
-    if (age >= EP_SURVIVE_SEC) {
-      const t = bulk.get(e.symbol);
-      if (
-        await endEpisode(key, "survived", e.bornTs + EP_SURVIVE_SEC)
-      ) {
-        survived.push({
-          symbol: e.symbol,
-          source: e.source,
-          alertPrice: e.alertPrice,
-          price: t && t.price > 0 ? t.price : null,
-        });
+  if (alive.size) {
+    for (const [key, e] of [...alive]) {
+      const age = now - e.bornTs;
+      if (age >= EP_SURVIVE_SEC) {
+        const t = bulk.get(e.symbol);
+        if (await endEpisode(key, "survived", e.bornTs + EP_SURVIVE_SEC)) {
+          elimMap().delete(key);
+          const price = t && t.price > 0 ? t.price : null;
+          survived.push({
+            symbol: e.symbol,
+            source: e.source,
+            alertPrice: e.alertPrice,
+            price,
+          });
+          // shadow MFI di momen survived (null pun dicatat — momennya penting);
+          // di-AWAIT: reliabel di serverless (event jarang — biaya kecil)
+          await mfiShadowLog("survived", {
+            symbol: e.symbol,
+            source: e.source,
+            alertPrice: e.alertPrice,
+            price,
+            mfi: await mfi15m(e.symbol),
+          });
+        }
+        continue;
       }
-      continue;
+      const t = bulk.get(e.symbol);
+      if (!t || !(t.price > 0)) continue; // harga tak tersedia — cek tick berikutnya
+      if (await shouldEliminate(key, e.symbol, e.alertPrice, t.price)) {
+        if (await endEpisode(key, "eliminated", now)) {
+          elimMap().delete(key);
+          // shadow MFI di momen eliminasi (bahan analisis promosi veto v3)
+          await mfiShadowLog("elim", {
+            symbol: e.symbol,
+            source: e.source,
+            alertPrice: e.alertPrice,
+            price: t.price,
+            mfi: await mfi15m(e.symbol),
+          });
+        }
+      }
     }
-    const t = bulk.get(e.symbol);
-    if (!t || !(t.price > 0)) continue; // harga tak tersedia — cek tick berikutnya
-    if (t.price < e.alertPrice * EP_ELIM_FACTOR) {
-      await endEpisode(key, "eliminated", now);
-    }
+    await shadowHourly(alive).catch(() => {});
   }
   return { survived };
+}
+
+// ---- shadow MFI per jam untuk episode alive ---------------------------------
+// Max 2 koin per tick supaya antrean pacing Binance tetap longgar; sisanya
+// giliran di tick berikutnya. Hanya dicatat bila MFI benar-benar terhitung
+// (null saat ban → dilewati, jangan isi DB dengan sampah).
+const gMfiSnap = globalThis as unknown as {
+  __wg_mfi_snap?: Map<string, number>; // "source:symbol" → epoch (dtk) snapshot terakhir
+};
+
+async function shadowHourly(alive: Map<string, EpisodeRec>): Promise<void> {
+  const m = (gMfiSnap.__wg_mfi_snap ??= new Map());
+  const now = Math.floor(Date.now() / 1000);
+  const due = [...alive.values()]
+    .map((e) => {
+      const key = keyOf(e.source, e.symbol);
+      const last = m.get(key) ?? e.bornTs;
+      return { e, key, last };
+    })
+    .filter((x) => now - x.last >= 3600)
+    .sort((a, b) => a.last - b.last)
+    .slice(0, 2);
+  for (const x of due) {
+    m.set(x.key, now);
+    const mfi = await mfi15m(x.e.symbol).catch(() => null);
+    if (mfi === null) continue;
+    await mfiShadowLog("hourly", {
+      symbol: x.e.symbol,
+      source: x.e.source,
+      alertPrice: x.e.alertPrice,
+      price: null,
+      mfi,
+    });
+  }
 }
 
 /**
@@ -170,29 +292,30 @@ async function endEpisode(
 
 export interface BornCheck {
   ok: boolean;
-  reason: "first" | "re-arm" | "episode-alive" | "belum-balik-ke-base" | "db-down-fail-open";
+  reason: "first" | "re-entry" | "cooldown" | "episode-alive" | "db-down-fail-open";
 }
 
 /**
- * Bolehkah episode (dan sinyal) baru lahir untuk (simbol, sumber) ini?
+ * Bolehkah episode (dan sinyal) baru lahir untuk (simbol, sumber) ini? (v2)
  * - ada episode ALIVE utk pasangan ini → TIDAK (inti anti-duplikat)
- * - episode terakhir pasangan ini (≤48 jam) sudah berakhir → hanya jika
- *   harga sudah kembali ≤ base × 1.01 (re-arm ketat)
+ * - episode terakhir pasangan ini lahir < 60 menit lalu → TIDAK (cooldown
+ *   anti-churn; berlaku apa pun state-nya)
+ * - selain itu → YA (re-entry instan: eliminasi = tiket balik ke kolam scan)
  * - DB down → fail-open (perilaku lama; pushPump memory 4j masih jaga jlem)
  */
-export async function canBorn(symbol: string, price: number, source: string): Promise<BornCheck> {
+export async function canBorn(symbol: string, source: string): Promise<BornCheck> {
   const alive = await aliveMap();
   if (alive.has(keyOf(source, symbol))) return { ok: false, reason: "episode-alive" };
   try {
     const now = Math.floor(Date.now() / 1000);
     const last = await db.pumpEpisode.findFirst({
-      where: { symbol, source, bornTs: { gte: now - EP_REARM_SCOPE_SEC } },
+      where: { symbol, source },
       orderBy: { bornTs: "desc" },
     });
     if (!last) return { ok: true, reason: "first" };
     if (last.state === "alive") return { ok: false, reason: "episode-alive" }; // race cache
-    if (price <= last.base * EP_REARM_FACTOR) return { ok: true, reason: "re-arm" };
-    return { ok: false, reason: "belum-balik-ke-base" };
+    if (now - last.bornTs < EP_COOLDOWN_SEC) return { ok: false, reason: "cooldown" };
+    return { ok: true, reason: "re-entry" };
   } catch {
     return { ok: true, reason: "db-down-fail-open" };
   }

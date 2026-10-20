@@ -17,6 +17,8 @@
  */
 import { getExchangeMeta } from "./binance";
 import { fmtPrice, fmtUsd } from "./format";
+import { EP_SURVIVE_SEC } from "./episode";
+import { mfiLabel } from "./mfi";
 import { db } from "@/lib/db";
 
 const TG_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
@@ -121,6 +123,7 @@ export interface TgBornEvent {
   price: number;
   vol24: number; // quote volume 24 jam (USD)
   oiUsd: number; // OI dalam USD (unit kontrak × harga)
+  mfi: number | null; // shadow MFI(14) 15m saat BORN — tag doang, bukan keputusan
 }
 
 export interface TgSurvivedEvent {
@@ -169,6 +172,10 @@ function bornBlock(ev: TgBornEvent, ageDays: number | null): string {
     `Harga alert: <code>${fmtPrice(ev.alertPrice)}</code> → sekarang <code>${fmtPrice(ev.price)}</code>`,
     `Vol 24j: <b>${fmtUsd(ev.vol24)}</b> · OI: ${ev.oiUsd > 0 ? `<b>${fmtUsd(ev.oiUsd)}</b>` : "—"}`,
   ];
+  // Shadow MFI (Mesin Alert v2): tag arus duit — KUAT/NETRAL/LEMES.
+  // null (kline tak tersedia) → baris dilewati, pesan tetap bersih.
+  const mf = mfiLabel(ev.mfi);
+  if (mf) lines.push(mf);
   if (ageDays !== null) lines.push(`Umur koin: ${ageLabel(ageDays)}`);
   lines.push(SITE);
   return lines.join("\n");
@@ -179,8 +186,9 @@ function survivedBlock(ev: TgSurvivedEvent): string {
     ev.price && ev.price > 0
       ? `<code>${fmtPrice(ev.price)}</code> (${(((ev.price - ev.alertPrice) / ev.alertPrice) * 100 >= 0 ? "+" : "")}${(((ev.price - ev.alertPrice) / ev.alertPrice) * 100).toFixed(2)}%)`
       : "—";
+  const hours = Math.round(EP_SURVIVE_SEC / 3600);
   return [
-    `🛡 <b>${esc(ev.symbol)}</b> hidup <b>4 JAM</b> · ${trackLabel(ev.source)}`,
+    `🛡 <b>${esc(ev.symbol)}</b> hidup <b>${hours} JAM</b> · ${trackLabel(ev.source)}`,
     `Alert: <code>${fmtPrice(ev.alertPrice)}</code> → sekarang ${nowTxt}`,
     SITE,
   ].join("\n");

@@ -27,6 +27,7 @@ import { ensureWsFeed } from "./wsfeed";
 import { pushPump, pushSnap, store, type Snap } from "./store";
 import { bornEpisode, canBorn, lifecycleStep } from "./episode";
 import { tgFlush, tgQueueBorn, tgQueueSurvived } from "./telegram";
+import { mfi15m, mfiShadowLog } from "./mfi";
 import { after } from "next/server";
 
 /** Vercel serverless: tanpa interval — ticks digerakkan request via after(). */
@@ -275,14 +276,14 @@ async function scanSymbol(symbol: string): Promise<boolean> {
     // Pump Catcher + Pump Gate: rise dari rolling 24h low per lintasan
     // (catcher 3% semua koin; gate 2% hanya koin lolos gate kualitas)
     // + Episode Lifecycle per lintasan: satu pergerakan = satu episode
-    // (anti duplikat tahan cold start, eliminasi harga, re-arm ketat — episode.ts)
+    // (anti duplikat tahan cold start, eliminasi close −5%, cooldown 60m — episode.ts)
     if (tk.low24 > 0) {
       const rise = ((tk.price - tk.low24) / tk.low24) * 100;
       if (rise >= PUMP_TRACKS[PUMP_TRACKS.length - 1].threshold) {
         for (const tr of PUMP_TRACKS) {
           if (rise < tr.threshold) continue;
           if (tr.gated && !(await gateCheck(symbol, tk.quoteVol))) continue;
-          const guard = await canBorn(symbol, tk.price, tr.source);
+          const guard = await canBorn(symbol, tr.source);
           if (!guard.ok) continue;
           const sig = {
             symbol,
@@ -313,6 +314,16 @@ async function scanSymbol(symbol: string): Promise<boolean> {
               if (born) {
                 // Menang INSERT (unique index antar-instance) → episode sah
                 // lahir di proses ini → hanya di sini kabar BORN diantrekan.
+                // Shadow MFI dihitung dulu (cache 60 dtk + pacing global) supaya
+                // nilai log & tag TG lahir dari momen yang sama.
+                const mfi = await mfi15m(symbol);
+                await mfiShadowLog("born", {
+                  symbol,
+                  source: tr.source,
+                  alertPrice: sig.price,
+                  price: tk.price,
+                  mfi,
+                });
                 tgQueueBorn({
                   symbol,
                   source: tr.source,
@@ -321,6 +332,7 @@ async function scanSymbol(symbol: string): Promise<boolean> {
                   price: tk.price,
                   vol24: tk.quoteVol,
                   oiUsd: oiNow * tk.price,
+                  mfi,
                 });
               } else {
                 // instance lain sudah melahirkan episode utk (koin, sumber) ini —
@@ -437,9 +449,13 @@ async function prune() {
     // pump signal: retensi flat 7 hari (window track record) — unresolved
     // tetap disimpan agar backfill struk sempat menghitungnya
     await db.pumpSignal.deleteMany({ where: { ts: { lt: cut7d } } });
-    // episode: retensi 14 hari (re-arm scope 48j + margin; struk milik
-    // PumpSignal jadi tidak terpengaruh)
+    // episode: retensi 14 hari (window analisis shadow MFI + margin; struk
+    // milik PumpSignal jadi tidak terpengaruh)
     await db.pumpEpisode.deleteMany({ where: { bornTs: { lt: now - 14 * 24 * 3600 } } });
+    // shadow MFI (TrackEvent): retensi 14 hari — cukup untuk analisis promosi v3
+    await db.trackEvent.deleteMany({
+      where: { name: "mfi_shadow", ts: { lt: now - 14 * 24 * 3600 } },
+    });
   } catch {
     /* ignore */
   }

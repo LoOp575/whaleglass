@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { kickScanner, gateWatch } from "@/lib/market/scanner";
 import { store, type PumpSig } from "@/lib/market/store";
 import { getTickersBulk, getExchangeMeta } from "@/lib/market/binance";
-import { episodeStats } from "@/lib/market/episode";
+import { episodeStats, RULE_VERSION, RULES_V2_TS, EP_ELIM_FACTOR, EP_SURVIVE_SEC, EP_COOLDOWN_SEC } from "@/lib/market/episode";
 import { GATE_MIN_VOL24_USD, GATE_MIN_AGE_DAYS, GATE_THRESHOLD_PCT } from "@/lib/market/constants";
 import { db } from "@/lib/db";
 
@@ -116,6 +116,16 @@ export async function GET(req: Request) {
       watchlist: st.symbols.length,
       gateWatch: gate ?? undefined, // { passed, total } — koin lolos pintu saat ini
       updated: cut,
+      // Mesin Alert v2 — versi aturan dicantumkan supaya perbandingan Track
+      // Record sebelum/sesudah batas ini jujur (perubahan aturan ≠ perubahan
+      // kemampuan prediksi). Episode lahir ≥ sinceTs = aturan v2.
+      rules: {
+        version: RULE_VERSION,
+        sinceTs: RULES_V2_TS,
+        elimPct: Math.round((1 - EP_ELIM_FACTOR) * 10000) / 100, // 5 (close 1m)
+        surviveHours: EP_SURVIVE_SEC / 3600, // 24
+        cooldownMin: EP_COOLDOWN_SEC / 60, // 60
+      },
       episodes: stats, // { alive, eliminated, survived } dalam 48 jam (lintasan ini)
       hidden,
       duel: { catcher: duelCatcher, gate: duelGate }, // statistik kedua lintasan

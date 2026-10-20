@@ -151,8 +151,9 @@ export default function PumpGate({
           <b>{fmtUsd(meta?.gate?.minVolUsd ?? 1_000_000)}</b> dan umur koin ≥{" "}
           <b>{meta?.gate?.minAgeDays ?? 10} hari</b> sejak onboard Binance. Koin sepi dan koin baru-listing
           (sumber utama sinyal palsu) tidak pernah dapat bel — jadi sensitivitas naik tanpa menaikkan noise.
-          Aturan episode sama persis dengan Pump Catcher (eliminasi −0,5% sebelum 4 jam, badge 🛡
-          SURVIVED, re-arm ketat) — jadi duel-nya adil: yang dibandingkan cuma pintu + threshold.
+          Aturan episode sama persis dengan Pump Catcher (kematian tunggal: close 1m −5% di bawah
+          alert, badge 🛡 SURVIVED 24 jam, re-entry instan + cooldown 60 menit) — jadi duel-nya adil:
+          yang dibandingkan cuma pintu + threshold.
         </p>
         <div className="mt-2 text-[11px] text-[#6A726A]">
           Watchlist {meta?.watchlist ?? "…"} token ·{" "}
@@ -232,7 +233,7 @@ export default function PumpGate({
                     {r.state === "survived" && (
                       <Badge
                         className="ml-2 border border-[#E7C75B]/60 bg-transparent text-[#E7C75B] hover:bg-[#E7C75B]/10 font-bold text-[10px]"
-                        title="Episode lolos 4 jam tanpa tersentuh eliminasi (harga tak pernah −0,5% di bawah alert)"
+                        title="Episode lolos 24 jam tanpa tersentuh eliminasi (close 1m tak pernah −5% di bawah alert)"
                       >
                         🛡 SURVIVED
                       </Badge>

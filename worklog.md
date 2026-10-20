@@ -506,3 +506,27 @@ Stage Summary:
 - Diagnosis akar: (1) buffer eliminasi -0.5% terlalu sensitif utk koin volatil, (2) re-arm base*1.01 memblackout koin uptrend 48 jam, (3) tidak ada jejak lanjutan saat ALIVE.
 - Usulan user (elim -5% dump nyata = satu-satunya kematian, eliminasi = tiket scan ulang) terbukti memperbaiki ketiganya sekaligus di backtest.
 - KEPUTUSAN MENUNGGU USER: masih mode diskusi — belum ada perubahan kode produksi. Terbuka: eliminasi sentuh vs konfirmasi (saran: 2x), umur 24j menggantikan survive 4j, anchor -5% ke alert (bukan trailing puncak), cooldown 1 jam.
+
+---
+Task ID: 21 (Mesin Alert v2 + MFI shadow — KODE SELESAI, MENUNGGU DEPLOY)
+Agent: Super Z (main)
+Task: Implementasi kesepakatan diskusi: aturan episode v2 (eliminasi close −5%, umur 24 jam, re-entry instan + cooldown 60m, tanpa re-arm) + MFI 14 (TF 15m) sebagai SHADOW (pengamat, nol keputusan)
+
+Work Log:
+- Diskusi 4 putaran (disetujui "Gas"): 5 keputusan = close-based −5% / umur 24j / cooldown 60m / eliminasi tetap hening di TG / MFI shadow+tag masuk barengan; MFI diposisikan sbg fitur PERTAMA lapisan prediksi (fondasi: episode hidup 24j = pengumpul outcome)
+- src/lib/market/mfi.ts BARU: mfi15m (MFI(14) 15m, 15 candle selesai terakhir, candle berjalan diabaikan, stale/vault → null), mfiLabel (≥55 KUAT / 45-55 NETRAL / <45 LEMES), mfiShadowLog → TrackEvent name="mfi_shadow" path="/mfi" (NOL migration — pola toggle Task 18; retensi 14 hari via prune)
+- episode.ts REWORK (v2): EP_ELIM_FACTOR 0.995→0.95 (close-based), EP_SURVIVE_SEC 4j→24j, EP_COOLDOWN_SEC=3600 BARU, REARM DIHAPUS TOTAL; shouldEliminate = close candle 1m terakhir (kline limit 2, freshness <180 dtk, stale=false wajib — proteksi data vault T-2/T-3) + fallback dua-tick (map memori, ≥25 dtk) saat kline gagal/ban; canBorn(symbol, source) — hapus param harga, cek episode-alive → cooldown 60m sejak bornTs terakhir → re-entry instan; RULE_VERSION=2 + RULES_V2_TS=1792502639 (batas epoch v2, ±±10 menit)
+- episode.ts lifecycleStep: MFI shadow di momen elim & survived (awaited — reliabel serverless), snapshot MFI per jam utk episode alive (max 2/tick, sorted oldest, hanya mfi≠null)
+- scanner.ts: BORN → hitung MFI dulu → shadow log "born" → tgQueueBorn (+mfi); komentar aturan; prune += trackEvent mfi_shadow >14 hari
+- telegram.ts: TgBornEvent +mfi; bornBlock push mfiLabel (null → baris dilewati); survivedBlock "4 JAM"→dinamis dari EP_SURVIVE_SEC; tgbot.ts /start toggle text ikut dinamis
+- api/pump meta.rules BARU: {version, sinceTs, elimPct:5, surviveHours:24, cooldownMin:60} — kejujuran Track Record (perubahan aturan ≠ perubahan prediksi)
+- UI teks aturan baru: PumpCatcher.tsx (paragraf cara kerja + title badge SURVIVED), PumpGate.tsx (paragraf duel + title)
+- VALIDASI: tsc bersih (hanya 4 error pre-existing api/token + examples/skills), eslint exit 0, sanity test bun: mfi15m BTCUSDT=56.8 (KUAT), AGTUSDT=49.5 (NETRAL) — IP sandbox keluar dari ban Binance
+- BLOKIR DEPLOY: token Vercel (vcp_...) TIDAK tersimpan di sandbox (dipakai ad hoc sesi lalu), .vercel/project.json hilang lagi, gak ada git remote → perlu token dari user utk `vercel --prod --token` (pola Task 15)
+
+Stage Summary:
+- MESIN ALERT v2 JADI DI KODE, BELUM DI DEPLOY: kematian tunggal close 1m −5% (wick aman), umur 24 jam, eliminasi = tiket balik instan (cooldown 60m), re-arm base×1.01 mati; MFI 14 masuk sebagai pengamat (log born/elim/survived/hourly + tag 💵 di TG) dengan nol kekuatan keputusan
+- Episode alive lama (v1) di-deploy akan di-evaluasi aturan v2 mulai momen deploy (grandfathered) — wajar, dicatat
+- Prediksi dari backtest Task 20 siap di-aduin setelah 48 jam jalan: blackout 29.230 mnt→~0, episode mati <1j 44→~4, cover pump multijam ~100%, jumlah alert ~sama (52→50)
+- Path promosi MFI (v3, butuh data 3-7 hari): veto eliminasi (MFI<45) → filter BORN (≥55+slope) → skor 0-10; data mentah sudah terkumpul di TrackEvent mfi_shadow
+- NEXT: minta token Vercel ke user → deploy --prod → verifikasi /api/pump meta.rules + episode stats + cron sehat → aduin 48 jam

@@ -22,6 +22,7 @@ import {
 } from "./binance";
 import { fmtPrice, fmtUsd } from "./format";
 import { alertsEnabled, setAlertsEnabled, tgSendTo, tgTyping } from "./telegram";
+import { EP_SURVIVE_SEC } from "./episode";
 import { aiChat } from "@/lib/ai";
 
 const TG_CHAT = process.env.TELEGRAM_CHAT_ID ?? "";
@@ -298,7 +299,7 @@ async function cmdToggle(chatId: number, on: boolean): Promise<void> {
   await reply(
     chatId,
     on
-      ? `✅ <b>Alert otomatis NYALA</b>\nEpisode baru (🔫 BORN) dan 🛡 lolos 4 jam akan dikabar lagi ke sini.\n\nMatin lagi kapan aja: /stop`
+      ? `✅ <b>Alert otomatis NYALA</b>\nEpisode baru (🔫 BORN) dan 🛡 lolos ${Math.round(EP_SURVIVE_SEC / 3600)} jam akan dikabar lagi ke sini.\n\nMatin lagi kapan aja: /stop`
       : `🛑 <b>Alert otomatis MATI</b>\nKabar BORN/SURVIVED berhenti. Scanner & web tetap jalan normal.\n\nNyalain lagi: /start`
   );
 }
