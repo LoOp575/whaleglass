@@ -530,3 +530,22 @@ Stage Summary:
 - Prediksi dari backtest Task 20 siap di-aduin setelah 48 jam jalan: blackout 29.230 mnt→~0, episode mati <1j 44→~4, cover pump multijam ~100%, jumlah alert ~sama (52→50)
 - Path promosi MFI (v3, butuh data 3-7 hari): veto eliminasi (MFI<45) → filter BORN (≥55+slope) → skor 0-10; data mentah sudah terkumpul di TrackEvent mfi_shadow
 - NEXT: minta token Vercel ke user → deploy --prod → verifikasi /api/pump meta.rules + episode stats + cron sehat → aduin 48 jam
+
+---
+Task ID: 21-b (deploy produksi v2)
+Agent: Super Z (main)
+Task: Deploy Mesin Alert v2 + MFI shadow ke produksi (token Vercel dari user)
+
+Work Log:
+- Token vcp_... valid → whoami: loop575; whaleglass = prj_9AaMLA3KaSnoPcjcQwIxtu51YmUX di team loop575s-projects (team_199RTQfvbKshn4AqS1mdyRcq)
+- .vercel/project.json ditulis ulang (link ilang lagi) — deploy berikutnya gak perlu link manual
+- Pre-deploy cek: konstanta episode.ts terkonfirmasi (ELIM 0.95 close-based, SURV 24j, COOLDOWN 60m, RULE_VERSION=2); tsc bersih (2 error sisa pre-existing di skills/, gak ikut build); .vercel link + flag --team untuk antre multi-team
+- DEPLOY: npx vercel --prod --team loop575s-projects → dpl_2ivyryfjT9EfCWww9sYABsFGRSMu READY 52 dtk → alias https://whaleglass.vercel.app
+- VERIFIKASI PRODUKSI: meta.rules = {version:2, sinceTs:1792502639, elimPct:5, surviveHours:24, cooldownMin:60} ✅; engine tick fresh (updated 13:46:46 UTC, detik lalu); episodes alive:12 eliminated:1 survived:0 (episode v1 grandfathered — dievaluasi aturan v2 sejak momen deploy); log runtime 0 error / 77 event
+- Catatan verifikasi: mfi_shadow gak punya endpoint baca (by design — buat analisis v3); tag 💵 Money Flow muncul alami di TG pada BORN berikutnya; snapshot hourly (max 2/tick) mulai jalan sendiri karena episode lama bornTs > 1 jam
+
+Stage Summary:
+- MESIN ALERT v2 LIVE DI PRODUKSI: kematian tunggal close −5%, umur 24 jam → SURVIVED, eliminasi = tiket balik instan + cooldown 60m, re-arm base×1.01 MATI; MFI 14 (15m) = pengamat murni (log born/elim/survived/hourly + tag 💵 TG), nol keputusan
+- Jam 0 pengamatan dimulai 20 Okt ~13:45 UTC → deadline aduin angka: 22 Okt ~14:00 UTC (48 jam)
+- Prediksi backtest (Task 20) yg harus kebukti: blackout 29.230 mnt→~0-2, mati <1 jam 44→~4, koin dibunuh saat pump 5→0, volume alert ~sama (52→50)
+- NEXT: setelah 48 jam → cek track-record + episode stats vs prediksi; setelah 3-7 hari → analisis TrackEvent mfi_shadow → keputusan promosi MFI v3 (veto eliminasi MFI<45 → filter BORN ≥55+slope → hot tag ≥85)
