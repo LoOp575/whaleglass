@@ -71,9 +71,9 @@ export default function WhatsNew() {
           lanjutan gak kabur lagi dari radar.
         </li>
         <li>
-          💵 <b className="text-[#F2F5F2]">Money Flow (MFI 14) ikut sebagai pengamat.</b> Tag 💵
-          KUAT/NETRAL/LEMES muncul di alert Telegram yang baru; nilainya dicatat tiap fase episode buat
-          mesin prediksi berikutnya. Belum jadi hakim — nol keputusan.
+          💵 <b className="text-[#F2F5F2]">Money Flow (MFI 14) ikut sebagai pengamat.</b> Kolom 💵 MFI di
+          feed web (live, cache 10 mnt) + tag 💵 KUAT/NETRAL/LEMES di alert Telegram baru; nilainya
+          dicatat tiap fase episode buat mesin prediksi berikutnya. Belum jadi hakim — nol keputusan.
         </li>
       </ul>
     </div>

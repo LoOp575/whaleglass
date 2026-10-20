@@ -3,6 +3,7 @@ import { kickScanner, gateWatch } from "@/lib/market/scanner";
 import { store, type PumpSig } from "@/lib/market/store";
 import { getTickersBulk, getExchangeMeta } from "@/lib/market/binance";
 import { episodeStats, RULE_VERSION, RULES_V2_TS, EP_ELIM_FACTOR, EP_SURVIVE_SEC, EP_COOLDOWN_SEC } from "@/lib/market/episode";
+import { mfiNeedsRefresh, mfiLive, mfiDisplay } from "@/lib/market/mfi";
 import { GATE_MIN_VOL24_USD, GATE_MIN_AGE_DAYS, GATE_THRESHOLD_PCT } from "@/lib/market/constants";
 import { db } from "@/lib/db";
 
@@ -18,6 +19,8 @@ interface PumpRow extends PumpSig {
   vol24: number | null; // volume 24 jam live (USD quote) — bukti gate
   oiUsd: number | null; // open interest notional (USD) dari snapshot terakhir koin
   ageDays: number | null; // umur koin (hari sejak onboard) — bukti gate
+  mfi: number | null; // MFI 15m LIVE (cache 10 mnt) — pengamat, bukan hakim
+  mfiBorn: number | null; // MFI 15m saat episode lahir (TrackEvent mfi_shadow)
 }
 
 /**
@@ -25,9 +28,11 @@ interface PumpRow extends PumpSig {
  * COLD START. `?source=gate` → feed lintasan gate (2% + gate kualitas);
  * default = catcher (3%, semua koin). Episode lifecycle dipakai untuk:
  *   - hide baris mayat (episode eliminated — tetap hidup di Track Record)
- *   - badge SURVIVED utk episode yang lolos 4 jam
+ *   - badge SURVIVED utk episode yang lolos 24 jam
  *   - dedupe baris pra-lifecycle per simbol (transisi data lama)
  * meta.duel = statistik episode kedua lintasan (48 jam) untuk blok duel UI.
+ * Kolom MFI: live = cache TTL (maks 3 hitung baru per request — anti
+ * rate-limit); born = TrackEvent mfi_shadow fase "born" terdekat dgn ts sinyal.
  */
 export async function GET(req: Request) {
   kickScanner();
@@ -61,6 +66,8 @@ export async function GET(req: Request) {
       vol24: t?.quoteVol ?? null,
       oiUsd: snap && t ? snap.oi * t.price : null,
       ageDays: od ? Math.floor((Date.now() - od) / 86_400_000) : null,
+      mfi: null, // diisi blok MFI di bawah (live cache)
+      mfiBorn: null, // diisi blok MFI di bawah (TrackEvent born)
     };
   };
 
@@ -98,6 +105,45 @@ export async function GET(req: Request) {
   // mayat di-hide dari feed — struknya tetap tampil di Track Record
   const hidden = rows.filter((r) => r.state === "eliminated").length;
   rows = rows.filter((r) => r.state !== "eliminated");
+
+  // ---- MFI (pengamat, v2) ----------------------------------------------
+  // 1) LIVE: refresh maks 6 simbol paling basi per request (pacing), sisanya
+  //    dari cache. Gagal hitung → null → UI n/a. NOL dampak ke mesin.
+  const uniq = [...new Set(rows.map((r) => r.symbol))];
+  const due = uniq.filter(mfiNeedsRefresh).slice(0, 6);
+  await Promise.all(due.map((s) => mfiLive(s).catch(() => null)));
+  // 2) SAAT LAHIR: satu query mfi_shadow fase "born" dlm window 48j → dipetakan
+  //    per simbol|lintasan, dipilih event dgn ts terdekat ke ts sinyal (±30 mnt).
+  const bornMfi = new Map<string, { ts: number; v: number | null }[]>();
+  try {
+    const evs = await db.trackEvent.findMany({
+      where: { name: "mfi_shadow", ts: { gte: since - 600 } },
+      select: { meta: true, ts: true },
+      take: 500,
+    });
+    for (const e of evs) {
+      try {
+        const m = JSON.parse(e.meta) as { p?: string; symbol?: string; source?: string; mfi?: number | null };
+        if (m.p !== "born" || !m.symbol) continue;
+        const k = `${m.symbol}|${m.source ?? "catcher"}`;
+        (bornMfi.get(k) ?? bornMfi.set(k, []).get(k)!).push({ ts: e.ts, v: m.mfi ?? null });
+      } catch { /* meta rusak — lewati */ }
+    }
+  } catch { /* DB isap — born n/a semua, feed tetap hidup */ }
+  for (const r of rows) {
+    r.mfi = mfiDisplay(r.symbol);
+    const arr = bornMfi.get(`${r.symbol}|${source}`);
+    if (!arr || arr.length === 0) { r.mfiBorn = null; continue; }
+    // event born terdekat ke ts sinyal (toleransi ±30 mnt — born terlog sesaat
+    // setelah sinyal masuk episode)
+    let best: { ts: number; v: number | null } | null = null;
+    let bestD = Infinity;
+    for (const x of arr) {
+      const d = Math.abs(x.ts - r.ts);
+      if (d < bestD) { best = x; bestD = d; }
+    }
+    r.mfiBorn = best && bestD <= 1800 ? best.v : null;
+  }
 
   const [stats, duelCatcher, duelGate, gate] = await Promise.all([
     episodeStats(48 * 3600, source),

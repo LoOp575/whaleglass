@@ -94,3 +94,69 @@ export async function mfiShadowLog(
     );
   }
 }
+
+// ---- MFI live untuk feed web (cache TTL — anti rate-limit) ------------------
+// /api/pump dipoll tiap 20 dtk per client; menghitung MFI per baris per request
+// = bunuh kuota Binance. Maka: cache per simbol (TTL 10 menit — MFI TF 15m
+// bergerak lambat) + route hanya menghitung MAKS 3 simbol per request, sisanya
+// disajikan dari cache. Pengamat tetap pengamat: nilai ini HANYA tampilan.
+
+const MFI_LIVE_TTL = 600; // detik — umur cache segar
+const MFI_LIVE_MAX_AGE = 1800; // detik — di atas ini dianggap basi (null)
+
+const gMfiLive = globalThis as unknown as {
+  __wg_mfi_live?: Map<string, { v: number | null; ts: number }>;
+};
+
+export interface MfiLive {
+  v: number | null; // null = warm-up koin baru / data kurang / belum dihitung
+  ageSec: number; // umur nilai cache (0 = baru dihitung)
+}
+
+function mfiLiveMap(): Map<string, { v: number | null; ts: number }> {
+  return (gMfiLive.__wg_mfi_live ??= new Map());
+}
+
+/** Nilai cache apa adanya (tanpa hitung). null = belum ada entri. */
+export function mfiCached(symbol: string): MfiLive | null {
+  const hit = mfiLiveMap().get(symbol);
+  if (!hit) return null;
+  return { v: hit.v, ageSec: Math.floor(Date.now() / 1000) - hit.ts };
+}
+
+/** Cache-segar? (untuk route memilih simbol mana yang di-refresh tick ini) */
+export function mfiNeedsRefresh(symbol: string): boolean {
+  const hit = mfiLiveMap().get(symbol);
+  if (!hit) return true;
+  return Math.floor(Date.now() / 1000) - hit.ts >= MFI_LIVE_TTL;
+}
+
+/** Ambil MFI: dari cache bila segar, hitung baru bila kedaluwarsa. */
+export async function mfiLive(symbol: string): Promise<MfiLive> {
+  const m = mfiLiveMap();
+  const now = Math.floor(Date.now() / 1000);
+  const hit = m.get(symbol);
+  if (hit && now - hit.ts < MFI_LIVE_TTL) {
+    return { v: hit.v, ageSec: now - hit.ts };
+  }
+  const v = await mfi15m(symbol);
+  m.set(symbol, { v, ts: now });
+  return { v, ageSec: 0 };
+}
+
+/** Nilai siap-tampil untuk baris feed: null bila basi/belum ada. */
+export function mfiDisplay(symbol: string): number | null {
+  const hit = mfiLiveMap().get(symbol);
+  if (!hit) return null;
+  const age = Math.floor(Date.now() / 1000) - hit.ts;
+  if (age > MFI_LIVE_MAX_AGE) return null; // basi → jangan menyesatkan
+  return hit.v;
+}
+
+/** Tingkatan arus duit (untuk warna/label web). null = n/a. */
+export function mfiTier(mfi: number | null): "kuat" | "netral" | "lemes" | null {
+  if (mfi === null || !isFinite(mfi)) return null;
+  if (mfi >= 55) return "kuat";
+  if (mfi >= 45) return "netral";
+  return "lemes";
+}

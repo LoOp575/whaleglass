@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import Receipt from "./Receipt";
 import WhatsNew from "./WhatsNew";
+import MfiCell from "./MfiCell";
 import { fmtPrice, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
 
@@ -20,6 +21,8 @@ interface PumpRow {
   sincePct: number | null; // % harga live vs harga saat alert
   nowPrice: number | null; // harga live sekarang — pasangan "alert → sekarang"
   state: string; // alive | survived | "" (pra-lifecycle); eliminated di-hide server
+  mfi: number | null; // MFI 15m live (pengamat) — null = n/a
+  mfiBorn: number | null; // MFI saat episode lahir
 }
 
 interface PumpMeta {
@@ -78,7 +81,9 @@ export default function PumpCatcher({
           feed (struknya tetap tampil di Track Record — anti cherry-picking); lolos 24 jam dapat badge{" "}
           <b className="text-[#E7C75B]">SURVIVED</b>. Begitu tereliminasi, koin langsung dapat tiket balik
           ke kolam scan (cooldown 60 menit) — pump lanjutan tetap tertangkap, tanpa blackout 48 jam.
-          Sinyal <b>baru (&lt;24 jam)</b> diberi badge PRO:
+          Kolom <b className="text-[#E7C75B]">💵 MFI</b> = arus duit 15 menit (Money Flow Index 14):
+          KUAT duit masuk, LEMES duit kabur — murni pengamat v2, belum jadi hakim; n/a = koin baru
+          belum cukup data. Sinyal <b>baru (&lt;24 jam)</b> diberi badge PRO:
           di sistem aslinya, sinyal real-time berbayar, sinyal lama gratis.
         </p>
         <div className="mt-2 text-[11px] text-[#6A726A]">
@@ -98,6 +103,7 @@ export default function PumpCatcher({
                 <th className="py-2.5 px-3 font-medium">TOKEN</th>
                 <th className="py-2.5 px-3 font-medium text-right">RISE DARI LOW</th>
                 <th className="py-2.5 px-3 font-medium text-right">SEJAK ALERT</th>
+                <th className="py-2.5 px-3 font-medium text-right">💵 MFI</th>
                 <th className="py-2.5 px-3 font-medium text-right text-[#E7C75B]/80">HARGA ALERT</th>
                 <th className="py-2.5 px-3 font-medium text-right hidden md:table-cell">LOW 24J</th>
                 <th className="py-2.5 px-3 font-medium text-right">TERTANGKAP</th>
@@ -107,7 +113,7 @@ export default function PumpCatcher({
             <tbody>
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-[#8A928A] text-sm">
+                  <td colSpan={8} className="py-10 text-center text-[#8A928A] text-sm">
                     Belum ada pump tertangkap. Scanner baru menyala — pantau terus.
                   </td>
                 </tr>
@@ -180,6 +186,9 @@ export default function PumpCatcher({
                       </>
                     )}
                   </td>
+                  <td className="py-2.5 px-3 text-right">
+                    <MfiCell mfi={r.mfi ?? null} born={r.mfiBorn ?? null} />
+                  </td>
                   <td
                     className="py-2.5 px-3 text-right tabular-nums text-[#E7C75B]"
                     title="Harga terkunci saat alert tertangkap (bukan harga sekarang)"
@@ -212,7 +221,14 @@ export default function PumpCatcher({
                 </tr>
                 {open && (
                   <tr key={key + "-struk"} className="border-t border-[#1A1E1A] bg-[#0B0D0B]">
-                    <td colSpan={7} className="px-3 py-2">
+                    <td colSpan={8} className="px-3 py-2">
+                      <div className="mb-1.5 text-[10px] text-[#8A928A]">
+                        💵 Money Flow saat lahir:{" "}
+                        <b className={r.mfiBorn != null ? (r.mfiBorn >= 55 ? "text-[#96E75B]" : r.mfiBorn >= 45 ? "text-[#E7C75B]" : "text-[#F2555A]") : "text-[#5A625A]"}>
+                          {r.mfiBorn != null ? `${r.mfiBorn.toFixed(0)} (${r.mfiBorn >= 55 ? "KUAT" : r.mfiBorn >= 45 ? "NETRAL" : "LEMES"})` : "n/a"}
+                        </b>
+                        {" · "}sekarang: {r.mfi != null ? r.mfi.toFixed(0) : "n/a"} — pengamat, belum jadi hakim
+                      </div>
                       <Receipt kind="pump" id={r.id} symbol={r.symbol} price={r.price} ts={r.ts} side="long" heightPx={64} />
                     </td>
                   </tr>

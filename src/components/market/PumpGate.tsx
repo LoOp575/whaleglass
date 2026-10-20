@@ -12,6 +12,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import Receipt from "./Receipt";
 import WhatsNew from "./WhatsNew";
+import MfiCell from "./MfiCell";
 import { fmtPrice, fmtUsd, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
 
@@ -32,6 +33,8 @@ interface PumpRow {
   vol24: number | null;
   oiUsd: number | null;
   ageDays: number | null;
+  mfi: number | null; // MFI 15m live (pengamat) — null = n/a
+  mfiBorn: number | null; // MFI saat episode lahir
 }
 
 interface EpStats {
@@ -196,6 +199,7 @@ export default function PumpGate({
                 <th className="py-2.5 px-3 font-medium">TOKEN</th>
                 <th className="py-2.5 px-3 font-medium text-right">RISE DARI LOW</th>
                 <th className="py-2.5 px-3 font-medium text-right">SEJAK ALERT</th>
+                <th className="py-2.5 px-3 font-medium text-right">💵 MFI</th>
                 <th className="py-2.5 px-3 font-medium text-right text-[#E7C75B]/80">HARGA ALERT</th>
                 <th className="py-2.5 px-3 font-medium text-right hidden md:table-cell">START 24J</th>
                 <th className="py-2.5 px-3 font-medium text-right hidden md:table-cell">VOL 24J</th>
@@ -207,7 +211,7 @@ export default function PumpGate({
             <tbody>
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-[#8A928A] text-sm">
+                  <td colSpan={10} className="py-10 text-center text-[#8A928A] text-sm">
                     Belum ada alert lolos gate. Koin berkualitas yang naik ≥ {meta?.threshold ?? 2}% dari low
                     24 jam akan muncul di sini.
                   </td>
@@ -281,6 +285,9 @@ export default function PumpGate({
                       </>
                     )}
                   </td>
+                  <td className="py-2.5 px-3 text-right">
+                    <MfiCell mfi={r.mfi ?? null} born={r.mfiBorn ?? null} />
+                  </td>
                   <td
                     className="py-2.5 px-3 text-right tabular-nums text-[#E7C75B]"
                     title="Harga terkunci saat alert tertangkap (bukan harga sekarang)"
@@ -328,7 +335,14 @@ export default function PumpGate({
                 </tr>
                 {open && (
                   <tr key={key + "-struk"} className="border-t border-[#1A1E1A] bg-[#0B0D0B]">
-                    <td colSpan={9} className="px-3 py-2">
+                    <td colSpan={10} className="px-3 py-2">
+                      <div className="mb-1.5 text-[10px] text-[#8A928A]">
+                        💵 Money Flow saat lahir:{" "}
+                        <b className={r.mfiBorn != null ? (r.mfiBorn >= 55 ? "text-[#96E75B]" : r.mfiBorn >= 45 ? "text-[#E7C75B]" : "text-[#F2555A]") : "text-[#5A625A]"}>
+                          {r.mfiBorn != null ? `${r.mfiBorn.toFixed(0)} (${r.mfiBorn >= 55 ? "KUAT" : r.mfiBorn >= 45 ? "NETRAL" : "LEMES"})` : "n/a"}
+                        </b>
+                        {" · "}sekarang: {r.mfi != null ? r.mfi.toFixed(0) : "n/a"} — pengamat, belum jadi hakim
+                      </div>
                       <Receipt kind="pump" id={r.id} symbol={r.symbol} price={r.price} ts={r.ts} side="long" heightPx={64} />
                     </td>
                   </tr>

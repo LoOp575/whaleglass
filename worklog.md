@@ -567,3 +567,22 @@ Stage Summary:
 - RILIS v2 SEKARANG SELF-EVIDENT: siapa pun yang buka tab Pump Catcher/Gate langsung lihat banner apa yang berubah, sekali tutup gak ganggu lagi
 - Mesin & aturan TIDAK disentuh sama sekali (cuma layer presentasi) — risiko nol utk pengumpulan data 48 jam
 - Bukti visual: download/wg_v2_banner_mobile.png (viewport iPhone 14, Pro, banner + paragraf aturan baru)
+
+---
+Task ID: 22 (kolom MFI live di web)
+Agent: Super Z (main)
+Task: User: "di web nya belum ada mfinnya, cuma ada tips buat di telegram doang" → tampilkan MFI di feed web, TANPA menyentuh mesin
+
+Work Log:
+- mfi.ts +7 helper: mfiLive (cache TTL 600 dtk per simbol, globalThis), mfiCached/mfiNeedsRefresh/mfiDisplay (basi >30 mnt = null), mfiTier (kuat/netral/lemes) — pacing anti rate-limit
+- /api/pump: rows + mfi (live) & mfiBorn (TrackEvent mfi_shadow fase "born" terdekat ±30 mnt, 1 query take 500); refresh MAKS 6 simbol/request (awalnya 3 dinaikkan biar cache penuh 2x cepat); semuanya silent-fail — DB krop pun feed tetap hidup; komentar header 4 jam→24 jam diralat
+- MfiCell.tsx BARU: sel berwarna (KUAT hijau ≥55 / NETRAL kuning 45-55 / LEMES merah <45 / n/a abu), tooltip "pengamat, belum jadi hakim"
+- PumpCatcher & PumpGate: kolom 💵 MFI setelah SEJAK ALERT (colSpan 7→8 & 9→10), baris struk + "💵 Money Flow saat lahir: X (TIER) · sekarang: Y"; paragraf penjelasan + kalimat kolom MFI
+- WhatsNew bullet 💵 diperbarui: kolom web + tag TG
+- Deploy #3 (c11gbvpv3) + #4 (pacing 6): READY, alias whaleglass.vercel.app
+- VERIFIKASI PRODUKSI: API 158 baris — mfi_live & mfi_born terisi (ATOM 67.2, MANA 93.6, CHR 86.8); browser: kolom ADA, sel keisi bertahap tiap poll 20 dtk (85 KUAT/50 NETRAL/82 KUAT...), struk menampilkan "Money Flow saat lahir: 50 (NETRAL) · sekarang: 50"; bukti: download/wg_mfi_column_table.png
+
+Stage Summary:
+- MFI KINI TERLIHAT di 3 tempat: kolom feed web (live, cache 10 mnt), struk episode (saat lahir vs sekarang), tag TG (alert baru) — pengamat murni, NOL keputusan, engine tidak tersentuh
+- Timing pas: 158 baris = gelombang pump sedang berjalan → cache & TrackEvent mfi_shadow penuh data buat evaluasi 48 jam + promosi v3
+- Rate-limit aman: 6 hitung baru/request × poll 20 dtk ≈ 18 klines 15m/menit (bobot kecil), berbagi cache antar feed catcher+gate
