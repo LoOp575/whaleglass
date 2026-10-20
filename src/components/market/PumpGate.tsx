@@ -11,6 +11,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import Receipt from "./Receipt";
+import WhatsNew from "./WhatsNew";
 import { fmtPrice, fmtUsd, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
 
@@ -137,6 +138,7 @@ export default function PumpGate({
 
   return (
     <div className="space-y-4">
+      <WhatsNew />
       <div className="rounded-lg border border-[#E7C75B]/40 bg-[#0E110E] p-4">
         <div className="flex items-center gap-2">
           <Badge className="bg-[#E7C75B] text-[#070807] hover:bg-[#E7C75B] font-bold text-[10px]">

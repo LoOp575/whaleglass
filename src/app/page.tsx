@@ -33,8 +33,8 @@ export default function Home() {
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "board", label: "Smart Money Board" },
-    { id: "pump", label: "Pump Catcher" },
-    { id: "gate", label: "Pump Gate 🧪" },
+    { id: "pump", label: "Pump Catcher 🆕" },
+    { id: "gate", label: "Pump Gate 🆕" },
     { id: "track", label: "Track Record 🧾" },
     { id: "how", label: "Cara Kerja" },
   ];

@@ -549,3 +549,21 @@ Stage Summary:
 - Jam 0 pengamatan dimulai 20 Okt ~13:45 UTC → deadline aduin angka: 22 Okt ~14:00 UTC (48 jam)
 - Prediksi backtest (Task 20) yg harus kebukti: blackout 29.230 mnt→~0-2, mati <1 jam 44→~4, koin dibunuh saat pump 5→0, volume alert ~sama (52→50)
 - NEXT: setelah 48 jam → cek track-record + episode stats vs prediksi; setelah 3-7 hari → analisis TrackEvent mfi_shadow → keputusan promosi MFI v3 (veto eliminasi MFI<45 → filter BORN ≥55+slope → hot tag ≥85)
+
+---
+Task ID: 21-c (WhatsNew banner — v2 jadi KELIHATAN)
+Agent: Super Z (main)
+Task: User "Gak ada bro" — perubahan v2 tak terlihat (hanya paragraf kecil + perilaku mesin). Tambahkan penanda visual yang mencolok, TANPA sentuh mesin.
+
+Work Log:
+- Diagnosa: no service worker, no cache agresif → akar masalahnya UX: perubahan v2 memang gak mencolok (aturan jalan di dalam, teks aturan nyempil di paragraf)
+- WhatsNew.tsx BARU: banner "BARU · Mesin Alert v2 aktif · rilis 20 Okt 2026" + 4 poin (kematian close −5% / umur 24 jam / tiket balik instan + DIHAPUS merah / MFI pengamat); dismiss → localStorage wg_whatsnew_v2, pola state "checking|show|hide" bebas hydration mismatch; eslint set-state-in-effect di-suppress dengan alasan eksplisit
+- PumpCatcher.tsx + PumpGate.tsx: <WhatsNew /> di atas kartu penjelasan; label stat "dieliminasi (48j)" → "(2 hari terakhir)" biar gak disangka aturan lama
+- page.tsx: tab jadi "Pump Catcher 🆕" & "Pump Gate 🆕" (badge 🧪 eksperimen tetap hidup di dalam panel gate)
+- Deploy #2: dpl whaleglass-q5wd3893c → READY → alias whaleglass.vercel.app
+- Verifikasi browser: desktop tab chips ADA; banner 5/5 marker ADA; tombol tutup jalan (LS tersimpan → banner hilang, balik lagi setelah LS dibersihin); mobile iPhone 14: tab NEW keliatan, banner render bagus (screenshot download/wg_v2_banner_mobile.png)
+
+Stage Summary:
+- RILIS v2 SEKARANG SELF-EVIDENT: siapa pun yang buka tab Pump Catcher/Gate langsung lihat banner apa yang berubah, sekali tutup gak ganggu lagi
+- Mesin & aturan TIDAK disentuh sama sekali (cuma layer presentasi) — risiko nol utk pengumpulan data 48 jam
+- Bukti visual: download/wg_v2_banner_mobile.png (viewport iPhone 14, Pro, banner + paragraf aturan baru)

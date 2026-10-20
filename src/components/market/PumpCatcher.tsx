@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import Receipt from "./Receipt";
+import WhatsNew from "./WhatsNew";
 import { fmtPrice, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
 
@@ -62,6 +63,7 @@ export default function PumpCatcher({
 
   return (
     <div className="space-y-4">
+      <WhatsNew />
       <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-4">
         <p className="text-sm text-[#C9CEC6] leading-relaxed">
           Scanner memantau setiap token USDT perpetual dan menandai momen harga naik{" "}
@@ -82,7 +84,7 @@ export default function PumpCatcher({
         <div className="mt-2 text-[11px] text-[#6A726A]">
           Watchlist {meta?.watchlist ?? "…"} token · {meta?.scanned ?? 0} sudah terscan ·{" "}
           {meta?.episodes
-            ? `${meta.episodes.alive} episode hidup · ${meta.episodes.survived} survived · ${meta.episodes.eliminated} dieliminasi (48j) · `
+            ? `${meta.episodes.alive} episode hidup · ${meta.episodes.survived} survived · ${meta.episodes.eliminated} dieliminasi (2 hari terakhir) · `
             : ""}
           auto-refresh 20 dtk
         </div>
