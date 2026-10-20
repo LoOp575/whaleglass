@@ -605,3 +605,19 @@ Stage Summary:
 - Deploy butuh akun HF user: jalur A (kasih token write hf_... → gue deploy via API/git) atau jalur B (manual: buat Space SDK Docker → drag&drop file → tunggu build → tes /health)
 - WhaleGlass produksi tidak berubah sama sekali; integrasi shadow (kronos_shadow) = fase terpisah SETELAH Space hidup
 - Catatan performa: di HF free CPU expect prediksi ~5-15s/call (kronos-small) — cukup untuk mode pengamat
+
+---
+Task ID: 23-b
+Agent: main (Z.ai)
+Task: Deploy Kronos ke HF Space (jalur token) — KENDALA kebijakan HF
+
+Work Log:
+- Token HF user Arung5 (fine-grained) divalidasi OK via whoami-v2
+- create_repo space docker → 402 Payment Required: HF kini mensyaratkan PRO ($9/bln) untuk Space Docker/Gradio di cpu-basic; cuma Static Spaces yang gratis
+- Space tidak jadi dibuat (fail sebelum create); tidak ada artefak setengah jadi di HF
+- Riset alternatif (situs resmi): Modal Starter $0/bln + $30 kredit gratis per bulan (tanpa kartu kredit; stop bila kredit habis) — est. pemakaian kita ~$1-4/bln; Render free masih ada (512MB RAM, spin-down 15 menit, cold start ~1 menit, harus pakai Kronos-mini); Koyeb free tier sudah hilang
+
+Stage Summary:
+- Paket kronos-space/ tetap siap 100%; hanya "rumah"-nya yang perlu dipilih ulang
+- Opsi: A) Modal (gratis efektif, rekomendasi) · B) HF Pro $9/bln (paket siap pakai tanpa ubah apa pun) · C) Render free (Kronos-mini, cold start lambat) · D) VPS murah
+- Menunggu keputusan user sebelum deploy
