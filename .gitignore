@@ -54,3 +54,8 @@ server.log
 /skills/
 # kecualikan contoh env (dokumentasi) dari rule .env*
 !.env.example
+
+# backup hygiene (Task 26): junk tool-output & binary dev DB tidak masuk repo
+tool-results/
+db/*.db
+download/whaleglass-backup-*.tar.gz

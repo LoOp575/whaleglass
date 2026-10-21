@@ -3,7 +3,9 @@
  * Pakai prompt mirip SYSTEM_PROMPT Bedah AI (anti-halusinasi + bahasa Indonesia).
  * Ukur: status, latensi, kualitas singkat.
  */
-const KEY = "sk-or-v1-REDACTED";
+// Keamanan: key TIDAK disimpan di repo. Set via env saat pakai:
+//   OPENROUTER_API_KEY=sk-or-v1-... node scripts/test_openrouter.mjs
+const KEY = process.env.OPENROUTER_API_KEY || "";
 const BASE = "https://openrouter.ai/api/v1";
 
 const SYS = `Kamu adalah "AI Analis WhaleGlass" — analis derivatif kripto yang disiplin dan hemat kata.
