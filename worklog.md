@@ -680,3 +680,23 @@ Stage Summary:
 - SIAP PUSH: branch clean-backup → repo GitHub (rekomendasi PRIVATE, nama whaleglass)
 - BLOKIR: tidak ada kredensial GitHub di lingkungan (tanpa gh CLI/env token) → menunggu PAT (scope repo) dari user
 - Setelah token diterima: create repo via API → push clean-backup:main → verifikasi
+
+---
+Task ID: 26
+Agent: Super Z (main)
+Task: Persiapan repo backup GitHub (permintaan user: "buat dulu repo di github projek kita lengkap" sebelum lanjut pengembangan)
+
+Work Log:
+- Audit keamanan pre-push: scan seluruh tracked files + 74 commit history untuk pattern rahasia (sk-or/sk-ant/AKIA/ghp_/AIza/JWT/TURSO)
+- TEMUAN: (1) key OpenRouter ASLI di scripts/test_openrouter.mjs (current + ~10 commit lama — commit "sanitasi" sebelumnya ternyata tidak menyentuh file ini); (2) .env ikut ter-commit di beberapa commit lama (isi hanya path SQLite lokal, bukan token); (3) tool-results/ (junk tool-output) ter-track
+- AMAN (false alarm): tok2.json/wg_tok_agt.json/audit_token.json/api_token.json = snapshot respons API pasar (bukan kredensial); vg_env.json = daftar env Vercel dengan value kosong (decrypted:false); 2 PNG "token" = screenshot UI tanpa secret
+- FIX: test_openrouter.mjs → KEY via process.env.OPENROUTER_API_KEY (fallback kosong); .gitignore += tool-results/, db/*.db, download/whaleglass-backup-*.tar.gz; untrack tool-results/ & db/custom.db
+- REWRITE HISTORY via git-filter-repo: replace-text key asli → sk-or-v1-REDACTED di SEMUA commit + purge .env & tool-results dari seluruh history (--invert-paths). 74 commit utuh, hash ter-rewrite (HEAD: 23beccc)
+- VERIFIKASI PASCA-REWRITE: 0 hit key asli di semua history; 0 .env; 0 tool-results; REDACTED terpasang di ±10 commit lama; file kerja utuh; .env di disk tetap di-ignore
+- BLOCKER: PAT GitHub yang dikirim user (93 char, format github_pat valid) DITOLAK GitHub — 401 Bad credentials pada GET /user dan /rate_limit → kemungkinan expired/revoked. Repo belum bisa dibuat sampai token valid diterima
+- MITIGASI: arsip backup lokal lengkap dibuat (whaleglass-backup-*.tar.gz di download/, exclude node_modules/.next) sebagai jaring pengaman sebelum GitHub siap
+
+Stage Summary:
+- Repo 100% siap push: history bersih dari rahasia, semua source/worklog/kronos-space/scripts ter-commit
+- Push tertunda menunggu PAT baru dari user (fine-grained: Repository administration=R/W utk create, atau classic dengan scope repo)
+- Catatan: setelah token valid diterima → POST /user/repos (private) → git remote add + push origin main
