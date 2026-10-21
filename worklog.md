@@ -640,3 +640,23 @@ Stage Summary:
 - VERDICT: tool SEHAT — semua fungsi bekerja sesuai desain v2, NOL perubahan dilakukan
 - survived pertama diharapkan lahir ±13:23 UTC 21 Okt (20:23 WIB) — momen natural validasi lifecycle
 - Catatan arsitektur: temuan alert-flip memperkuat argumen proses long-lived (VPS HP) di masa depan
+
+---
+Task ID: 25
+Agent: main (Z.ai)
+Task: Audit read-only kedua (user: "cek semua sistem, kasih laporan, jangan edit apapun") — delta vs audit pagi (Task 24)
+
+Work Log:
+- Fresh GET 6 endpoint + re-check MUSDT: semua 200 OK; cron ok/errs=0/banned=false; rules v2 utuh
+- DELTA 7 jam (catcher): alive 200→210, eliminated 9→20, survived 0→0 (wajar — episode tertua 18,7j < 24j; jam-H pertama ±19:58-20:23 WIB 21 Okt)
+- KASUS MUSDT = bukti eliminasi tepat waktu: terlihat alive -5,09% (live tick) → re-check beberapa menit: HILANG dari feed (eliminated 19→20, hidden=20) — aturan close-based bekerja persis desain
+- 0 duplikat alive per lintasan (catcher + gate); 0 episode nyangkut di bawah ambang setelah MUSDT tumbang
+- Track record: scoreboard 7d pump 6/7 win (85,7%) medPeak 12,88%; 12 struk recent semua "running" (normal, window 24j belum habis)
+- BUG KOSMETIK terkonfirmasi: GroupStat.resolved di scoreboard() TIDAK PERNAH diisi (emptyGroup init 0, tak ada assignment) → field API selalu 0; UI TIDAK terdampak (pakai g.total + resolvedTotal yang benar); perbaikan = 1 baris, TIDAK dilakukan sesuai instruksi
+- Alert nambah: HYPEUSDT + SUIUSDT whale_entry (pipeline hidup); flip/add masih jarang (konsisten temuan pagi: butuh histori memori, instance churn)
+- Paywall aman (locked=true, entries=0); tape hidup tipis (2 prints REST — by design Vercel)
+
+Stage Summary:
+- VERDICT: SEMUA BERJALAN SEMESTINYA — 0 error fungsional; 1 bug kosmetik API (field resolved mati) dicatat, tidak disentuh
+- Countdown transisi SURVIVED pertama: ±19:58-20:23 WIB malam ini — momen validasi lifecycle penuh
+- MFI live cache 29-34/200 = efek cold start cache (bukan bug), mfiBorn stabil 67%
