@@ -700,3 +700,19 @@ Stage Summary:
 - Repo 100% siap push: history bersih dari rahasia, semua source/worklog/kronos-space/scripts ter-commit
 - Push tertunda menunggu PAT baru dari user (fine-grained: Repository administration=R/W utk create, atau classic dengan scope repo)
 - Catatan: setelah token valid diterima → POST /user/repos (private) → git remote add + push origin main
+
+---
+Task ID: 26-B (finalisasi push)
+Agent: Super Z (main)
+Task: Push backup ke GitHub (lanjutan Task 26)
+
+Work Log:
+- Token fine-grained #2 setelah di-update user: repo LoOp575/whaleglass BERHASIL dibuat via API (private) — tapi jalur tulis isi masih diblokir (push 403, contents 403, deploy key 403 meski admin:read OK) = quirk izin fine-grained PAT
+- Jalur alternatif deploy key via paramiko-wrapper (karena sandbox tanpa ssh binary) disiapkan tapi tidak jalan karena POST keys juga 403 → key lokal dihapus
+- SOLUSI FINAL: classic token (ghp_..., scope repo) dari user → push sukses: main -> main, 75 commit, history bersih (tanpa key OpenRouter asli, tanpa .env, tanpa tool-results)
+
+Stage Summary:
+- BACKUP GITHUB SELESAI: https://github.com/LoOp575/whaleglass (private)
+- Repo berisi: full source WhaleGlass (v2 engine + MFI shadow), worklog lengkap, kronos-space/, scripts/ audit & backtest, docs
+- Arsip lokal pengaman tetap ada: download/whaleglass-backup-2026-10-21.tar.gz (60MB)
+- Catatan keamanan: classic token dipakai di remote URL (.git/config lokal); saran: setelah sesi ini token boleh di-revoke dari github.com/settings/tokens
