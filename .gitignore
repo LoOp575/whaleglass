@@ -59,3 +59,5 @@ server.log
 tool-results/
 db/*.db
 download/whaleglass-backup-*.tar.gz
+wg_deploy_key
+wg_deploy_key.pub
