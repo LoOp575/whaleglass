@@ -731,3 +731,19 @@ Work Log:
 Stage Summary:
 - Repo GitHub bersih dari semua rahasia: fine-grained token hilang dari history, classic token tidak pernah ter-commit
 - REKOMENDASI KEAMANAN UNTUK USER: revoke fine-grained PAT lama (sudah ter-expose di chat & sempat masuk blob GitHub) via github.com/settings/personal-access-tokens; classic token boleh di-revoke juga setelah sesi selesai
+
+---
+Task ID: 27
+Agent: Super Z (main)
+Task: RECON DESAIN (read-only) — katalog semua komponen desain pumpglass.com untuk misi "edit design saja" (user: jangan sentuh kode)
+
+Work Log:
+- Fresh fetch homepage + app.css asli (81KB) -> ekstrak design tokens :root (bg #070807/#0D0F0D, teks #E2E5E0/#A2A79F/#8A9188, long #96E75B, short #F26D6D, mono JetBrains, H1 Space Grotesk 44px ls-0.02em)
+- agent-browser: 13 screenshot desktop+iPhone 14 (download/pgd_01..12_*.png): home (top/board/carousel/footer), token BTCUSDT (whale file, who-is-long, whale positions duo-box, history chart+TF pills+style toggle, whale opens LOCKED panel, timeline), charts/BTCUSDT (sub-header kontrol penuh), pump-catcher (stat tiles, tab pills, alert log dgn ikon coin & PEAK ungu), heatmap (contrast slider, LIQUIDATIONS/ORDER BOOK tabs, rail label harga), pricing (plan cards + glow hijau, MOST PICKED/BEST VALUE, checklist), mobile
+- Eval computed style presisi: nav 63px sticky border #1E231E, GET PRO bg #E2E5E0 radius 8px, NEW badge #96E75B 8.5px/800 radius 3px, td mono 13.5px border #191C18, keyframes: blink/tape/in/aggfade/smcpulse/pgspin/pgfade/icopulse/pgRot, bar width .45s cubic-bezier(.65,0,.35,1)
+- Katalog lengkap ditulis: download/pumpglass_design_catalog.md (tokens, komponen global, per-halaman, motion, mobile, 10 signature pattern, delta vs WhaleGlass)
+- ZERO perubahan kode proyek (read-only sesuai perintah)
+
+Stage Summary:
+- Katalog desain PumpGlass lengkap + bukti visual tersimpan di download/
+- Menunggu perintah user: bagian design mana yang mau diselaraskan ke WhaleGlass (kandidat ada di section 7 katalog)
