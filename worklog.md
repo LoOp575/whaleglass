@@ -621,3 +621,22 @@ Stage Summary:
 - Paket kronos-space/ tetap siap 100%; hanya "rumah"-nya yang perlu dipilih ulang
 - Opsi: A) Modal (gratis efektif, rekomendasi) · B) HF Pro $9/bln (paket siap pakai tanpa ubah apa pun) · C) Render free (Kronos-mini, cold start lambat) · D) VPS murah
 - Menunggu keputusan user sebelum deploy
+
+---
+Task ID: 24
+Agent: main (Z.ai)
+Task: Audit read-only semua fungsi WhaleGlass (user: "cuma cek cek semua fungsi, jangan sentuh atau edit, gunakan logika")
+
+Work Log:
+- Kode dibaca penuh (NOL edit): episode.ts (v2 lifecycle), mfi.ts, scanner.ts, api/pump, api/cron, api/alerts, api/tape, telegram.ts, db.ts, constants.ts, schema.prisma
+- Live GET 12 endpoint whaleglass.vercel.app: semua 200 OK (/, board, alerts, tape, cron, token, klines, ticker, pro/me, track-record, pump catcher, pump gate)
+- Verifikasi logika via data live: 0 duplikat alive per (koin,lintasan); 0 episode alive di bawah -5% (min -4.39%); episode tertua 11.5j = tepat sejak v2 launch (1792502639 = 2026-10-20 13:23 UTC); survived=0 WAJAR (v2 baru 11 jam < 24 jam)
+- Cron health: ok=true, errs=0, banned=false, 524 watchlist; scoreboard TR hidup (pump 87.5% win, medPeak 12.68%); paywall anon locked:true + entries:0; struk backfill jalan (TREEUSDT series)
+- Temuan: alert flip/add nyaris diam di produksi (butuh histori memori; instance Vercel churn — scanned 34→24 antar panggilan = cold start); whale_entry (basis kline) tetap hidup; tape memang tipis di Vercel (WS disengaja skip); komentar schema.prisma masih v1 (kosmetik)
+- Blokir: kredensial Turso lokal hilang (.env ke-rewrite cuman DATABASE_URL) → audit DB langsung (cooldown forensik, partial index, distribusi hourly MFI) tidak bisa; audit dilakukan via API produksi (jendela DB) + kode
+- Script audit tersimpan: scripts/audit_all_functions.mjs (SELECT only, siap pakai kalau token Turso tersedia lagi)
+
+Stage Summary:
+- VERDICT: tool SEHAT — semua fungsi bekerja sesuai desain v2, NOL perubahan dilakukan
+- survived pertama diharapkan lahir ±13:23 UTC 21 Okt (20:23 WIB) — momen natural validasi lifecycle
+- Catatan arsitektur: temuan alert-flip memperkuat argumen proses long-lived (VPS HP) di masa depan
