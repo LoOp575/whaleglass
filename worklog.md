@@ -716,3 +716,18 @@ Stage Summary:
 - Repo berisi: full source WhaleGlass (v2 engine + MFI shadow), worklog lengkap, kronos-space/, scripts/ audit & backtest, docs
 - Arsip lokal pengaman tetap ada: download/whaleglass-backup-2026-10-21.tar.gz (60MB)
 - Catatan keamanan: classic token dipakai di remote URL (.git/config lokal); saran: setelah sesi ini token boleh di-revoke dari github.com/settings/tokens
+
+---
+Task ID: 26-C (incident response kebocoran token)
+Agent: Super Z (main)
+Task: Purge fine-grained token dari history GitHub
+
+Work Log:
+- INSIDEN: auto-commit sandbox (49d84a8) ikut memasukkan scripts/wg_deploy_setup.py yang mengandung hard-coded fine-grained PAT ke commit, dan ter-push ke GitHub
+- RESPONS: (1) git rm --cached + sanitize file lokal (TOKEN kini via env GITHUB_TOKEN); (2) git-filter-repo --invert-paths purge file dari SELURUH history (74 commit, HEAD baru: 6ee86af); (3) git push --force ke origin
+- VERIFIKASI: 0 hit "github_pat_11AKYC6"/"wg_deploy_setup" di semua history lokal; classic token (ghp_) tidak pernah masuk history; API remote: scripts/wg_deploy_setup.py = 404
+- .gitignore += scripts/wg_deploy_setup.py (file tetap ada lokal sebagai utilitas, tak ter-track)
+
+Stage Summary:
+- Repo GitHub bersih dari semua rahasia: fine-grained token hilang dari history, classic token tidak pernah ter-commit
+- REKOMENDASI KEAMANAN UNTUK USER: revoke fine-grained PAT lama (sudah ter-expose di chat & sempat masuk blob GitHub) via github.com/settings/personal-access-tokens; classic token boleh di-revoke juga setelah sesi selesai
