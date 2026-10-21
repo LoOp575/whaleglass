@@ -52,3 +52,5 @@ prompt
 server.log
 # Skills directory
 /skills/
+# kecualikan contoh env (dokumentasi) dari rule .env*
+!.env.example
