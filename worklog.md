@@ -660,3 +660,23 @@ Stage Summary:
 - VERDICT: SEMUA BERJALAN SEMESTINYA — 0 error fungsional; 1 bug kosmetik API (field resolved mati) dicatat, tidak disentuh
 - Countdown transisi SURVIVED pertama: ±19:58-20:23 WIB malam ini — momen validasi lifecycle penuh
 - MFI live cache 29-34/200 = efek cold start cache (bukan bug), mfiBorn stabil 67%
+
+---
+Task ID: 26
+Agent: main (Z.ai)
+Task: Backup proyek ke GitHub (user: "buat dulu repo di github projek kita lengkap") — tahap lokal SELESAI, menunggu token
+
+Work Log:
+- Audit state git: repo lokal ada (main, 70 commit auto-UUID, tanpa remote); .gitignore sudah solid (.env*, node_modules, .next)
+- SECRET SCAN menyeluruh (working tree + 979 blob history): temuan —
+  * scripts/test_openrouter.mjs: OpenRouter key HARDCODED (73 char) → DISANITASI jadi process.env.OPENROUTER_API_KEY + guard exit
+  * history: .env PERNAH ter-commit (28c49d4, JWT Turso 224 char) + key openrouter (3448bf8) → keputusan: push sebagai HISTORY BARU 1 commit bersih (orphan), history lokal TIDAK diubah
+- .gitignore + hygiene: untrack snapshot data (audit/fresh/wg_*.json, tok2, musdt, tool-results/, db/custom.db, 3 zip data, ~30 file) — file lokal tetap utuh
+- Buat README.md (arsitektur + aturan v2 + struktur) dan .env.example (placeholder; rule !.env.example ditambahkan)
+- Commit orphan "clean-backup" fae8c9e: 291 file; verifikasi ulang: BERSIH TOTAL dari rahasia; .env tidak ada; file kunci lengkap (src, prisma, scripts, kronos-space, download, worklog, README)
+- main lokal TIDAK disentuh history-nya (tetap 71 commit)
+
+Stage Summary:
+- SIAP PUSH: branch clean-backup → repo GitHub (rekomendasi PRIVATE, nama whaleglass)
+- BLOKIR: tidak ada kredensial GitHub di lingkungan (tanpa gh CLI/env token) → menunggu PAT (scope repo) dari user
+- Setelah token diterima: create repo via API → push clean-backup:main → verifikasi
