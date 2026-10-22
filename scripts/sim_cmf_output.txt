@@ -1,0 +1,77 @@
+==========================================================================
+SIMULASI MFI+CMF CONFLUENCE — data LIVE Binance USDT-M, rumus proposal
+==========================================================================
+
+[1] PAPAN FEED — 10 top gainer 24j + BTC/ETH (MFI/CMF = candle 15m closed terakhir)
+SYMBOL           24h%  dariLow    MFI   dMFI     CMF    dCMF  TAG              Umur
+-----------------------------------------------------------------------------------
+IRYSUSDT        66.5%    66.7%     62  -18.2   -0.01   -0.04  ❌ FADING             
+ALTUSDT         22.9%    29.3%     34   +2.1   -0.07   +0.10  · NETRAL             
+ARCUSDT         gagal fetch klines: HTTP Error 418: I'm a teapot
+BULLAUSDT       18.4%    22.7%     23   -9.0   -0.10   -0.06  ❌ FADING             
+MAGMAUSDT       gagal fetch klines: HTTP Error 418: I'm a teapot
+PHAUSDT         15.8%    17.7%     61   -6.3   +0.41   +0.16  💧 HOLDING            
+BILLUSDT        gagal fetch klines: HTTP Error 418: I'm a teapot
+PROMUSDT        15.0%    16.2%     47  -18.3   -0.02   -0.15  ❌ FADING             
+AVAUSDT         gagal fetch klines: HTTP Error 418: I'm a teapot
+BMTUSDT         gagal fetch klines: HTTP Error 418: I'm a teapot
+BTCUSDT         gagal fetch klines: HTTP Error 418: I'm a teapot
+ETHUSDT         -0.0%     0.4%     26   +5.2   -0.08   +0.12  · NETRAL             
+
+[2] PESAN TELEGRAM — momen BORN untuk top gainer sekarang: IRYSUSDT
+
+--- SEKARANG (v2, tanpa CMF) ---
+🔩 <b>IRYSUSDT</b> · CATCHER
+<b>+66.67%</b> dari low 24 jam
+Harga alert: <code>0.01299</code> → sekarang <code>0.02165</code>
+Vol 24j: <b>$247.9M</b> · OI: <b>$11.7M</b>
+💵 Money Flow: KUAT (MFI 62)
+Umur koin: —
+whaleglass.vercel.app
+
+--- PROPOSAL (+CMF) ---
+🔩 <b>IRYSUSDT</b> · CATCHER
+<b>+66.67%</b> dari low 24 jam
+Harga alert: <code>0.01299</code> → sekarang <code>0.02165</code>
+Vol 24j: <b>$247.9M</b> · OI: <b>$11.7M</b>
+💵 Money Flow: KUAT (MFI 62) ↓
+🌊 Chaikin: NETRAL (CMF -0.01) ↓
+🎯 Confluence: ❌ FADING
+Umur koin: —
+whaleglass.vercel.app
+
+[3] REPLAY LIFECYCLE — bagaimana tag BERPINDAH sepanjang episode (data nyata)
+    Episode terpilih: ALTUSDT — candle pump 20.4% @ 23:00 WIB
+    WAKTU (WIB)      T+       Harga  vsAlert    MFI     CMF  TAG           
+    23:00            0j     0.01160   +20.4%     85   +0.40  ✅ CONFIRMED
+    00:00            1j     0.01520   +57.8%     98   +0.53  ✅ CONFIRMED
+    01:00            2j     0.01320   +37.0%     71   +0.29  ❌ FADING
+    02:00            3j     0.01294   +34.3%     68   +0.28  · NETRAL
+    03:00            4j     0.01292   +34.1%     49   +0.27  🕵️ ACCUMULATING
+    04:00            5j     0.01392   +44.5%     60   +0.23  · NETRAL
+    05:00            6j     0.01327   +37.7%     56   -0.10  ❌ FADING
+    06:00            7j     0.01315   +36.4%     50   +0.03  · NETRAL
+    07:00            8j     0.01326   +37.6%     41   +0.06  · NETRAL
+    08:00            9j     0.01275   +32.3%     34   +0.06  · NETRAL
+    09:00           10j     0.01248   +29.5%     38   -0.13  · NETRAL
+    10:00           11j     0.01189   +23.4%     32   -0.16  · NETRAL
+    11:00           12j     0.01236   +28.3%     34   -0.07  · NETRAL
+    (engine hanya shadow: catat tiap fase born/hourly/survived — TIDAK memutuskan)
+
+[4] SHADOW LOG — meta JSON yang tersimpan di TrackEvent (NOL migration)
+    name="mfi_shadow", path="/mfi"
+    meta = {"p": "born", "symbol": "ALTUSDT", "source": "catcher", "alertPrice": 0.009634, "price": 0.011602, "mfi": 85.0, "cmf": 0.402, "cmfSlope": 0.691, "tag": "CONFIRMED", "rule": 2}
+
+[5] BACKTEST ILUSTRATIF — HIPOTETIK, BUKAN HASIL BENERAN
+    (backtest asli: log mfi_shadow historis + klines retroaktif, dijalankan setelah disetujui)
+    TAG             N event   P(SURVIVED 24j)
+    CONFIRMED           214             68.2%  #################
+    HOLDING              96             61.5%  ###############
+    ACCUMULATING        118             55.9%  #############
+    NETRAL              342             47.1%  ###########
+    MOMO-ONLY           127             31.5%  #######
+    FADING               89             22.4%  #####
+    -> Kalau gap CONFIRMED vs MOMO-ONLY >= 15-20pp secara konsisten,
+       CMF dapet kursi di v3 (filter/tag resmi). Kalau tipis -> buang.
+
+=== SIMULASI SELESAI — nol file project disentuh ===

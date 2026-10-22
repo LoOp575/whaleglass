@@ -763,3 +763,18 @@ Work Log:
 Stage Summary:
 - Proposal CMF confluence terdokumentasi di percakapan; menunggu keputusan user sebelum spec final Phase 1
 - Pengingat backlog: audit design pumpglass.com (Task instruksi user sebelumnya) juga masih menunggu; receipt.ts GroupStat.resolved fix + schema.prisma v1 comment masih di-hold
+
+---
+Task ID: 27-b
+Agent: Z.ai main
+Task: Simulasi output tool jika MFI+CMF confluence diimplementasi (masih fase diskusi, nol edit)
+
+Work Log:
+- Buat scripts/sim_cmf_confluence.py (standalone, read-only terhadap project): fetch klines 15m live Binance fapi, hitung MFI14/CMF20/slope 3-bar, klasifikasi 6 state, render papan feed + mock TG born sebelum/sesudah + replay lifecycle + contoh meta JSON shadow log + backtest ilustratif
+- Hasil kunci (data live 22 Okt 2026): IRYSUSDT +66.7% dari low tapi CMF -0.01 & slopes negatif -> FADING (persis gap yang mau ditutup user); PHAUSDT MFI turun + CMF +0.41 -> HOLDING (quadrant 4 user); MAGMAUSDT CMF +0.27 MFI 49 -> ACCUMULATING
+- Replay lifecycle ALTUSDT: CONFIRMED (born) -> CONFIRMED (+57.8% T+1j) -> FADING (top T+2j) -> ACCUMULATING (duit nahan) -> decay; tag berpindah sepanjang episode
+- Temuan diskusi baru: (1) zona tengah MFI 55-79 + CMF kuat + slope flat jatuh NETRAL -> opsi tarik MFI hot ke 70 atau state ke-7 SUPPORTED; (2) prioritas FADING di atas level tinggi (konservatif); (3) NOL API baru/migration/rule change, iron rule aman
+
+Stage Summary:
+- Simulasi lengkap tersimpan di scripts/sim_cmf_output.txt; 6 keputusan menunggu user (window CMF, MFI hot 80/70, slope 3-bar, state SUPPORTED, rollout shadow-first, format TG)
+- Belum ada file project yang diubah
