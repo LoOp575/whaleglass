@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WhaleGlass — SIMULASI Web +CMF (mockup diskusi)</title>
+<style>
+  :root{
+    --bg:#070807; --card:#0E110E; --card2:#0B0D0B; --line:#2A302A; --line2:#1A1E1A;
+    --tx:#F2F5F2; --tx2:#C9CEC6; --mut:#8A928A; --fnt:#6A726A; --dis:#5A625A;
+    --grn:#96E75B; --ylw:#E7C75B; --red:#F2555A; --cyan:#5BC8E7; --prp:#C95BE7;
+    --mono:ui-monospace,'SF Mono','Cascadia Mono',Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--tx2);font:14px/1.55 -apple-system,'Segoe UI',Roboto,sans-serif;padding-bottom:60px}
+  .wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+  a{color:var(--grn);text-decoration:none}
+
+  /* nav */
+  nav{border-bottom:1px solid var(--line2);background:rgba(7,8,7,.92);position:sticky;top:0;z-index:50;backdrop-filter:blur(6px)}
+  .nav-in{display:flex;align-items:center;gap:22px;height:54px}
+  .logo{font-weight:800;font-size:17px;color:var(--tx);letter-spacing:.02em}
+  .logo em{color:var(--grn);font-style:normal}
+  .nav-chip{font-size:11px;letter-spacing:.14em;color:var(--mut);padding:5px 10px;border-radius:6px}
+  .nav-chip.on{color:var(--tx);background:#141814;border:1px solid var(--line)}
+  .sim-tag{margin-left:auto;font-size:10px;letter-spacing:.1em;color:var(--fnt);border:1px dashed var(--line);padding:4px 9px;border-radius:6px}
+
+  /* explainer */
+  .exp{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:16px 18px;margin:22px 0 14px}
+  .exp p{font-size:13.5px;color:var(--tx2)}
+  .exp .fine{margin-top:8px;font-size:11px;color:var(--fnt)}
+  b.g{color:var(--grn)} b.y{color:var(--ylw)} b.r{color:var(--red)} b.c{color:var(--cyan)} b.p{color:var(--prp)} b.w{color:var(--tx)}
+
+  .sec{display:flex;align-items:center;gap:10px;margin:26px 0 10px}
+  .sec h2{font-size:12px;letter-spacing:.16em;color:var(--mut);font-weight:700}
+  .sec .pill{font-size:10px;letter-spacing:.1em;border-radius:999px;padding:3px 10px;font-weight:700}
+  .pill.now{background:transparent;border:1px solid var(--line);color:var(--mut)}
+  .pill.new{background:rgba(150,231,91,.08);border:1px solid rgba(150,231,91,.45);color:var(--grn)}
+
+  /* table */
+  .tbl{border:1px solid var(--line);background:var(--card);border-radius:10px;overflow:hidden}
+  .scrl{max-height:560px;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  thead th{position:sticky;top:0;background:var(--card2);z-index:5;text-align:right;padding:10px 12px;
+    font-size:10px;letter-spacing:.12em;color:var(--mut);font-weight:500;white-space:nowrap;border-bottom:1px solid var(--line2)}
+  thead th:first-child{text-align:left}
+  tbody tr{border-top:1px solid var(--line2)}
+  tbody tr.main:hover{background:#141814;cursor:pointer}
+  td{padding:10px 12px;text-align:right;white-space:nowrap;vertical-align:middle}
+  td:first-child{text-align:left}
+  .sym{font-family:var(--mono);font-weight:700;color:var(--tx);font-size:13.5px}
+  .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .grn{color:var(--grn)} .ylw{color:var(--ylw)} .red{color:var(--red)} .mut{color:var(--mut)} .fnt{color:var(--fnt)}
+  .up{font-size:12px;font-weight:700}
+  .pair{font-size:9px;margin-top:2px}
+  .ago{font-size:11px;color:var(--fnt)}
+  .btn-struk{border:1px solid var(--line);background:transparent;color:var(--mut);border-radius:6px;
+    padding:3px 8px;font-size:11px;cursor:pointer}
+  .btn-struk.open{border-color:rgba(231,199,91,.6);background:rgba(231,199,91,.1);color:var(--ylw)}
+
+  /* badges */
+  .badge{display:inline-block;margin-left:8px;padding:2px 7px;border-radius:6px;font-size:9.5px;font-weight:800;letter-spacing:.06em;vertical-align:2px}
+  .b-pro{background:var(--grn);color:#070807}
+  .b-surv{background:transparent;border:1px solid rgba(231,199,91,.6);color:var(--ylw)}
+  .b-tag{padding:2px 7px;border-radius:6px;font-size:9.5px;font-weight:800;letter-spacing:.06em;margin-left:8px}
+  .t-confirmed{background:rgba(150,231,91,.12);border:1px solid rgba(150,231,91,.55);color:var(--grn)}
+  .t-momo{background:rgba(231,199,91,.10);border:1px solid rgba(231,199,91,.5);color:var(--ylw)}
+  .t-fading{background:rgba(242,85,90,.10);border:1px solid rgba(242,85,90,.5);color:var(--red)}
+  .t-holding{background:rgba(91,200,231,.10);border:1px solid rgba(91,200,231,.5);color:var(--cyan)}
+  .t-accum{background:rgba(201,91,231,.10);border:1px solid rgba(201,91,231,.5);color:var(--prp)}
+  .t-netral{background:transparent;border:1px solid var(--line);color:var(--mut)}
+
+  /* expanded struk */
+  tr.struk-row td{background:var(--card2);padding:12px 14px;text-align:left}
+  .struk-box{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:12px 14px}
+  .sline{font-size:11.5px;color:var(--mut);margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .sline b{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .chips{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0 10px}
+  .chip{font-size:9px;font-weight:800;letter-spacing:.04em;border-radius:6px;padding:3px 7px;border:1px solid var(--line);color:var(--mut);background:var(--card2)}
+  .chip small{opacity:.65;font-weight:600;margin-left:3px}
+  .chip.c{border-color:rgba(150,231,91,.55);color:var(--grn)}
+  .chip.f{border-color:rgba(242,85,90,.55);color:var(--red)}
+  .chip.a{border-color:rgba(201,91,231,.55);color:var(--prp)}
+  .chart{margin-top:6px}
+
+  /* legend */
+  .legend{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:16px 18px;margin-top:22px}
+  .legend h3{font-size:11px;letter-spacing:.14em;color:var(--mut);margin-bottom:10px}
+  .lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px 22px;font-size:12px}
+  .lrow{display:flex;gap:9px;align-items:flex-start;line-height:1.45}
+  .dot{width:9px;height:9px;border-radius:3px;margin-top:5px;flex:none}
+  .fine2{margin-top:12px;font-size:11px;color:var(--fnt);border-top:1px solid var(--line2);padding-top:10px}
+  .note-impl{margin-top:14px;border:1px dashed var(--line);border-radius:8px;padding:10px 14px;font-size:11.5px;color:var(--fnt)}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap nav-in">
+  <span class="logo">🐋 Whale<em>Glass</em></span>
+  <span class="nav-chip on">FEED PUMP</span>
+  <span class="nav-chip">TRACK RECORD</span>
+  <span class="nav-chip">GATE 🧪</span>
+  <span class="nav-chip">PRO</span>
+  <span class="sim-tag">SIMULASI DISKUSI — BUKAN PRODUKSI</span>
+</div></nav>
+
+<div class="wrap">
+
+  <!-- EXPLAINER (versi proposal) -->
+  <div class="exp">
+    <p>Scanner memantau setiap token USDT perpetual dan menandai momen harga naik <b class="g">≥ 3% dari low 24 jam berjalan</b>.
+    Setiap baris memuat <b class="y">HARGA ALERT</b> (terkunci saat sinyal tertangkap) dan harga sekarang. Kolom <b class="g">💵 MFI</b> =
+    arus duit 15 menit (momentum); kolom baru <b class="c">🌊 CMF</b> = tekanan akumulasi 20 menit (Chaikin Money Flow — di mana close
+    duduk dalam range candle, dibobot volume); kolom <b class="w">🎯 badge confluence</b> = vonis gabungan keduanya.
+    Semua murni <b>pengamat</b> — tidak ada yang jadi hakim; eliminasi tetap cuma <b class="r">close 1m −5% di bawah alert</b>, lolos 24 jam = <b class="y">SURVIVED</b>.</p>
+    <div class="fine">Watchlist 412 token · 398 sudah terscan · 6 episode hidup · 14 survived · 9 dieliminasi (2 hari terakhir) · auto-refresh 20 dtk</div>
+  </div>
+
+  <!-- ============ A. SEKARANG ============ -->
+  <div class="sec"><h2>A · TAMPILAN SEKARANG — MESIN v2</h2><span class="pill now">TANPA CMF</span></div>
+  <div class="tbl"><div class="scrl"><table>
+    <thead><tr>
+      <th>TOKEN</th><th>RISE DARI LOW</th><th>SEJAK ALERT</th><th>💵 MFI</th>
+      <th>HARGA ALERT</th><th>LOW 24J</th><th>TERTANGKAP</th><th>BUKTI</th>
+    </tr></thead>
+    <tbody>
+      <tr class="main"><td><span class="sym">IRYSUSDT</span><span class="badge b-pro">PRO · BARU</span></td>
+        <td class="num grn up">+62.1%</td>
+        <td><div class="num grn up">+62.07%</div><div class="pair num"><span class="ylw">0.013000</span><span class="fnt"> → </span><span class="tx2" style="color:#C9CEC6">0.021070</span></div></td>
+        <td><span class="num grn" style="font-weight:700">62</span> <span class="grn" style="font-size:9px;font-weight:600">KUAT</span></td>
+        <td class="num ylw">0.013000</td><td class="num mut">0.013000</td><td class="ago">38 mnt</td>
+        <td><button class="btn-struk">🧾</button></td></tr>
+      <tr class="main"><td><span class="sym">ALTUSDT</span></td>
+        <td class="num grn up">+26.6%</td>
+        <td><div class="num grn up">+26.61%</div><div class="pair num"><span class="ylw">0.009475</span><span class="fnt"> → </span><span style="color:#C9CEC6">0.011996</span></div></td>
+        <td><span class="num red" style="font-weight:700">34</span> <span class="red" style="font-size:9px;font-weight:600">LEMES</span></td>
+        <td class="num ylw">0.009475</td><td class="num mut">0.009475</td><td class="ago">12 j 03 m</td>
+        <td><button class="btn-struk">🧾</button></td></tr>
+      <tr class="main"><td><span class="sym">PHAUSDT</span></td>
+        <td class="num grn up">+16.8%</td>
+        <td><div class="num grn up">+16.82%</div><div class="pair num"><span class="ylw">0.055650</span><span class="fnt"> → </span><span style="color:#C9CEC6">0.065010</span></div></td>
+        <td><span class="num grn" style="font-weight:700">61</span> <span class="grn" style="font-size:9px;font-weight:600">KUAT</span></td>
+        <td class="num ylw">0.055650</td><td class="num mut">0.055650</td><td class="ago">6 j 41 m</td>
+        <td><button class="btn-struk">🧾</button></td></tr>
+      <tr class="main"><td><span class="sym">MAGMAUSDT</span></td>
+        <td class="num grn up">+13.4%</td>
+        <td><div class="num grn up">+13.35%</div><div class="pair num"><span class="ylw">0.286090</span><span class="fnt"> → </span><span style="color:#C9CEC6">0.324290</span></div></td>
+        <td><span class="num ylw" style="font-weight:700">49</span> <span class="ylw" style="font-size:9px;font-weight:600">NETRAL</span></td>
+        <td class="num ylw">0.286090</td><td class="num mut">0.286090</td><td class="ago">2 j 18 m</td>
+        <td><button class="btn-struk">🧾</button></td></tr>
+      <tr class="main"><td><span class="sym">BULLAUSDT</span><span class="badge b-surv">🛡 SURVIVED</span></td>
+        <td class="num grn up">+18.0%</td>
+        <td><div class="num grn up">+18.03%</div><div class="pair num"><span class="ylw">0.074760</span><span class="fnt"> → </span><span style="color:#C9CEC6">0.088240</span></div></td>
+        <td><span class="num red" style="font-weight:700">23</span> <span class="red" style="font-size:9px;font-weight:600">LEMES</span></td>
+        <td class="num ylw">0.074760</td><td class="num mut">0.074760</td><td class="ago">26 j 12 m</td>
+        <td><button class="btn-struk">🧾</button></td></tr>
+      <tr class="main"><td><span class="sym">PROMUSDT</span></td>
+        <td class="num grn up">+15.5%</td>
+        <td><div class="num grn up">+15.53%</div><div class="pair num"><span class="ylw">5.055000</span><span class="fnt"> → </span><span style="color:#C9CEC6">5.840000</span></div></td>
+        <td><span class="num ylw" style="font-weight:700">47</span> <span class="ylw" style="font-size:9px;font-weight:600">NETRAL</span></td>
+        <td class="num ylw">5.055000</td><td class="num mut">5.055000</td><td class="ago">3 j 58 m</td>
+        <td><button class="btn-struk">🧾</button></td></tr>
+    </tbody>
+  </table></div></div>
+
+  <!-- ============ B. PROPOSAL ============ -->
+  <div class="sec"><h2>B · PROPOSAL — +CONFLUENCE CMF</h2><span class="pill new">+1 KOLOM · +BADGE · +STORY</span></div>
+  <div class="tbl"><div class="scrl"><table>
+    <thead><tr>
+      <th>TOKEN</th><th>RISE DARI LOW</th><th>SEJAK ALERT</th><th>💵 MFI</th><th>🌊 CMF</th>
+      <th>HARGA ALERT</th><th>LOW 24J</th><th>TERTANGKAP</th><th>BUKTI</th>
+    </tr></thead>
+    <tbody>
+      <tr class="main"><td><span class="sym">IRYSUSDT</span><span class="badge b-pro">PRO · BARU</span><span class="badge t-fading">❌ FADING</span></td>
+        <td class="num grn up">+62.1%</td>
+        <td><div class="num grn up">+62.07%</div><div class="pair num"><span class="ylw">0.013000</span><span class="fnt"> → </span><span style="color:#C9CEC6">0.021070</span></div></td>
+        <td><span class="num grn" style="font-weight:700">62</span> <span class="grn" style="font-size:9px;font-weight:600">KUAT</span> <span class="red">↓</span></td>
+        <td><span class="num ylw" style="font-weight:700">−0.01</span> <span class="ylw" style="font-size:9px;font-weight:600">NETRAL</span> <span class="red">↓</span></td>
+        <td class="num ylw">0.013000</td><td class="num mut">0.013000</td><td class="ago">38 mnt</td>
+        <td><button class="btn-struk">🧾</button></td></tr>
+      <tr class="main"><td><span class="sym">ALTUSDT</span><span class="badge t-netral">· NETRAL</span></td>
+        <td class="num grn up">+26.6%</td>
+        <td><div class="num grn up">+26.61%</div><div class="pair num"><span class="ylw">0.009475</span><span class="fnt"> → </span><span style="color:#C9CEC6">0.011996</span></div></td>
+        <td><span class="num red" style="font-weight:700">34</span> <span class="red" style="font-size:9px;font-weight:600">LEMES</span> <span class="mut">→</span></td>
+        <td><span class="num red" style="font-weight:700">−0.07</span> <span class="red" style="font-size:9px;font-weight:600">DISTR</span> <span class="grn">↑</span></td>
+        <td class="num ylw">0.009475</td><td class="num mut">0.009475</td><td class="ago">12 j 03 m</td>
+        <td><button class="btn-struk open">🧾</button></td></tr>
+      <!-- STRUK TERBUKA: story episode ALT -->
+      <tr class="struk-row"><td colspan="9">
+        <div class="struk-box">
+          <div class="sline">💵 Money Flow saat lahir: <b class="grn">85 (KUAT)</b> → sekarang: <b class="red">34 (LEMES)</b></div>
+          <div class="sline">🌊 Chaikin saat lahir: <b class="grn">+0.40 (AKUM+)</b> → sekarang: <b class="red">−0.07 (DISTR)</b></div>
+          <div class="sline">🎯 Confluence: <span class="badge t-confirmed" style="margin-left:0">✅ CONFIRMED</span> lahir
+            → <span class="badge t-netral" style="margin-left:0">· NETRAL</span> sekarang — duit masuk saat born, lalu luntur perlahan</div>
+          <div class="chips">
+            <span class="chip c">✅ CONFIRMED<small>0j</small></span>
+            <span class="chip c">✅ CONFIRMED<small>1j</small></span>
+            <span class="chip f">❌ FADING<small>2j</small></span>
+            <span class="chip">· NETRAL<small>3j</small></span>
+            <span class="chip a">🕵️ ACCUM<small>4j</small></span>
+            <span class="chip">· NETRAL<small>5j</small></span>
+            <span class="chip f">❌ FADING<small>6j</small></span>
+            <span class="chip">· NETRAL<small>7j</small></span>
+            <span class="chip">· NETRAL<small>8j</small></span>
+            <span class="chip">· NETRAL<small>9j</small></span>
+            <span class="chip">· NETRAL<small>10j</small></span>
+            <span class="chip">· NETRAL<small>11j</small></span>
+            <span class="chip">· NETRAL<small>12j</small></span>
+          </div>
+          <svg class="chart" width="100%" height="64" viewBox="0 0 900 64" preserveAspectRatio="none">
+            <polyline fill="none" stroke="#E7C75B" stroke-width="1.6"
+              points="0,58 75,6 150,30 225,36 300,37 375,24 450,32 525,34 600,33 675,42 750,47 825,55 900,50"/>
+            <line x1="0" y1="52" x2="900" y2="52" stroke="#2A302A" stroke-dasharray="4 4"/>
+            <text x="6" y="49" fill="#6A726A" font-size="9">harga alert</text>
+          </svg>
+        </div>
+      </td></tr>
+      <tr class="main"><td><span class="sym">PHAUSDT</span><span class="badge t-holding">💧 HOLDING</span></td>
+        <td class="num grn up">+16.8%</td>
+        <td><div class="num grn up">+16.82%</div><div class="pair num"><span class="ylw">0.055650</span><span class="fnt"> → </span><span style="color:#C9CEC6">0.065010</span></div></td>
+        <td><span class="num grn" style="font-weight:700">61</span> <span class="grn" style="font-size:9px;font-weight:600">KUAT</span> <span class="red">↓</span></td>
+        <td><span class="num grn" style="font-weight:700">+0.41</span> <span class="grn" style="font-size:9px;font-weight:600">AKUM+</span> <span class="grn">↑</span></td>
+        <td class="num ylw">0.055650</td><td class="num mut">0.055650</td><td class="ago">6 j 41 m</td>
+        <td><button class="btn-struk">🧾</button></td></tr>
+      <tr class="main"><td><span class="sym">MAGMAUSDT</span><span class="badge t-accum">🕵️ ACCUMULATING</span></td>
+        <td class="num grn up">+13.4%</td>
+        <td><div class="num grn up">+13.35%</div><div class="pair num"><span class="ylw">0.286090</span><span class="fnt"> → </span><span style="color:#C9CEC6">0.324290</span></div></td>
+        <td><span class="num ylw" style="font-weight:700">49</span> <span class="ylw" style="font-size:9px;font-weight:600">NETRAL</span> <span class="mut">→</span></td>
+        <td><span class="num grn" style="font-weight:700">+0.27</span> <span class="grn" style="font-size:9px;font-weight:600">AKUM+</span> <span class="red">↓</span></td>
+        <td class="num ylw">0.286090</td><td class="num mut">0.286090</td><td class="ago">2 j 18 m</td>
+        <td><button class="btn-struk">🧾</button></td></tr>
+      <tr class="main"><td><span class="sym">BULLAUSDT</span><span class="badge b-surv">🛡 SURVIVED</span><span class="badge t-fading">❌ FADING</span></td>
+        <td class="num grn up">+18.0%</td>
+        <td><div class="num grn up">+18.03%</div><div class="pair num"><span class="ylw">0.074760</span><span class="fnt"> → </span><span style="color:#C9CEC6">0.088240</span></div></td>
+        <td><span class="num red" style="font-weight:700">23</span> <span class="red" style="font-size:9px;font-weight:600">LEMES</span> <span class="red">↓</span></td>
+        <td><span class="num red" style="font-weight:700">−0.10</span> <span class="red" style="font-size:9px;font-weight:600">DISTR</span> <span class="red">↓</span></td>
+        <td class="num ylw">0.074760</td><td class="num mut">0.074760</td><td class="ago">26 j 12 m</td>
+        <td><button class="btn-struk">🧾</button></td></tr>
+      <tr class="main"><td><span class="sym">PROMUSDT</span><span class="badge t-fading">❌ FADING</span></td>
+        <td class="num grn up">+15.5%</td>
+        <td><div class="num grn up">+15.53%</div><div class="pair num"><span class="ylw">5.055000</span><span class="fnt"> → </span><span style="color:#C9CEC6">5.840000</span></div></td>
+        <td><span class="num ylw" style="font-weight:700">47</span> <span class="ylw" style="font-size:9px;font-weight:600">NETRAL</span> <span class="red">↓</span></td>
+        <td><span class="num ylw" style="font-weight:700">−0.02</span> <span class="ylw" style="font-size:9px;font-weight:600">NETRAL</span> <span class="red">↓</span></td>
+        <td class="num ylw">5.055000</td><td class="num mut">5.055000</td><td class="ago">3 j 58 m</td>
+        <td><button class="btn-struk">🧾</button></td></tr>
+    </tbody>
+  </table></div></div>
+  <div class="note-impl">Catatan implementasi: <b style="color:#C9CEC6">nol kolom lama dihapus</b> — CMF hanya menambah 1 kolom, 1 badge di
+    TOKEN, dan isi struk (lahir → sekarang + chips timeline per jam dari shadow log). Pola yang sama dipakai di tabel GATE 🧪.
+    Di layar HP: kolom LOW 24J disembunyikan (sudah begitu sekarang), CMF tetap tampil karena bobot keputusan user.</div>
+
+  <!-- ============ LEGEND ============ -->
+  <div class="legend">
+    <h3>LEGENDA TAG CONFLUENCE (MFI × CMF × SLOPE 3-BAR)</h3>
+    <div class="lgrid">
+      <div class="lrow"><span class="dot" style="background:#96E75B"></span><span><b class="g">✅ CONFIRMED</b> — MFI ≥80 & CMF ≥+0.20: momentum + akumulasi searah. Pump paling sehat.</span></div>
+      <div class="lrow"><span class="dot" style="background:#E7C75B"></span><span><b class="y">⚠️ MOMO-ONLY</b> — MFI ≥80 tapi CMF <+0.20: momentum tanpa konfirmasi duit. Rapuh, rawan fade.</span></div>
+      <div class="lrow"><span class="dot" style="background:#F2555A"></span><span><b class="r">❌ FADING</b> — MFI & CMF turun bersama (slope 3-bar): pelemahan. Arah menang atas level.</span></div>
+      <div class="lrow"><span class="dot" style="background:#5BC8E7"></span><span><b class="c">💧 HOLDING</b> — MFI turun tapi CMF ≥+0.20: momentum cool, duit nahan. Kandidat re-pump.</span></div>
+      <div class="lrow"><span class="dot" style="background:#C95BE7"></span><span><b class="p">🕵️ ACCUMULATING</b> — CMF ≥+0.20 & MFI <55: jejak akumulasi diam-diam. Watchlist pre-pump.</span></div>
+      <div class="lrow"><span class="dot" style="background:#8A928A"></span><span><b>· NETRAL</b> — sisanya. Tanpa informasi tambahan yang layak disorot.</span></div>
+    </div>
+    <div class="fine2">Zona: MFI <b class="y">80 = panas</b> · 55 = kuat · 45 = netral · di bawahnya lemes — CMF <b class="g">±0.20 = kuat</b>, ±0.05 = mild —
+      slope 3-bar (45 menit): MFI ±5 poin, CMF ±0.03. <b style="color:#C9CEC6">n/a</b> = koin baru / data kurang (pengamat diam, mesin tetap sehat).
+      Iron rule tetap: semua angka ini <b style="color:#C9CEC6">pengamat — belum jadi hakim</b>; satu-satunya eliminasi tetap close 1m −5% di bawah alert.</div>
+  </div>
+
+</div>
+</body>
+</html>

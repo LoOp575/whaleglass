@@ -778,3 +778,18 @@ Work Log:
 Stage Summary:
 - Simulasi lengkap tersimpan di scripts/sim_cmf_output.txt; 6 keputusan menunggu user (window CMF, MFI hot 80/70, slope 3-bar, state SUPPORTED, rollout shadow-first, format TG)
 - Belum ada file project yang diubah
+
+---
+Task ID: 27-c
+Agent: Z.ai main
+Task: Simulasi tampilan WEB jika MFI+CMF confluence diimplementasi (fase diskusi, nol edit project)
+
+Work Log:
+- Read-only baca PumpCatcher.tsx + MfiCell.tsx (palet asli: #0E110E/#2A302A/#96E75B/#E7C75B/#F2555A, kolom tabel, tier KUAT/NETRAL/LEMES)
+- Fetch ticker live 8 simbol (scripts/fetch_tickers_mock.py) -> harga alert/now nyata
+- Buat mockup HTML standalone download/whaleglass-cmf-web-mockup.html: Section A (v2 sekarang, replika) vs Section B (proposal: kolom 🌊 CMF + badge confluence di TOKEN + struk story), struk ALT terbuka dgn timeline chips per jam (data replay asli 0j-12j) + sparkline SVG, legenda 6 tag, catatan implementasi + iron rule
+- Screenshot 2x DPR via playwright (scripts/shot_mock.py) -> download/whaleglass-cmf-web-mockup.png; fix inkonsistensi SEJAK ALERT PROM (+15.53% hijau)
+- Keputusan web baru utk user: posisi badge (di TOKEN vs kolom terpisah), story chips tampil/cukup lahir->sekarang, warna aksen baru cyan/ungu OK atau tidak
+
+Stage Summary:
+- Mockup web +CMF lengkap: download/whaleglass-cmf-web-mockup.html + .png; nol file project disentuh; diskusi lanjut menunggu keputusan (6 teknis dari 27-b + 3 web dari 27-c)
