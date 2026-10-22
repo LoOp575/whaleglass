@@ -747,3 +747,19 @@ Work Log:
 Stage Summary:
 - Katalog desain PumpGlass lengkap + bukti visual tersimpan di download/
 - Menunggu perintah user: bagian design mana yang mau diselaraskan ke WhaleGlass (kandidat ada di section 7 katalog)
+
+---
+Task ID: 27
+Agent: Z.ai main
+Task: Diskusi pengembangan — CMF (Chaikin Money Flow) sebagai pelengkap MFI shadow
+
+Work Log:
+- Read-only review src/lib/market/mfi.ts + episode.ts (arsitektur shadow: phase born/elim/survived/hourly, TrackEvent meta JSON, tiers 55/45)
+- Presentasi proposal ke user: formalisasi matrix MFI×CMF jadi 6 state (CONFIRMED, MOMO-ONLY, FADING, HOLDING, ACCUMULATING, NETRAL), slope 3-bar terkuantifikasi (MFI ±5, CMF ±0.03), zona CMF ±0.20 kuat / ±0.05 mild
+- Poin kunci: CMF saat pump vertikal trivially tinggi → value di PRE-pump (jejak akumulasi) & POST-pump (persistence); backtest retroaktif P(SURVIVED|tag) dari log mfi_shadow + klines historis
+- Implementasi: CMF(20,15m) dari klines yang SAMA (96 candle sudah di-fetch, nol API baru), nambah field meta JSON mfi_shadow (cmf, cmfSlope, tag), NOL migration, rule_version tetap 2
+- NOL file kode disentuh — menunggu perintah user (5 keputusan: window 20/14, zona MFI 80, slope 3-bar, rollout shadow-first, format baris TG)
+
+Stage Summary:
+- Proposal CMF confluence terdokumentasi di percakapan; menunggu keputusan user sebelum spec final Phase 1
+- Pengingat backlog: audit design pumpglass.com (Task instruksi user sebelumnya) juga masih menunggu; receipt.ts GroupStat.resolved fix + schema.prisma v1 comment masih di-hold
