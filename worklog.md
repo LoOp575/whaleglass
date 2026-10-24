@@ -837,3 +837,18 @@ Work Log:
 
 Stage Summary:
 - User dapat jawaban: jangan konek ke IP orang; sumber resminya gratis dari Binance langsung, infra kita udah kompatibel; menunggu persetujuan utk simulasi mini "Whale L/S" (mockup + data live) kayak pola diskusi CMF (27/27-b/27-c)
+
+---
+Task ID: 29
+Agent: Z.ai main
+Task: Susun roadmap prioritas proyek WhaleGlass (filter: paling bermanfaat dulu)
+
+Work Log:
+- Inventarisasi semua rencana dari worklog 18-28 + sesi sebelumnya; ranking berdasarkan dampak/biaya
+- S-Tier: (1) CMF confluence shadow — full design+sim+mockup siap, tinggal 9 keputusan user; (2) Whale L/S shadow via endpoint positioning Binance gratis (sudah tested live); (3) Backtest retroaktif P(SURVIVED|tag)
+- A-Tier: (4) Audit+redesign visual pumpglass-style (gabung kolom CMF/Whale ke UI baru); (5) Evaluasi MFI 48h -> arah v3
+- B-Tier quick wins: (6) fix receipt.ts GroupStat.resolved; (7) schema.prisma v1 comment; (8) cek hasil SURVIVED v2 pertama
+- C-Tier jauh: Colab backtest, Kronos VPS HP, on-chain smart money, revoke PAT bocor
+
+Stage Summary:
+- Roadmap terdokumentasi; rekomendasi rilis pertama = "shadow pack" (CMF + Whale L/S barengan dalam satu pass engine); menunggu pilihan user
