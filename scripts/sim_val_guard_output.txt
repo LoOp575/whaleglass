@@ -1,0 +1,34 @@
+==========================================================================
+TAHAP A — GUARD TEST: apakah CMF shadow bisa mengganggu engine v2?
+==========================================================================
+
+[A1] LATENCY — komputasi lokal vs HTTP fetch (sumber biaya sebenarnya)
+    komputasi MFI+CMF+slope+classify :     25.8 us  (NOL HTTP)
+    HTTP fetch klines 96x15m         :     83.1 ms  (sudah dibayar MFI hari ini)
+    rasio: fetch 3225x lebih mahal dari hitung CMF
+
+[A2] FAILURE INJECTION — engine harus tetap terbit sinyal 100%
+    mode                  tag       exception lolos    sinyal terbit
+    timeout               set: None 0/50              50/        50   OK
+    HTTP 418 (ban)        set: None 0/50              50/        50   OK
+    payload rusak         set: None 0/50              50/        50   OK
+    histori pendek        set: None 0/50              50/        50   OK
+    volume nol            set: N/A  0/50              50/        50   OK
+    data sehat (kontrol)  set: NETR 0/50              50/        50   OK
+    => SEMUA MODE AMAN — pengamat diam, mesin jalan
+
+[A3] A/B EQUIVALENCE — pesan TG: v2+CMF harus ADDITIVE murni
+    contoh live: IRYSUSDT (+328.7%)  tag=NETRAL  cmf=0.053
+    hapus baris CMF dari pesan proposal == pesan v2 ?  True
+    => sinyal inti BYTE-IDENTICAL; CMF hanya nambah 2 baris info
+
+[A4] ANGARAN WEIGHT API Binance fapi (limit 2400 weight/menit/IP)
+    Endpoint                     Weight   Dipakai oleh            Delta CMF
+    /ticker/24hr (bulk)            40     tiap tick (sudah ada)   0
+    /klines 15m x96               ~2-5    mfi15m (sudah ada)      0  <- CMF pakai window sama
+    /klines 1m x2                  1      eliminasi (sudah ada)   0
+    /klines 15m (web feed cache)  ~2-5    max 3 simbol/req TTL600 0  <- cache sama dipakai
+    TrackEvent shadow log           0     Turso internal          0
+    => DELTA WEIGHT CMF SHADOW = 0 request, 0 weight. Reuse murni.
+
+=== GUARD PASS — CMF shadow terbukti tak bisa mengganggu engine ===

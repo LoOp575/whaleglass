@@ -852,3 +852,21 @@ Work Log:
 
 Stage Summary:
 - Roadmap terdokumentasi; rekomendasi rilis pertama = "shadow pack" (CMF + Whale L/S barengan dalam satu pass engine); menunggu pilihan user
+
+---
+Task ID: 30
+Agent: Z.ai main
+Task: Simulasi design CMF confluence — uji akurasi + bukti non-interference (sebelum implementasi)
+
+Work Log:
+- Baca engine asli (episode.ts, mfi.ts, scanner.ts, constants.ts) utk replika persis: born = rise 3% dari low24 (catcher), ELIM = close 1m < alert*0.95 (EP_ELIM_FACTOR), SURVIVED = 24jam (EP_SURVIVE_SEC), cooldown 60mnt
+- TAHAP A Guard Test (scripts/sim_val_guard.py): PASS — latency komputasi CMF 25µs vs fetch HTTP 76ms (3053x lebih murah); failure injection 6 mode x50 run = 0 exception lolos, sinyal v2 terbit 100%; A/B pesan TG byte-identical (CMF murni aditif); delta weight API = 0 (reuse window klines mfi15m)
+- TAHAP B replay: fapi labil (418/429 ban IP bersama, background process dibunuh sandbox) -> pivot ke Binance Vision (arsip resmi, no rate-limit): 525 kandidat -> rank vol dari file Oct22 -> top 100 likuid -> 15m Oct16-21 deteksi BORN (753 event mentah) -> sample 251 -> adili dgn 1m asli (290 file) -> download/cmf_validasi_events.csv
+- TAHAP C analisis born (scripts/sim_val_analyze.py): 86% event = NETRAL di born (tag prematur); AUC CMF 0.458 / MFI 0.459 (di bawah tebak-tebakan); FADING born = 61.9% vs baseline 60.2% (NOL daya); tabel ilustratif backtest kemarin (CONFIRMED 68% vs FADING 22%) TERBUKTI TIDAK AKURAT
+- TAHAP C2 uji timing (scripts/sim_val_analyze2.py): tag @ T+1h -> FADING: P(mati) 64.0% vs non-FADING 36.6% (+27.4pp, N=25/249) LAYAK sbg peringatan; AUC naik monoton: 0.458 (born) -> 0.500 (T+15m) -> 0.562 (T+1h) -> 0.621 (T+2h); CONFIRMED@1h 11/11 survive (N kecil)
+- Grafik: download/cmf_validasi_survival.png + cmf_validasi_tag1h.png; cache data scripts/sim_val_cache_*.json (re-run instan)
+
+Stage Summary:
+- Jawaban 2 pertanyaan user: (1) NON-INTERFERENCE = TERBUKTI empiris (guard pass penuh); (2) AKURASI = tag di momen BORN TIDAK akurat (terbantahkan data 251 event), tapi tag SETELAH candle pump tutup (T+1h/T+2h) akurat sbg peringatan FADING (+27pp separasi, AUC 0.56-0.62)
+- Implikasi design: CMF JANGAN jadi verdict di pesan born; posisikan sbg validator lifecycle (snapshot hourly + kolom board) — persis arsitektur mfi_shadow yang udah ada, nol perubahan struktural
+- Menunggu keputusan user: jalankan shadow dengan posisi tag baru (hourly/board), atau pertimbangkan ulang

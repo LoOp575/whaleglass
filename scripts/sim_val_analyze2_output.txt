@@ -1,0 +1,50 @@
+==========================================================================
+TAHAP C2 — TAG SETELAH PUMP (hipotesis: born itu prematur, nanti jadi akurat?)
+==========================================================================
+N event teradili: 251 | baseline P(SURV) = 60.2%
+
+--- TAG @ born ---
+    TAG               N  P(SURV)
+    CONFIRMED         2   100.0%
+    HOLDING           1   100.0%
+    ACCUMULATING      2    50.0%
+    NETRAL          217    59.4%
+    MOMO-ONLY         8    62.5%
+    FADING           21    61.9%
+    AUC CMF=0.458  AUC MFI=0.459  (0.5=tebak2an)
+
+--- TAG @ T+15m ---
+    TAG               N  P(SURV)
+    CONFIRMED         7   100.0%
+    ACCUMULATING      4    75.0%
+    NETRAL          224    58.9%
+    MOMO-ONLY         9    44.4%
+    FADING            7    71.4%
+    AUC CMF=0.500  AUC MFI=0.477  (0.5=tebak2an)
+
+--- TAG @ T+1h ---
+    TAG               N  P(SURV)
+    CONFIRMED        11   100.0%
+    HOLDING           3   100.0%
+    ACCUMULATING      5    80.0%
+    NETRAL          196    59.7%
+    MOMO-ONLY        11    63.6%
+    FADING           25    36.0%
+    AUC CMF=0.562  AUC MFI=0.556  (0.5=tebak2an)
+
+--- TAG @ T+2h ---
+    TAG               N  P(SURV)
+    CONFIRMED         5   100.0%
+    HOLDING           1   100.0%
+    ACCUMULATING      7    85.7%
+    NETRAL          170    58.8%
+    MOMO-ONLY        25    80.0%
+    FADING           43    44.2%
+    AUC CMF=0.621  AUC MFI=0.628  (0.5=tebak2an)
+
+--- FADING @ T+1h sbg PERINGATAN (khusus episode yg masih hidup di 1h) ---
+    hidup di T+1h: 249 | FADING: 25 (surv 9 / elim 16)
+    non-FADING: 224 (surv 142 / elim 82)
+    P(mati | FADING@1h)   = 64.0%
+    P(mati | non-FADING)  = 36.6%
+    -> FADING@1h LAYAK jadi peringatan (selisih +27.4pp)
