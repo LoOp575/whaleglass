@@ -793,3 +793,18 @@ Work Log:
 
 Stage Summary:
 - Mockup web +CMF lengkap: download/whaleglass-cmf-web-mockup.html + .png; nol file project disentuh; diskusi lanjut menunggu keputusan (6 teknis dari 27-b + 3 web dari 27-c)
+
+---
+Task ID: 28
+Agent: Z.ai main
+Task: Analisis IP 43.139.210.254 — dari mana situs smart money analysis dapat data API-nya (diskusi, nol edit)
+
+Work Log:
+- Lookup ip-api.com: Tencent Cloud Computing (Beijing) Co. Ltd, AS45090, Guangzhou CN, Asia/Shanghai
+- WebSearch "43.139.210.254": nol jejak publik (bukan IP terkenal, tak terindeks)
+- Probe ringan (scripts/probe_ip_43139.py + probe_ip_batch2.py): PTR null; 22 port umum (web+app+db-mgmt) SEMUA closed; ICMP blocked/filtered => kotak hitam dari publik, security group ketat / backend whitelist-only
+- Analisis: server CN tidak bisa akses Binance API langsung (diblokir GFW) => jika IP ini backend situs smart money berbasis data Binance, dia middleware/relay, bukan sumber data; sumber asli pasti offshore relay atau aggregator
+- Peta sumber data smart money disiapkan utk user: Binance fapi positioning endpoints (gratis), aggTrades whale prints (gratis), Hyperliquid API (gratis), on-chain (Etherscan/Alchemy/Bitquery), aggregator paid (Nansen/Arkham/Coinglass/Glassnode)
+
+Stage Summary:
+- IP = VPS Tencent Guangzhou tanpa layanan publik; butuh URL lengkap (port+path) dari devtools user utk lanjut bedah; rekomendasi sumber data smart money gratis utk WhaleGlass terdokumentasi
