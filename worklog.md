@@ -808,3 +808,18 @@ Work Log:
 
 Stage Summary:
 - IP = VPS Tencent Guangzhou tanpa layanan publik; butuh URL lengkap (port+path) dari devtools user utk lanjut bedah; rekomendasi sumber data smart money gratis utk WhaleGlass terdokumentasi
+
+---
+Task ID: 28-b
+Agent: Z.ai main
+Task: "Tembak API" 43.139.210.254 — sweep penuh 1-65535 (diskusi, read-only, RDP dilewati)
+
+Work Log:
+- Database publik: HackerTarget API butuh key (error valid key); CriminalIP anonim cuma kasih skor "Inbound Moderate, Outbound Low, China" tanpa port history
+- TCP connect sweep 200 port umum (scripts/shoot_api_43139.py): 1 port terbuka = 3389 (RDP) => server WINDOWS
+- Full sweep 1-65535 sekali jalan (scripts/fullscan_43139.py, 500 thread, timeout 0.35s, connect-only, skip 3389): NOL port lain terbuka, nol HTTP hit, nol banner
+- Kesimpulan final: mesin ini BUKAN server API publik — hanya RDP-only box (akses pribadi owner). API yang user liat di situs pasti jalan di server lain (offshore/Cloudflare); box CN ini profilnya "worker/kolektor" (dan tak bisa akses Binance langsung via GFW)
+- Batas etis ditegaskan: RDP 3389 tidak disentuh & tidak akan dibantu brute-force/exploit
+
+Stage Summary:
+- Investigasi IP tuntas dgn jawaban definitif: tak ada API di 43.139.210.254 dari internet publik; lanjut butuh nama situs / URL lengkap devtools dari user; semua script probe tersimpan di scripts/
