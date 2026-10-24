@@ -823,3 +823,17 @@ Work Log:
 
 Stage Summary:
 - Investigasi IP tuntas dgn jawaban definitif: tak ada API di 43.139.210.254 dari internet publik; lanjut butuh nama situs / URL lengkap devtools dari user; semua script probe tersimpan di scripts/
+
+---
+Task ID: 28-c
+Agent: Z.ai main
+Task: Diskusi cara WhaleGlass dapat data whale long/short (user ingin "konek ke IP 43.139.210.254")
+
+Work Log:
+- Jawaban definitif: konek ke IP tadi jalan buntu (bukti full scan 28-b — RDP-only box, nol API); IP = kurir, bukan tambang; nedot API private = rapuh/berisiko, tidak disarankan
+- Klarifikasi sumber asli: data whale long/short situs-situs itu = re-skin endpoint resmi Binance fapi (GRATIS, tanpa key): topLongShortPositionRatio (top 20% by position), topLongShortAccountRatio, takerlongshortRatio, openInterestHist, aggTrades (cetakan whale)
+- Demo live: topLongShortPositionRatio BTCUSDT 5m => long 63.45% vs short 36.55% (ratio 1.736) — berhasil ditarik dari sandbox
+- Usulan arsitektur (diskusi, belum dijabarkan): panel/kolom WHALE L/S shadow-first (snapshot di fase born/survived/hourly), kombinasi dgn episode lifecycle + CMF, whale prints via aggTrades utk simbol hot saja; tiering: Tier-1 gratis sekarang vs Tier-2 on-chain (paid, nanti)
+
+Stage Summary:
+- User dapat jawaban: jangan konek ke IP orang; sumber resminya gratis dari Binance langsung, infra kita udah kompatibel; menunggu persetujuan utk simulasi mini "Whale L/S" (mockup + data live) kayak pola diskusi CMF (27/27-b/27-c)
