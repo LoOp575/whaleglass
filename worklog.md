@@ -870,3 +870,21 @@ Stage Summary:
 - Jawaban 2 pertanyaan user: (1) NON-INTERFERENCE = TERBUKTI empiris (guard pass penuh); (2) AKURASI = tag di momen BORN TIDAK akurat (terbantahkan data 251 event), tapi tag SETELAH candle pump tutup (T+1h/T+2h) akurat sbg peringatan FADING (+27pp separasi, AUC 0.56-0.62)
 - Implikasi design: CMF JANGAN jadi verdict di pesan born; posisikan sbg validator lifecycle (snapshot hourly + kolom board) — persis arsitektur mfi_shadow yang udah ada, nol perubahan struktural
 - Menunggu keputusan user: jalankan shadow dengan posisi tag baru (hourly/board), atau pertimbangkan ulang
+
+---
+Task ID: 27-d (simulasi visual)
+Agent: Super Z (main)
+Task: Buatkan gambar simulasi desain CMF confluence tahap shadow (fase diskusi, nol edit project)
+
+Work Log:
+- Load skill charts -> rute Playwright+CSS; baca references/playwright-css.md (802 baris) + references/_rules.md lengkap sebelum koding
+- Angka diambil MURNI dari artefak simulasi sebelumnya (scripts/sim_val_guard_output.txt + sim_val_analyze2_output.txt), bukan karangan: guard 25.8us vs 83.1ms (3225x), 0/300 exception, TG byte-identical, delta weight 0; AUC 0.458/0.500/0.562/0.621; P(mati) 64.0% vs 36.6% (+27.4pp); tabel P(SURVIVED) per tag @T+1h dari 251 episode
+- Style token diambil dari download/whaleglass-cmf-web-mockup.html (brand WhaleGlass: #070807/#0E110E/#96E75B, badge 6 state, mono tabular-nums)
+- download/cmf_design_sim.html: hero + 3 verdict chip + (A) arsitektur 2 lane LIVE vs SHADOW read-only + garis isolasi + callout desain lama vs revisi + (B) 4 guard card PASS + (C) bar chart AUC dgn garis referensi 0.50 (skala mulai 0.40, 4 bar manual height 51/88/143/194px) + bar P(mati) 64% vs 36.6% + tabel per-tag + (D) mock TG born +2 baris & 2 timeline episode (pola sehat/fading) + footer 1 keputusan
+- scripts/shot_cmf_sim.py (persist): Playwright headless, device_scale_factor=2, viewport auto-fit ke bbox #root -> 1240x2649 css px
+- Output: download/cmf_design_sim.png (2480x5298 @2x, 1220KB); verifikasi visual: zero overlap, kontras aman, tidak terpotong
+
+Stage Summary:
+- Deliverable diskusi: download/cmf_design_sim.html + cmf_design_sim.png — 1 gambar yang merangkum simulasi desain (arsitektur isolasi + bukti non-interference 4 guard + bukti akurasi T+1h/T+2h + simulasi tampilan TG/board)
+- Nol file project disentuh; HTML & PNG murni artefak diskusi di download/
+- Menunggu keputusan user: gas shadow dgn tag hourly+board (desain revisi)
