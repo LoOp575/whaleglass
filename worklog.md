@@ -926,3 +926,20 @@ Stage Summary:
 - Ritme alert 0.4/hari (50 pair); top symbol: AI 7x, TREE 3x
 - Mockup design menu: download/pumprate_mockup.png (rumus + format alert TG + board /pumprate)
 - Status: masih diskusi, implementasi menunggu perintah user
+
+---
+Task ID: 31
+Agent: Super Z (main)
+Task: "Update ke vercel" - pre-deploy WhaleGlass produksi (deploy tertahan menunggu token Vercel user)
+
+Work Log:
+- Audit state: .vercel hilang, tanpa vercel CLI, tanpa token (pola rutin tiap sesi); env produksi (Turso/Telegram/OpenRouter) tetap aman server-side di Vercel
+- Pre-flight produksi: /api/cron ok:true errs:0 banned:false 522 koin; / dan /api/board 200 - baseline sehat
+- tsc: 2 error TS di src/app/api/token/route.ts (anotasi deriveEntries ketinggalan setelah getKlines balikin {klines,stale}; runtime sudah benar sejak lama - line 134 unwrap benar, produksi aman karena ignoreBuildErrors:true)
+- FIX: param deriveEntries -> Kline[] + import type; commit 81ad48e; tsc ulang = src/ bersih total (4 error sisa di examples/ & skills/ = bawaan sandbox, tidak ikut build)
+- Push backup GitHub origin/main: 12 commit (11 auto + fix) - sukses
+- Rencana deploy (pola Task 9/15): npx vercel link --project whaleglass --scope loop575s-projects -> cek .vercel/project.json (jebakan auto-link "my-project") -> npx vercel --prod --token -> verifikasi cron/board pasca-deploy
+
+Stage Summary:
+- Siap deploy 95%; BLOKIR: token Vercel (vcp_...) dari user - vercel.com/account/tokens
+- Catatan jujur: sejak Deploy #4 (kolom MFI live) NOL perubahan kode mesin; yang naik kali ini = hygiene repo + fix type; CMF & Pump Rate masih fase diskusi (belum diimplementasi)
