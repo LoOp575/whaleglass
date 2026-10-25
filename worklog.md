@@ -907,3 +907,22 @@ Stage Summary:
 - Config D (longgar): 94 trigger, 16% = lift 2.69x, med ret2h NEGATIF -0.25% (terlalu noisy)
 - Temuan: filter harga candle bakar lebih menentukan daripada filter volume; MFI<30 sendiri bukan edge (20.9% candle)
 - Menunggu user: pilih threshold (A vs C), lalu replay panjang 60-90 hari bila di-command
+
+---
+Task ID: discuss-pumprate-86d
+Agent: Super Z (main)
+Task: Replay panjang Pump Rate 86 hari (threshold terpilih user: chg >= 1.5%) + mockup design
+
+Work Log:
+- User memilih threshold 1.5% untuk candle bakar
+- scripts/pumprate_sim90.py: replay 50 pair USDT terliquid x ~8000 candle 15m (08 Apr - 25 Okt 2026, 391.139 candle baseline)
+- Skill charts (playwright-css) dibaca penuh; scripts/pumprate_mockup.html + shot_pumprate.py -> download/pumprate_mockup.png (verifikasi visual: tanpa overlap, kontras OK)
+
+Stage Summary:
+- Config C TERPILIH: 32 trigger / 83 hari, P(>=3%@2h) 21.9% = lift 3.71x, P(>=5%@2h) 12.5% vs baseline 2.1% = 6.0x, median max2h +1.64%
+- Config A (1.0%) pada sample besar: 67 trigger, 16.4% (2.78x) -> pilihan user 1.5% terkonfirmasi lebih baik
+- Stabilitas per sepertiga periode: 16.7% / 25.0% / 25.0% (edge konsisten)
+- Honest finding: median close+2h = -0.32% -> spike sering retrace; posisi sebagai radar/alert, bukan auto-buy
+- Ritme alert 0.4/hari (50 pair); top symbol: AI 7x, TREE 3x
+- Mockup design menu: download/pumprate_mockup.png (rumus + format alert TG + board /pumprate)
+- Status: masih diskusi, implementasi menunggu perintah user

@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0F172A;
+    --surface: #131D33;
+    --surface2: #17233C;
+    --line: #24304D;
+    --line2: #2E3C5C;
+    --text: #F1F5F9;
+    --sub: #94A3B8;
+    --muted: #64748B;
+    --lime: #96E75B;
+    --green: #4ADE80;
+    --red: #F87171;
+    --amber: #FBBF24;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'DejaVu Sans', system-ui, sans-serif;
+    background: var(--bg); color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  #root { width: fit-content; min-width: 1440px; margin: 0 auto; padding: 44px 44px 36px; }
+  .mono { font-family: 'DejaVu Sans Mono', 'Courier New', monospace; font-variant-numeric: tabular-nums; }
+
+  /* HERO */
+  .hero {
+    background: linear-gradient(135deg, #1E293B 0%, #0F172A 100%);
+    border: 1px solid var(--line2); border-radius: 16px;
+    padding: 28px 32px; margin-bottom: 24px;
+    display: flex; justify-content: space-between; align-items: center; gap: 32px;
+  }
+  .badge {
+    display: inline-block; background: rgba(150,231,91,0.12); color: var(--lime);
+    font-size: 11.5px; font-weight: 700; letter-spacing: 1px;
+    padding: 4px 12px; border-radius: 20px; margin-bottom: 10px;
+  }
+  .hero h1 { font-size: 30px; font-weight: 800; letter-spacing: 0.5px; }
+  .hero h1 span { color: var(--lime); }
+  .hero .tagline { font-size: 14px; color: var(--sub); margin-top: 6px; line-height: 1.6; max-width: 640px; }
+  .hero-right { display: flex; gap: 12px; flex-shrink: 0; }
+  .chip {
+    background: var(--surface2); border: 1px solid var(--line2); border-radius: 10px;
+    padding: 12px 18px; text-align: center; min-width: 118px;
+  }
+  .chip .cv { font-size: 22px; font-weight: 800; color: var(--lime); }
+  .chip .cl { font-size: 11px; color: var(--sub); margin-top: 3px; }
+
+  /* SECTION */
+  .section {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 14px; padding: 22px 24px; margin-bottom: 22px;
+  }
+  .sec-title { font-size: 16.5px; font-weight: 700; margin-bottom: 4px; }
+  .sec-sub { font-size: 12.5px; color: var(--sub); margin-bottom: 18px; }
+
+  /* PIPELINE */
+  .pipe { display: flex; align-items: stretch; gap: 10px; }
+  .step {
+    flex: 1; background: #101A30; border: 2px solid #334155; border-radius: 12px;
+    padding: 14px 16px; position: relative;
+  }
+  .step .num {
+    display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center;
+    border-radius: 50%; background: #1E293B; color: #94A3B8; font-size: 12px; font-weight: 700;
+    margin-bottom: 8px; border: 1px solid #334155;
+  }
+  .step .st { font-size: 14.5px; font-weight: 700; margin-bottom: 4px; }
+  .step .sd { font-size: 12px; color: var(--sub); line-height: 1.55; }
+  .step .sd b { color: #CBD5E1; }
+  .step.alert-step { background: rgba(150,231,91,0.07); border-color: var(--lime); flex: 0 0 178px;
+    display: flex; flex-direction: column; justify-content: center; text-align: center; }
+  .step.alert-step .st { color: var(--lime); font-size: 16px; }
+  .step.alert-step .sd { color: var(--sub); }
+  .arrow { align-self: center; color: #64748B; font-size: 22px; flex-shrink: 0; }
+  .arrow.lit { color: var(--lime); }
+
+  /* TWO COLUMN */
+  .cols { display: flex; gap: 22px; }
+  .col-l { flex: 0 0 54%; }
+  .col-r { flex: 1; min-width: 0; }
+
+  /* TG ALERT MOCKUP */
+  .tg-window {
+    background: #0E1626; border: 1px solid var(--line); border-radius: 14px; overflow: visible;
+  }
+  .tg-bar {
+    background: #16213A; border-bottom: 1px solid var(--line);
+    padding: 10px 16px; display: flex; align-items: center; gap: 10px;
+    border-radius: 14px 14px 0 0;
+  }
+  .tg-dot { width: 9px; height: 9px; border-radius: 50%; background: #334155; }
+  .tg-bar .tg-name { font-size: 12.5px; font-weight: 600; color: #CBD5E1; }
+  .tg-bar .tg-time { font-size: 11px; color: var(--muted); margin-left: auto; }
+  .tg-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .bubble {
+    background: #17233C; border: 1px solid var(--line2); border-radius: 12px;
+    border-top-left-radius: 4px; padding: 13px 16px; max-width: 96%;
+  }
+  .bubble.fail { border-color: rgba(248,113,113,0.35); }
+  .b-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 9px; }
+  .b-title { font-size: 14px; font-weight: 800; color: var(--lime); letter-spacing: 0.4px; }
+  .b-title.fail { color: var(--red); }
+  .b-sym { font-size: 13.5px; font-weight: 700; color: var(--text); }
+  .b-tf { font-size: 11px; color: var(--muted); border: 1px solid var(--line2); border-radius: 4px; padding: 1px 6px; }
+  .b-row { display: flex; font-size: 12.5px; line-height: 1.9; }
+  .b-row .k { color: var(--muted); width: 118px; flex-shrink: 0; }
+  .b-row .v { color: #CBD5E1; }
+  .b-row .v b { color: var(--text); }
+  .b-row .v .up { color: var(--green); font-weight: 700; }
+  .b-row .v .dn { color: var(--red); font-weight: 700; }
+  .b-foot { margin-top: 9px; padding-top: 8px; border-top: 1px dashed var(--line2); font-size: 11px; color: var(--muted); }
+  .b-foot b { color: var(--lime); }
+  .res-tag {
+    margin-left: auto; font-size: 11px; font-weight: 700; padding: 2px 10px; border-radius: 12px;
+  }
+  .res-tag.win { background: rgba(74,222,128,0.12); color: var(--green); }
+  .res-tag.miss { background: rgba(248,113,113,0.12); color: var(--red); }
+
+  /* KPI GRID */
+  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+  .kpi { background: #101A30; border: 1px solid var(--line); border-radius: 10px; padding: 13px 16px; }
+  .kpi .kv { font-size: 21px; font-weight: 800; }
+  .kpi .kv small { font-size: 12px; font-weight: 600; color: var(--sub); margin-left: 4px; }
+  .kpi .kl { font-size: 11px; color: var(--sub); margin-top: 3px; line-height: 1.45; }
+  .kpi .kv.lime { color: var(--lime); }
+  .kpi .kv.green { color: var(--green); }
+  .kpi .kv.red { color: var(--red); }
+
+  /* TABLE */
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; font-size: 11px; color: var(--muted); font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.5px; padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  td { font-size: 12.5px; padding: 7px 8px; border-bottom: 1px solid #1B2740; color: #CBD5E1; }
+  tr:last-child td { border-bottom: none; }
+  td.sym { font-weight: 700; color: var(--text); }
+  .pos { color: var(--green); font-weight: 700; }
+  .neg { color: var(--red); font-weight: 700; }
+  .neu { color: var(--muted); }
+
+  /* STABILITY BARS */
+  .stab { margin-top: 16px; }
+  .stab-title { font-size: 12px; font-weight: 700; color: var(--sub); margin-bottom: 8px; }
+  .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .bar-label { width: 78px; font-size: 11.5px; color: var(--sub); flex-shrink: 0; }
+  .bar-track { flex: 1; height: 14px; background: #101A30; border-radius: 7px; border: 1px solid var(--line); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 7px 0 0 7px; background: #3B5F7D; }
+  .bar-fill.hot { background: rgba(150,231,91,0.55); }
+  .bar-val { width: 46px; font-size: 11.5px; font-weight: 700; color: #CBD5E1; text-align: right; }
+
+  .note {
+    margin-top: 14px; font-size: 11.5px; color: var(--muted); line-height: 1.6;
+    background: #101A30; border: 1px dashed var(--line2); border-radius: 8px; padding: 10px 14px;
+  }
+  .note b { color: var(--amber); }
+
+  .footer { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); padding: 2px 6px; }
+</style>
+</head>
+<body>
+<div id="root">
+
+  <div class="hero">
+    <div>
+      <div class="badge">MOCKUP DESIGN &middot; SHADOW MODE &middot; BELUM DIIMPLEMENTASI</div>
+      <h1>PUMP <span>RATE</span></h1>
+      <div class="tagline">
+        Radar ignition baru: nangkep koin yang <b style="color:#CBD5E1">barusan mau gerak</b>, bukan yang udah kelar naik.
+        Rumus beda dari pump gate, tapi pakai data yang sama &mdash; kline 15m, tanpa API tambahan.
+        Angka di mockup ini = hasil replay beneran 86 hari terakhir.
+      </div>
+    </div>
+    <div class="hero-right">
+      <div class="chip"><div class="cv">32</div><div class="cl">alert / 83 hari<br>(0.4 per hari)</div></div>
+      <div class="chip"><div class="cv">3.7x</div><div class="cl">lebih rawan pump<br>vs koin acak</div></div>
+      <div class="chip"><div class="cv">6.0x</div><div class="cl">untuk move<br>&ge; +5% / 2 jam</div></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">Rumus &mdash; 3 syarat berurutan, 1 candle check</div>
+    <div class="sec-sub">Rangkaian harus utuh baru alert. MFI<30 doang bukan sinyal (18.2% koin ada di situ &mdash; data yang ngomong).</div>
+    <div class="pipe">
+      <div class="step">
+        <span class="num">1</span>
+        <div class="st">Oversold</div>
+        <div class="sd">MFI14 <b>&lt; 30</b><br>diukur di candle terakhir sebelum candle bakar &mdash; kondisi "sebelum naik", bukan saat sudah naik</div>
+      </div>
+      <div class="arrow">&rarr;</div>
+      <div class="step">
+        <span class="num">2</span>
+        <div class="st">Senyap 2 candle</div>
+        <div class="sd">2 candle berturut-turut volume kecil: <b>&lt; 0.8&times; MA20</b><br>fase akumulasi / distribusi selesai, pasar diam</div>
+      </div>
+      <div class="arrow">&rarr;</div>
+      <div class="step">
+        <span class="num">3</span>
+        <div class="st">Candle bakar</div>
+        <div class="sd">Naik <b>&ge; +1.5%</b> (angka pilihan lu) dan volume <b>&ge; 2&times; MA20</b><br>kenaikan lebih besar dari sebelumnya</div>
+      </div>
+      <div class="arrow lit">&rarr;</div>
+      <div class="step alert-step">
+        <div class="st">&#9889; ALERT</div>
+        <div class="sd">format ala pump gate<br>cooldown 2 jam / koin</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="col-l">
+      <div class="section" style="margin-bottom:0; height:100%;">
+        <div class="sec-title">Format alert Telegram</div>
+        <div class="sec-sub">Contoh asli dari replay &mdash; satu kena, satu gagal, biar jujur dua-duanya.</div>
+        <div class="tg-window">
+          <div class="tg-bar">
+            <div class="tg-dot"></div>
+            <div class="tg-name">PUMP RATE &mdash; shadow</div>
+            <div class="tg-time">contoh render</div>
+          </div>
+          <div class="tg-body">
+            <div class="bubble">
+              <div class="b-head">
+                <span class="b-title">&#9889; PUMP RATE</span>
+                <span class="b-sym">ERAUSDT</span>
+                <span class="b-tf">15m</span>
+                <span class="res-tag win">+18.8% / 2h</span>
+              </div>
+              <div class="b-row"><span class="k">MFI14</span><span class="v"><b>13.2</b> &mdash; oversold</span></div>
+              <div class="b-row"><span class="k">Fase senyap</span><span class="v">2 candle (0.4x / 0.6x MA20)</span></div>
+              <div class="b-row"><span class="k">Candle bakar</span><span class="v"><span class="up">+4.7%</span> &middot; vol <b>3.0x</b></span></div>
+              <div class="b-row"><span class="k">Waktu</span><span class="v">24 Okt 2026, 03:00 WIB</span></div>
+              <div class="b-foot">Track record shadow: <b>21.9%</b> alert lanjut &ge;+3% dalam 2 jam (baseline pasar 5.9%)</div>
+            </div>
+            <div class="bubble fail">
+              <div class="b-head">
+                <span class="b-title fail">&#9889; PUMP RATE</span>
+                <span class="b-sym">ANIMEUSDT</span>
+                <span class="b-tf">15m</span>
+                <span class="res-tag miss">gagal</span>
+              </div>
+              <div class="b-row"><span class="k">MFI14</span><span class="v"><b>15.0</b> &mdash; oversold</span></div>
+              <div class="b-row"><span class="k">Fase senyap</span><span class="v">2 candle (0.5x / 0.7x MA20)</span></div>
+              <div class="b-row"><span class="k">Candle bakar</span><span class="v"><span class="up">+1.9%</span> &middot; vol <b>7.2x</b></span></div>
+              <div class="b-row"><span class="k">Hasil</span><span class="v">2h max <span class="neu">+0.0%</span> &middot; close+2h <span class="dn">&minus;2.5%</span></span></div>
+              <div class="b-foot">Bakar +1.9% dengan vol 7.2x tapi nggak lanjut &mdash; 78% kasus lain kayak gini</div>
+            </div>
+          </div>
+        </div>
+        <div class="note">
+          <b>Catatan jujur dari data:</b> median close+2h = &minus;0.32%. Artinya spike &ge;+3% sering terjadi
+          (1 dari 4-5 alert) tapi sering retrace sebelum 2 jam. Pump Rate = <b>radar buat buka chart cepat</b>,
+          bukan sinyal auto-buy hold 2 jam.
+        </div>
+      </div>
+    </div>
+
+    <div class="col-r">
+      <div class="section" style="margin-bottom:0; height:100%;">
+        <div class="sec-title">Board menu <span class="mono" style="color:var(--lime)">/pumprate</span></div>
+        <div class="sec-sub">Ringkasan + trigger terakhir. Kolom hasil diisi otomatis 2 jam setelah alert (pola mfi_shadow).</div>
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kv lime">21.9%</div><div class="kl">alert lanjut &ge;+3% dalam 2 jam<br>vs 5.9% koin acak &rarr; <b style="color:var(--lime)">3.7x</b></div></div>
+          <div class="kpi"><div class="kv green">12.5%</div><div class="kl">alert lanjut &ge;+5% dalam 2 jam<br>vs 2.1% acak &rarr; <b style="color:var(--green)">6.0x</b></div></div>
+          <div class="kpi"><div class="kv">+1.64%</div><div class="kl">median kenaikan maksimum 2 jam<br>per alert (baseline +0.56%)</div></div>
+          <div class="kpi"><div class="kv">0.4/hari</div><div class="kl">ritme alert untuk 50 pair<br>tenang, nggak banjir</div></div>
+        </div>
+        <table>
+          <tr><th>Waktu (WIB)</th><th>Koin</th><th>MFI</th><th>Bakar</th><th>Vol</th><th>Hasil 2h max</th></tr>
+          <tr><td class="mono">24 Okt 03:00</td><td class="sym">ERA</td><td class="mono">13.2</td><td class="mono pos">+4.7%</td><td class="mono">3.0x</td><td class="mono pos">+18.8%</td></tr>
+          <tr><td class="mono">23 Okt 01:15</td><td class="sym">WLD</td><td class="mono">13.2</td><td class="mono pos">+2.8%</td><td class="mono">2.6x</td><td class="mono pos">+4.5%</td></tr>
+          <tr><td class="mono">14 Okt 17:00</td><td class="sym">AI</td><td class="mono">25.8</td><td class="mono pos">+3.1%</td><td class="mono">8.7x</td><td class="mono pos">+8.9%</td></tr>
+          <tr><td class="mono">06 Okt 11:15</td><td class="sym">FET</td><td class="mono">29.7</td><td class="mono pos">+1.6%</td><td class="mono">4.5x</td><td class="mono neg">+0.1%</td></tr>
+          <tr><td class="mono">21 Sep 07:00</td><td class="sym">ANIME</td><td class="mono">15.0</td><td class="mono pos">+1.9%</td><td class="mono">7.2x</td><td class="mono neg">+0.0%</td></tr>
+        </table>
+        <div class="stab">
+          <div class="stab-title">Stabilitas per sepertiga periode (83 hari) &mdash; P(&ge;3% / 2 jam)</div>
+          <div class="bar-row"><span class="bar-label">1/3 lama</span><div class="bar-track"><div class="bar-fill" style="width:33%"></div></div><span class="bar-val">16.7%</span></div>
+          <div class="bar-row"><span class="bar-label">1/3 tengah</span><div class="bar-track"><div class="bar-fill hot" style="width:50%"></div></div><span class="bar-val">25.0%</span></div>
+          <div class="bar-row"><span class="bar-label">1/3 baru</span><div class="bar-track"><div class="bar-fill hot" style="width:50%"></div></div><span class="bar-val">25.0%</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="height:18px"></div>
+  <div class="footer">
+    <span>Sumber data: replay 50 pair USDT terliquid &middot; 391.139 candle 15m &middot; 08 Apr &ndash; 25 Okt 2026 WIB &middot; threshold terpilih: bakar &ge;+1.5%</span>
+    <span>Shadow mode: read-only &middot; 0 API call baru &middot; gak ganggu v2 &middot; menunggu perintah implementasi</span>
+  </div>
+
+</div>
+</body>
+</html>

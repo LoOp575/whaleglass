@@ -1,0 +1,48 @@
+replay panjang: 50 pair, ~8000 candle 15m/symbol (~83 hari)
+  ... 10/50 symbol (8s)
+  ... 20/50 symbol (15s)
+  ... 30/50 symbol (23s)
+  ... 40/50 symbol (30s)
+  ... 50/50 symbol (38s)
+
+symbol ok: 50 | rentang data: 08 Apr 2026 s/d 25 Oct 2026 WIB | median 83 hari/symbol
+candle baseline: 391139 | regime MFI14<30: 18.2%
+BASELINE: P(2h max>=3%)=5.9%  P(>=5%)=2.1%  median max2h=0.56%
+
+config                                                trig  P>=3%@2h   lift  P>=5%@2h  med mx2h  med ret2h
+C TERPILIH  (quiet<0.8x, bakar vol>=2.0x, chg>=1.5%)    32     21.9%  3.71x     12.5%     1.64%     -0.32%
+A referensi (quiet<0.8x, bakar vol>=2.0x, chg>=1.0%)    67     16.4%  2.78x      9.0%     1.23%     -0.32%
+C vol ketat (quiet<0.8x, bakar vol>=2.5x, chg>=1.5%)    24     20.8%  3.53x     12.5%     0.92%     -0.86%
+C quiet ketat(quiet<0.7x, bakar vol>=2.0x, chg>=1.5%)    27     22.2%  3.77x     11.1%     1.79%     -0.14%
+
+STABILITAS per sepertiga periode (config C, 32 trigger):
+  1/3 lama  :  12 trigger, P(>=3%@2h)= 16.7%
+  1/3 tengah:   8 trigger, P(>=3%@2h)= 25.0%
+  1/3 baru  :  12 trigger, P(>=3%@2h)= 25.0%
+ritme alert config C: 0.4/hari untuk 50 pair (≈32 alert / 83 hari)
+sebaran symbol terbanyak (C):
+  AIUSDT         7x
+  TREEUSDT       3x
+  BMTUSDT        2x
+  ENAUSDT        2x
+  ERAUSDT        2x
+  KATUSDT        2x
+  GTCUSDT        2x
+  TONUSDT        2x
+
+CONTOH ALERT (C, 8 terbaik):
+  24 Oct 03:00 WIB | ERAUSDT      | MFI 13.2 | vol  3.0x | bakar + 4.7% | 2h max  +18.8% | 4h max  +18.8% | close+2h  +5.6%
+  14 Oct 17:00 WIB | AIUSDT       | MFI 25.8 | vol  8.7x | bakar + 3.1% | 2h max   +8.9% | 4h max   +8.9% | close+2h  +2.0%
+  31 Aug 08:45 WIB | KATUSDT      | MFI 13.6 | vol  7.0x | bakar + 2.0% | 2h max   +5.2% | 4h max   +5.2% | close+2h  +5.0%
+  18 May 18:30 WIB | TONUSDT      | MFI 28.8 | vol  2.2x | bakar + 1.8% | 2h max   +5.1% | 4h max   +5.1% | close+2h  +1.1%
+  23 Oct 01:15 WIB | WLDUSDT      | MFI 13.2 | vol  2.6x | bakar + 2.8% | 2h max   +4.5% | 4h max   +4.5% | close+2h  +1.1%
+  19 Aug 17:30 WIB | TREEUSDT     | MFI 29.6 | vol  4.9x | bakar + 1.5% | 2h max   +3.9% | 4h max  +24.9% | close+2h  +2.4%
+  21 Aug 19:30 WIB | AIUSDT       | MFI 27.8 | vol  2.1x | bakar + 1.6% | 2h max   +3.2% | 4h max   +3.2% | close+2h  +1.1%
+  27 Aug 08:45 WIB | GTCUSDT      | MFI 14.0 | vol  5.2x | bakar + 2.4% | 2h max   +3.0% | 4h max   +3.2% | close+2h  +0.3%
+CONTOH YANG GAGAL (C, 4 terburuk):
+  20 Sep 10:45 WIB | PEPEUSDT     | MFI 27.7 | vol  2.1x | bakar + 1.5% | 2h max   +0.0% | 4h max   +0.0% | close+2h  -0.5%
+  21 Sep 07:00 WIB | ANIMEUSDT    | MFI 15.0 | vol  7.2x | bakar + 1.9% | 2h max   +0.0% | 4h max   +1.2% | close+2h  -2.5%
+  27 Aug 00:15 WIB | TIAUSDT      | MFI 14.7 | vol  2.2x | bakar + 1.6% | 2h max   +0.0% | 4h max   +0.0% | close+2h  -0.7%
+  06 Oct 11:15 WIB | FETUSDT      | MFI 29.7 | vol  4.5x | bakar + 1.6% | 2h max   +0.1% | 4h max   +0.1% | close+2h  -1.9%
+
+(selesai 38s)
