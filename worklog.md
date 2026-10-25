@@ -1005,3 +1005,23 @@ Work Log:
 Stage Summary:
 - Rumus valid & langka (12 trigger/59 jam/200 koin; filter buang 96% pump biasa) tapi mesin live kehilangan mayoritas trigger non-hot krn window n-2 15 mnt vs ronda 43.5-87 mnt
 - Bukti miss nyata: ERAUSDT 11:30 WIB. Fix menunggu ijin user (Opsi A vs B)
+
+---
+Task ID: 35
+Agent: Super Z (main)
+Task: Eksekusi fix window tangkap PUMP RATE + deploy produksi ("Perbaiki yang harus di perbaiki" + token deploy)
+
+Work Log:
+- State awal sesi baru: fix SUDAH committed di ujung sesi lalu (80ff20c, author loop575, pushed origin/main) tapi BELUM terdeploy — produksi masih dpl_BftMoKCFh2 (commit 31741cc, 02:58 UTC)
+- Fix yang ter-deploy (80ff20c): detectPumprate evaluasi 6 candle closed terakhir (n-2..n-7 = 90 mnt, PR_DEPTH=6, PR_MAX_LATE_SEC=5400), tua→baru; dedup per-candle open time + pacing DB 60 dtk + cooldown 2 jam + retry bila DB gagal; api/pump meta += windowMin; test sintetis scripts/test_pumprate.ts; NOL API baru (96 kline tetap)
+- Deploy: tsc scoped src/ 0 error; CLI vercel logged-out → relink --token (whoami loop575); nohup pertama MATI senyap saat sesi shell ditutup (log kosong) → SOLUSI setsid + disown + stdin /dev/null; dpl_JCCNqjD5e9X READY 14:02 UTC
+- Verifikasi produksi: /api/pump?source=rate HTTP 200 + meta.windowMin=90 (build lama 30); /api/cron ok=true scanned=12 errs=0
+- Unit test: npx tsx scripts/test_pumprate.ts → 8 pass 0 fail (n-2 ✓, n-3 yang dulu miss ✓, n-7 umur 86.9 mnt ✓, n-8 101.9 mnt ditolak ✓, basi/senyap/MFI gate ✓, data real ERA no-crash)
+- Livecheck pasca-deploy: trigger sejak live tetap 1 (ERA 11:15 WIB, sudah >90 mnt → TIDAK di-realert = dedup benar); rows=0 karena BELUM ADA bakar baru sejak deploy; 8 koin armed (ANIME, MATIC, LUMIA, MET, POLYX, HFT +2.0% candle jalan, TIA, BAT); MFI<30 = 22/187
+- File nanggung: mode-change scripts/test_pumprate.ts (644→755, tanpa konten) sengaja tidak di-commit di luar ijin
+
+Stage Summary:
+- FIX LIVE di produksi: window tangkap 15 → 90 mnt = cover ronda penuh 522 koin (43.5-87 mnt) → P(tangkap) ~100%, persis metodologi sim
+- Terverifikasi 3 lapis: typecheck 0 error, unit test 8/8, produksi serving build baru (windowMin=90, cron sehat)
+- Coverage koin hot vs non-hot kini SETARA — data Track Record rate tak lagi bias koin hot
+- Era tunggu hasil: trigger pertama pasca-fix akan jadi bukti end-to-end; stat live tetap 1 trigger/18 jam (kering, tapi dalam rentang Poisson λ≈3.7/hari-200 koin)
