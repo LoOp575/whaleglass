@@ -46,8 +46,8 @@ export const RULE_VERSION = 2;
 /** Batas epoch (detik) episode v2 — lahir setelah ini = aturan v2 (±±10 menit, lihat worklog). */
 export const RULES_V2_TS = 1792502639;
 
-/** Sumber episode/sinyal yang sah. */
-export const PUMP_SOURCES = ["catcher", "gate"] as const;
+/** Sumber episode/sinyal yang sah. rate = Pump Rate (rumus MFI+volume). */
+export const PUMP_SOURCES = ["catcher", "gate", "rate"] as const;
 export type PumpSource = (typeof PUMP_SOURCES)[number];
 
 export interface EpisodeRec {

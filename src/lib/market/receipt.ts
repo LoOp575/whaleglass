@@ -276,7 +276,7 @@ function emptyGroup(): GroupStat {
 export interface Scoreboard {
   windowDays: number;
   generatedAt: number;
-  groups: { pump: GroupStat; pump_gate: GroupStat; whale_long: GroupStat; whale_short: GroupStat };
+  groups: { pump: GroupStat; pump_gate: GroupStat; pump_rate: GroupStat; whale_long: GroupStat; whale_short: GroupStat };
   resolvedTotal: number;
 }
 
@@ -287,6 +287,7 @@ export async function scoreboard(): Promise<Scoreboard> {
   const groups: Scoreboard["groups"] = {
     pump: emptyGroup(),
     pump_gate: emptyGroup(),
+    pump_rate: emptyGroup(),
     whale_long: emptyGroup(),
     whale_short: emptyGroup(),
   };
@@ -299,13 +300,14 @@ export async function scoreboard(): Promise<Scoreboard> {
     const rowsOf: Record<keyof Scoreboard["groups"], { symbol: string; ts: number; dirPct: number; winHours: number | null }[]> = {
       pump: [],
       pump_gate: [],
+      pump_rate: [],
       whale_long: [],
       whale_short: [],
     };
     for (const p of pumps) {
       const v = parseOutcome(p.outcome);
       if (!v || isErr(v) || v.status !== "resolved") continue;
-      const key = p.source === "gate" ? "pump_gate" : "pump";
+      const key = p.source === "gate" ? "pump_gate" : p.source === "rate" ? "pump_rate" : "pump";
       rowsOf[key].push({
         symbol: p.symbol,
         ts: p.ts,
@@ -331,7 +333,7 @@ export async function scoreboard(): Promise<Scoreboard> {
       g.total = rows.length;
       resolvedTotal += rows.length;
       if (!rows.length) continue;
-      const thr = key === "pump" || key === "pump_gate" ? 5 : 3;
+      const thr = key === "pump" || key === "pump_gate" || key === "pump_rate" ? 5 : 3;
       const wins = rows.filter((x) => x.dirPct >= thr);
       g.wins = wins.length;
       g.winRate = Math.round((wins.length / rows.length) * 1000) / 10;

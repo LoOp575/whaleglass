@@ -5,6 +5,7 @@ import Board from "@/components/market/Board";
 import TokenView from "@/components/market/TokenView";
 import PumpCatcher from "@/components/market/PumpCatcher";
 import PumpGate from "@/components/market/PumpGate";
+import PumpRate from "@/components/market/PumpRate";
 import TrackRecord from "@/components/market/TrackRecord";
 import HowItWorks from "@/components/market/HowItWorks";
 import ProModal from "@/components/market/ProModal";
@@ -12,7 +13,7 @@ import AlertsBell from "@/components/market/AlertsBell";
 import { usePro, track } from "@/components/market/usePro";
 import { fmtDate } from "@/lib/market/format";
 
-type Tab = "board" | "pump" | "gate" | "track" | "how" | "token";
+type Tab = "board" | "pump" | "gate" | "rate" | "track" | "how" | "token";
 
 export default function Home() {
   const [tab, setTab] = useState<Tab>("board");
@@ -35,6 +36,7 @@ export default function Home() {
     { id: "board", label: "Smart Money Board" },
     { id: "pump", label: "Pump Catcher 🆕" },
     { id: "gate", label: "Pump Gate 🆕" },
+    { id: "rate", label: "Pump Rate ⚡" },
     { id: "track", label: "Track Record 🧾" },
     { id: "how", label: "Cara Kerja" },
   ];
@@ -117,6 +119,7 @@ export default function Home() {
         {tab === "board" && <Board onOpen={openToken} />}
         {tab === "pump" && <PumpCatcher onOpen={openToken} onUnlockPro={() => setProOpen(true)} />}
         {tab === "gate" && <PumpGate onOpen={openToken} onUnlockPro={() => setProOpen(true)} />}
+        {tab === "rate" && <PumpRate onOpen={openToken} onUnlockPro={() => setProOpen(true)} />}
         {tab === "track" && <TrackRecord onOpen={openToken} />}
         {tab === "how" && <HowItWorks />}
         {tab === "token" && (

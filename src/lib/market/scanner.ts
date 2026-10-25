@@ -28,6 +28,7 @@ import { pushPump, pushSnap, store, type Snap } from "./store";
 import { bornEpisode, canBorn, lifecycleStep } from "./episode";
 import { tgFlush, tgQueueBorn, tgQueueSurvived } from "./telegram";
 import { mfi15m, mfiShadowLog } from "./mfi";
+import { pumprateStep } from "./pumprate";
 import { after } from "next/server";
 
 /** Vercel serverless: tanpa interval — ticks digerakkan request via after(). */
@@ -113,7 +114,7 @@ async function evalAlerts(snap: Snap) {
   // Whale entry: outlier taker-delta pada candle 15m TERAKHIR yang sudah tutup.
   // Sama seperti deriveEntries (PoC stand-in untuk klasifikasi proprietary PumpGlass).
   try {
-    const { klines } = await getKlines(snap.symbol, "15m", 96);
+    const { klines, stale } = await getKlines(snap.symbol, "15m", 96);
     if (klines.length >= 12) {
       const k = klines[klines.length - 2]; // elemen terakhir = candle berjalan
       const now = Math.floor(Date.now() / 1000);
@@ -141,6 +142,9 @@ async function evalAlerts(snap: Snap) {
         }
       }
     }
+    // PUMP RATE (lintasan ketiga): MFI<30 → 2 candle senyap → candle bakar
+    // ≥+1.5% vol ≥2× MA20 — NOL request tambahan (numpang kline 15m di atas).
+    await pumprateStep(snap.symbol, klines, stale);
   } catch {
     /* klines tak tersedia (mis. rate-limit) — lewati cek entry */
   }

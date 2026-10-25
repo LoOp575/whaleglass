@@ -37,7 +37,8 @@ interface PumpRow extends PumpSig {
 export async function GET(req: Request) {
   kickScanner();
   const url = new URL(req.url);
-  const source = url.searchParams.get("source") === "gate" ? "gate" : "catcher";
+  const src = url.searchParams.get("source");
+  const source = src === "gate" || src === "rate" ? src : "catcher";
   const st = store();
   const cut = Math.floor(Date.now() / 1000);
   const since = cut - 48 * 3600;
@@ -156,7 +157,7 @@ export async function GET(req: Request) {
     rows,
     meta: {
       source,
-      threshold: source === "gate" ? GATE_THRESHOLD_PCT : 3,
+      threshold: source === "gate" ? GATE_THRESHOLD_PCT : source === "rate" ? 1.5 : 3,
       gate: { minVolUsd: GATE_MIN_VOL24_USD, minAgeDays: GATE_MIN_AGE_DAYS },
       scanned,
       watchlist: st.symbols.length,

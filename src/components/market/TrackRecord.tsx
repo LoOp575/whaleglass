@@ -26,7 +26,7 @@ interface GroupStat {
 interface Scoreboard {
   windowDays: number;
   generatedAt: number;
-  groups: { pump: GroupStat; pump_gate: GroupStat; whale_long: GroupStat; whale_short: GroupStat };
+  groups: { pump: GroupStat; pump_gate: GroupStat; pump_rate: GroupStat; whale_long: GroupStat; whale_short: GroupStat };
   resolvedTotal: number;
 }
 
@@ -50,6 +50,11 @@ const GROUP_META: Record<string, { label: string; accent: string; desc: string }
     label: "PUMP GATE 🧪",
     accent: "#F2F5F2",
     desc: "Eksperimen: pump ≥2% tapi hanya koin lolos gate (vol 24j ≥ $1M + umur ≥ 10 hari) · WIN bila +5% dalam 24 jam",
+  },
+  pump_rate: {
+    label: "PUMP RATE ⚡",
+    accent: "#96E75B",
+    desc: "Rumus MFI+volume: MFI<30 → 2 candle senyap → candle bakar ≥+1.5% (vol ≥2× MA20) · WIN bila +5% dalam 24 jam",
   },
   whale_long: {
     label: "WHALE LONG",
@@ -152,11 +157,12 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
         {sb ? (
           <>
             <GroupCard g={sb.groups.pump} meta={GROUP_META.pump} />
             <GroupCard g={sb.groups.pump_gate} meta={GROUP_META.pump_gate} />
+            <GroupCard g={sb.groups.pump_rate} meta={GROUP_META.pump_rate} />
             <GroupCard g={sb.groups.whale_long} meta={GROUP_META.whale_long} />
             <GroupCard g={sb.groups.whale_short} meta={GROUP_META.whale_short} />
           </>

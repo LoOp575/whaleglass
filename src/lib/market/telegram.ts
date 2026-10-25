@@ -133,7 +133,22 @@ export interface TgSurvivedEvent {
   price: number | null; // harga live saat survived (null bila bulk tak tersedia)
 }
 
-type TgEvent = { kind: "born"; ev: TgBornEvent } | { kind: "survived"; ev: TgSurvivedEvent };
+/** PUMP RATE — candle bakar tertangkap (lintasan ketiga, rumus MFI+volume). */
+export interface TgRateEvent {
+  symbol: string;
+  alertPrice: number;
+  chgPct: number; // % kenaikan candle bakar
+  volX: number; // volume bakar / MA20
+  mfi: number; // MFI14 candle sebelum bakar (< 30)
+  price: number; // harga live saat event dibuat
+  vol24: number;
+  oiUsd: number;
+}
+
+type TgEvent =
+  | { kind: "born"; ev: TgBornEvent }
+  | { kind: "survived"; ev: TgSurvivedEvent }
+  | { kind: "rate"; ev: TgRateEvent };
 
 const gTg = globalThis as unknown as { __wg_tg?: { queue: TgEvent[] } };
 
@@ -149,6 +164,10 @@ export function tgQueueSurvived(ev: TgSurvivedEvent): void {
   tq().queue.push({ kind: "survived", ev });
 }
 
+export function tgQueueRate(ev: TgRateEvent): void {
+  tq().queue.push({ kind: "rate", ev });
+}
+
 // ---- formatting -------------------------------------------------------------
 
 function esc(s: string): string {
@@ -156,7 +175,7 @@ function esc(s: string): string {
 }
 
 function trackLabel(source: string): string {
-  return source === "gate" ? "GATE 🧪" : "CATCHER";
+  return source === "gate" ? "GATE 🧪" : source === "rate" ? "RATE ⚡" : "CATCHER";
 }
 
 function ageLabel(days: number): string {
@@ -194,6 +213,19 @@ function survivedBlock(ev: TgSurvivedEvent): string {
   ].join("\n");
 }
 
+/** Blok PUMP RATE: candle bakar tertangkap setelah MFI oversold + 2 candle senyap. */
+function rateBlock(ev: TgRateEvent): string {
+  const lines = [
+    `⚡ <b>${esc(ev.symbol)}</b> · ${trackLabel("rate")}`,
+    `Candle bakar 15m: <b>+${ev.chgPct.toFixed(2)}%</b> (vol ${ev.volX.toFixed(1)}× rata-rata)`,
+    `Setelah MFI oversold ${ev.mfi.toFixed(0)} (<30) + 2 candle senyap`,
+    `Harga alert: <code>${fmtPrice(ev.alertPrice)}</code> → sekarang <code>${fmtPrice(ev.price)}</code>`,
+    `Vol 24j: <b>${fmtUsd(ev.vol24)}</b> · OI: ${ev.oiUsd > 0 ? `<b>${fmtUsd(ev.oiUsd)}</b>` : "—"}`,
+    SITE,
+  ];
+  return lines.join("\n");
+}
+
 /**
  * Buang semua event satu tick → maksimal 1 pesan (digest bila >1 blok).
  * Dipanggil dari finally tickOnce — selalu .catch() di pemanggil.
@@ -222,6 +254,8 @@ export async function tgFlush(): Promise<void> {
       const od = onboard?.get(it.ev.symbol);
       if (od && now - od > 0) age = (now - od) / 86_400_000;
       blocks.push(bornBlock(it.ev, age));
+    } else if (it.kind === "rate") {
+      blocks.push(rateBlock(it.ev));
     } else {
       blocks.push(survivedBlock(it.ev));
     }
