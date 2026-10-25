@@ -986,3 +986,22 @@ Stage Summary:
 - 3 lintasan kini independen: catcher (3% semua) | gate (2% koin lolos gate) | rate (rumus MFI+volume, threshold terpilih user 1.5%)
 - Nol request API tambahan, nol migration, scoreboard terpisah — sistem lain tak tersentuh (episodes catcher/gate tetap 19/21 alive saat validasi)
 - Alert pertama akan muncul begitu ada koin memenuhi 3 syarat; rate struk otomatis masuk Track Record grup PUMP RATE ⚡
+
+---
+Task ID: 34
+Agent: Super Z (main)
+Task: Diskusi rumus + analisis "kena belum ada yang tertangkap" — livecheck funnel + investigasi trigger ERA
+
+Work Log:
+- ATURAN BARU USER: masih diskusi — SEMUA edit/perubahan WAJIB ijin dulu. Tidak ada kode disentuh.
+- scripts/pumprate_livecheck.py (read-only, publik Binance): replay 200 koin USDT terliquid x 300 candle 15m (~59 jam) dgn logika persis engine config C; output tee scripts/pumprate_livecheck_out.txt
+- Funnel live 59 jam: MFI<30 = 21.4% candle; +2 senyap = 8.6%; bakar >=1.5%+2xvol TANPA MFI = 392 (0.82%); gabungan = 12 trigger fresh (~4.9/hari/200 koin); filter MFI+senyap membuang ~96% pump biasa
+- Snapshot pasar: 101/200 koin MFI<30; 18 "armed" (MFI<30+senyap: RENDER 7.1, AI 7.3, AAVE 9.6, HYPER 11.1, STRK 12.9 ...)
+- TEMUAN: trigger valid SEJAK LIVE — ERAUSDT candle 11:15-11:30 WIB (MFI 17.9, 2 senyap, bakar +5.4%, vol 3.9x, 2h-max cuma +0.5%) — produksi rows=0 = MISS
+- Root cause (baca kode, BELUM difix): detectPumprate cuma evaluasi candle closed terakhir (n-2) → candle bakar catchable hanya 15 mnt; ronda penuh 522 koin = 12 koin/panggilan cron tiap 1-2 mnt = 43.5-87 mnt/koin → P(tangkap) koin non-hot ±17-34%; heat priority cumu 12 koin top-movers → hot ketangkep, sisanya sering lolos; sim evaluasi SEMUA candle → live ≠ sim (undercount). Catcher/gate tidak terdampak (kondisinya state sticky, bukan event 1-candle)
+- canBorn terverifikasi source-scoped (episode catcher ERA tidak blok rate); pushPump force:true tidak menolak; DB sehat
+- Proposal ke user (menunggu ijin): Opsi A evaluasi n-2..n-4 (3 candle closed terakhir, freshness <=45 mnt, dedup per-candle sudah ada, NOL API baru) → coverage ~100% = persis metodologi sim; Opsi B biarkan 17-34% (data bias koin hot)
+
+Stage Summary:
+- Rumus valid & langka (12 trigger/59 jam/200 koin; filter buang 96% pump biasa) tapi mesin live kehilangan mayoritas trigger non-hot krn window n-2 15 mnt vs ronda 43.5-87 mnt
+- Bukti miss nyata: ERAUSDT 11:30 WIB. Fix menunggu ijin user (Opsi A vs B)
