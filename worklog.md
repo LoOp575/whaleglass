@@ -888,3 +888,22 @@ Stage Summary:
 - Deliverable diskusi: download/cmf_design_sim.html + cmf_design_sim.png — 1 gambar yang merangkum simulasi desain (arsitektur isolasi + bukti non-interference 4 guard + bukti akurasi T+1h/T+2h + simulasi tampilan TG/board)
 - Nol file project disentuh; HTML & PNG murni artefak diskusi di download/
 - Menunggu keputusan user: gas shadow dgn tag hourly+board (desain revisi)
+
+---
+Task ID: discuss-pumprate
+Agent: Super Z (main)
+Task: Simulasi rumus menu baru "PUMP RATE" (ide user, mode diskusi - tidak menyentuh project)
+
+Work Log:
+- User usul menu baru "Pump Rate": hanya MFI14 + volume, TF 15m, tangkap koin MFI<30 -> 2 candle volume kecil -> candle naik lebih besar -> alert ala pump gate
+- Formalisasi rumus: MFI14<30 diukur candle sebelum candle bakar; quiet = vol <0.8x MA20 (2 candle); bakar = vol >=2x MA20 + close >=+1%
+- Script standalone scripts/pumprate_sim.py (read-only, public Binance data, tidak sentuh project)
+- Replay 50 pair USDT terliquid x ~2000 candle 15m (~20 hari), baseline 96.200 candle
+
+Stage Summary:
+- Baseline: P(2h max>=3%) = 5.9%, median max2h 0.53%
+- Config A (default): 17 trigger, P>=3%@2h 23.5% = lift 3.97x, med ret2h +1.09%
+- Config C (bakar chg>=1.5%): 10 trigger, 30% = lift 5.06x, med ret2h +1.60% (kualitas terbaik)
+- Config D (longgar): 94 trigger, 16% = lift 2.69x, med ret2h NEGATIF -0.25% (terlalu noisy)
+- Temuan: filter harga candle bakar lebih menentukan daripada filter volume; MFI<30 sendiri bukan edge (20.9% candle)
+- Menunggu user: pilih threshold (A vs C), lalu replay panjang 60-90 hari bila di-command
