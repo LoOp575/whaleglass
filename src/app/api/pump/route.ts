@@ -5,6 +5,7 @@ import { getTickersBulk, getExchangeMeta } from "@/lib/market/binance";
 import { episodeStats, RULE_VERSION, RULES_V2_TS, EP_ELIM_FACTOR, EP_SURVIVE_SEC, EP_COOLDOWN_SEC } from "@/lib/market/episode";
 import { mfiNeedsRefresh, mfiLive, mfiDisplay } from "@/lib/market/mfi";
 import { GATE_MIN_VOL24_USD, GATE_MIN_AGE_DAYS, GATE_THRESHOLD_PCT } from "@/lib/market/constants";
+import { PR_MAX_LATE_SEC } from "@/lib/market/pumprate";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -158,6 +159,9 @@ export async function GET(req: Request) {
     meta: {
       source,
       threshold: source === "gate" ? GATE_THRESHOLD_PCT : source === "rate" ? 1.5 : 3,
+      // window tangkap candle bakar (menit) — marker versi detectPumprate
+      // (awalnya 15 = cuma candle closed terakhir; kini 90 = 6 candle closed)
+      windowMin: source === "rate" ? PR_MAX_LATE_SEC / 60 : undefined,
       gate: { minVolUsd: GATE_MIN_VOL24_USD, minAgeDays: GATE_MIN_AGE_DAYS },
       scanned,
       watchlist: st.symbols.length,

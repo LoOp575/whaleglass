@@ -14,6 +14,14 @@
  * P(≥5%) 12.5% = 6.0×; stabil per sepertiga periode 16.7/25.0/25.0%.
  * Catatan jujur: median close+2h = −0.32% → ini RADAR pemicu, bukan auto-buy.
  *
+ * WINDOW TANGKAP (perbaikan 25 Okt 2026 — bukti miss nyata ERAUSDT 11:30 WIB
+ * live tapi rows 0): awalnya cuma candle closed TERAKHIR (n-2) dievaluasi →
+ * candle bakar cuma terlihat 15 mnt, padahal ronda penuh 522 koin butuh
+ * 43.5–87 mnt (cron eksternal 1–2 mnt x 12 koin) → mayoritas trigger koin
+ * non-hot lewat tak terdeteksi. Kini n-2..n-7 (6 candle closed terakhir,
+ * 90 mnt) dievaluasi tertua → terbaru = urutan alert persis sim. NOL API
+ * tambahan (96 candle tetap), dedup per-candle + cooldown DB tetap.
+ *
  * PRINSIP BESI (sama dengan MFI shadow): langkah ini dijalankan di dalam
  * blok try evalAlerts yang KLINE 15m-nya SUDAH di-fetch untuk cek whale
  * entry — NOL request API tambahan. Gagal db/episode → silent → scanner
@@ -41,6 +49,14 @@ export const PR_COOLDOWN_SEC = 7200;
 export const PR_MA_WIN = 20;
 /** Warmup minimum candle (sim mulai evaluasi di index 60). */
 export const PR_WARMUP = 60;
+/**
+ * Kedalaman window tangkap: candle closed terakhir yang dievaluasi
+ * (n-2 sampai n-2-DEPTH+1). 6 candle = 90 mnt > ronda terlama (522/12 koin
+ * x cron 2 mnt = 87 mnt) → tiap candle pasti ke-evaluasi minimal 1×.
+ */
+export const PR_DEPTH = 6;
+/** Umur maksimum candle bakar sejak close (detik) — 90 mnt = 6 candle 15m. */
+export const PR_MAX_LATE_SEC = 5400;
 
 export interface PrDetect {
   i: number; // index candle bakar (closed terakhir)
@@ -89,17 +105,9 @@ function maVolAt(k: Kline[], j: number): number | null {
 }
 
 /**
- * Deteksi pola di candle CLOSED terakhir (array getKlines: elemen terakhir =
- * candle berjalan). Return null bila tidak trigger / data kurang / basi.
+ * Cek pola di SATU candle closed (index i). Persis replay sim90 config C.
  */
-export function detectPumprate(k: Kline[]): PrDetect | null {
-  const n = k.length;
-  if (n < PR_WARMUP + 1) return null;
-  const i = n - 2; // candle closed terakhir
-  const now = Math.floor(Date.now() / 1000);
-  const closeTs = k[i].time + 15 * 60;
-  if (now - closeTs > 1800) return null; // data basi (anomali) — jangan alarm telat
-
+function matchAt(k: Kline[], i: number, closeTs: number): PrDetect | null {
   const mfiPrev = mfiAt(k, i - 1);
   if (mfiPrev === null || !(mfiPrev < PR_MFI_MAX)) return null;
 
@@ -130,6 +138,29 @@ export function detectPumprate(k: Kline[]): PrDetect | null {
   };
 }
 
+/**
+ * Deteksi pola di candle CLOSED TERAKHIR sampai PR_DEPTH candle ke belakang
+ * (array getKlines: elemen terakhir = candle berjalan). Dievaluasi TERTUA →
+ * TERBARU supaya urutan alert = urutan waktu seperti sim (kalau 2 candle
+ * lolos sekaligus, yang tua dulu; yang muda nanti keblokir cooldown DB).
+ * Return null bila tidak trigger / data kurang / semua basi.
+ */
+export function detectPumprate(k: Kline[]): PrDetect | null {
+  const n = k.length;
+  if (n < PR_WARMUP + 1) return null;
+  const now = Math.floor(Date.now() / 1000);
+  for (let d = PR_DEPTH - 1; d >= 0; d--) {
+    const i = n - 2 - d;
+    if (i < 15) break; // butuh MFI14 di i-1
+    const closeTs = k[i].time + 15 * 60;
+    // candle lebih tua dari window → skip (kandidat lebih muda masih bisa lolos)
+    if (now - closeTs > PR_MAX_LATE_SEC) continue;
+    const det = matchAt(k, i, closeTs);
+    if (det) return det;
+  }
+  return null;
+}
+
 // ---- dedupe memori: satu candle bakar = satu alert per proses ---------------
 const gPr = globalThis as unknown as {
   __wg_pr?: { fired: Map<string, number>; lastTry: Map<string, number> };
@@ -157,8 +188,9 @@ export async function pumprateStep(
     const st = prState();
     const now = Math.floor(Date.now() / 1000);
 
-    // satu candle bakar hanya di-evaluasi sekali per proses (sweep mengulang
-    // kline yang sama ±2× per 15 menit)
+    // satu candle bakar hanya di-proses sekali per proses — selama window 90
+    // mnt candle yang sama bisa terlihat di beberapa sweep; kunci dedup =
+    // open time candle (d.time), bukan index array
     if (st.fired.get(symbol) === d.time) return false;
     // pacing DB: maks 1 query cooldown per simbol per 60 dtk (burn candle bisa
     // terlihat di beberapa sweep; setelah fired/Cooldown tercatat di memori)
@@ -203,7 +235,9 @@ export async function pumprateStep(
     }
     const row = await db.pumpSignal.create({ data: sig }).catch(() => null);
     if (!row) {
-      st.fired.set(symbol, d.time);
+      // DB gagal — JANGAN tandai fired: candle masih di window 90 mnt,
+      // scan berikutnya wajib retry candle yang sama (sebelumnya candle
+      // gugur permanen cuma karena 1x DB hiccup).
       return false;
     }
     const born = await bornEpisode({
