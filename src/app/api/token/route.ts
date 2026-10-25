@@ -6,6 +6,7 @@ import {
   getOiHistLong,
   getTicker,
   getWhaleRatioHist,
+  type Kline,
 } from "@/lib/market/binance";
 import { kickScanner } from "@/lib/market/scanner";
 import { store } from "@/lib/market/store";
@@ -25,9 +26,7 @@ export interface Entry {
  * "whale entries". Transparent PoC stand-in for PumpGlass's proprietary
  * classification.
  */
-function deriveEntries(
-  klines: Awaited<ReturnType<typeof getKlines>>
-): Entry[] {
+function deriveEntries(klines: Kline[]): Entry[] {
   if (!klines.length) return [];
   const usds = klines
     .map((k) => Math.abs(2 * k.takerBuyBase - k.volume) * k.close)
