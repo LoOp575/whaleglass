@@ -29,13 +29,25 @@ export async function GET() {
     ts: number;
     refPrice: number;
     risePct?: number;
+    source?: string;
+    type?: string;
     receipt: unknown;
   };
   let recent: RecentItem[] = [];
   try {
     const [pumps, alerts] = await Promise.all([
       db.pumpSignal.findMany({ where: { ts: { gte: since }, outcome: { not: "" } }, orderBy: { ts: "desc" }, take: 20 }),
-      db.alert.findMany({ where: { ts: { gte: since }, outcome: { not: "" }, price: { gt: 0 } }, orderBy: { ts: "desc" }, take: 20 }),
+      db.alert.findMany({
+        where: {
+          ts: { gte: since },
+          outcome: { not: "" },
+          price: { gt: 0 },
+          type: { not: "whale_liq" },
+          side: { in: ["long", "short"] },
+        },
+        orderBy: { ts: "desc" },
+        take: 20,
+      }),
     ]);
     const parsed = (s: string) => {
       try {
@@ -48,11 +60,11 @@ export async function GET() {
     const items: (RecentItem & { ts2: number })[] = [];
     for (const p of pumps) {
       const v = parsed(p.outcome);
-      if (v) items.push({ kind: "pump", id: p.id, symbol: p.symbol, side: "long", ts: p.ts, refPrice: p.price, risePct: p.risePct, receipt: v, ts2: p.ts });
+      if (v) items.push({ kind: "pump", id: p.id, symbol: p.symbol, side: "long", ts: p.ts, refPrice: p.price, risePct: p.risePct, source: p.source, receipt: v, ts2: p.ts });
     }
     for (const a of alerts) {
       const v = parsed(a.outcome);
-      if (v) items.push({ kind: "whale", id: a.id, symbol: a.symbol, side: a.side, ts: a.ts, refPrice: a.price, receipt: v, ts2: a.ts });
+      if (v) items.push({ kind: "whale", id: a.id, symbol: a.symbol, side: a.side, ts: a.ts, refPrice: a.price, type: a.type, receipt: v, ts2: a.ts });
     }
     recent = items.sort((x, y) => y.ts2 - x.ts2).slice(0, 12);
   } catch {

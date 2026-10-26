@@ -142,15 +142,21 @@ export function extractSolTransfer(json: unknown, recipient: string): SolTransfe
   };
 }
 
-/** Cari TX yang membayar satu order: lamports PERSIS, cukup baru, belum terpakai. */
+/** Cari TX yang membayar satu order: lamports PERSIS, dalam window, belum terpakai. */
 export function findSolPayment(
   txs: SolTransfer[],
-  opts: { lamports: string; sinceMs: number; usedSignatures: ReadonlySet<string> }
+  opts: {
+    lamports: string;
+    sinceMs: number;
+    untilMs?: number;
+    usedSignatures: ReadonlySet<string>;
+  }
 ): SolTransfer | undefined {
   return txs.find(
     (t) =>
       t.lamports === opts.lamports &&
       t.tsMs >= opts.sinceMs &&
+      (opts.untilMs === undefined || (t.tsMs > 0 && t.tsMs <= opts.untilMs)) &&
       !opts.usedSignatures.has(t.signature)
   );
 }
@@ -174,38 +180,120 @@ async function solanaRpc(method: string, params: unknown[]): Promise<unknown> {
  * Signature gagal dimuat satu-satu dilewati; kegagalan RPC utama melempar
  * agar pemanggil menjawab "unavailable" dan klien tetap polling.
  */
+export interface FetchSolTransfersOptions {
+  /** Batas detail transaksi yang benar-benar diambil (bukan jumlah signature mentah). */
+  maxTransactions?: number;
+  /** Jumlah halaman getSignaturesForAddress (100 signature per halaman). */
+  maxPages?: number;
+}
+
+function lastRawSignature(json: unknown): string | undefined {
+  const env = asRecord(json);
+  const result = Array.isArray(json) ? json : env?.result;
+  if (!Array.isArray(result) || !result.length) return undefined;
+  const last = asRecord(result[result.length - 1]);
+  return typeof last?.signature === "string" && last.signature ? last.signature : undefined;
+}
+
+async function fetchOneSolTransfer(
+  address: string,
+  info: SignatureInfo
+): Promise<SolTransfer | null> {
+  try {
+    const txJson = await solanaRpc("getTransaction", [
+      info.signature,
+      {
+        encoding: "jsonParsed",
+        commitment: "confirmed",
+        maxSupportedTransactionVersion: 0,
+      },
+    ]);
+    const tx = extractSolTransfer(txJson, address);
+    // blockTime di getTransaction kadang kosong pada sebagian RPC;
+    // pakai waktu dari daftar signature sebagai cadangan.
+    return tx ? { ...tx, tsMs: tx.tsMs || info.blockTimeMs } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Verifikasi langsung satu signature yang diberikan user dari wallet/explorer. */
+export async function fetchSolTransferBySignature(
+  address: string,
+  signature: string
+): Promise<SolTransfer | null> {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,128}$/.test(signature)) return null;
+  const sigJson = await solanaRpc("getSignatureStatuses", [
+    [signature],
+    { searchTransactionHistory: true },
+  ]);
+  const env = asRecord(sigJson);
+  const result = asRecord(env?.result);
+  const values = Array.isArray(result?.value) ? result.value : [];
+  const status = asRecord(values[0]);
+  if (!status || (status.err !== null && status.err !== undefined)) return null;
+  if (
+    status.confirmationStatus !== "confirmed" &&
+    status.confirmationStatus !== "finalized"
+  ) {
+    return null;
+  }
+  return fetchOneSolTransfer(address, { signature, blockTimeMs: 0 });
+}
+
 export async function fetchSolTransfers(
   address: string,
   sinceMs: number,
-  limit = 30
+  options: FetchSolTransfersOptions = {}
 ): Promise<SolTransfer[]> {
-  const sigJson = await solanaRpc("getSignaturesForAddress", [
-    address,
-    { limit, commitment: "confirmed" },
-  ]);
-  const infos = parseSignatureInfos(sigJson)
-    .filter((i) => i.blockTimeMs === 0 || i.blockTimeMs >= sinceMs)
-    .slice(0, 20);
+  const maxTransactions = Math.max(1, Math.min(200, options.maxTransactions ?? 100));
+  const maxPages = Math.max(1, Math.min(10, options.maxPages ?? 5));
+  const bySignature = new Map<string, SignatureInfo>();
+  let before: string | undefined;
 
-  const transfers = await Promise.all(
-    infos.map(async (info) => {
-      try {
-        const txJson = await solanaRpc("getTransaction", [
-          info.signature,
-          {
-            encoding: "jsonParsed",
-            commitment: "confirmed",
-            maxSupportedTransactionVersion: 0,
-          },
-        ]);
-        const tx = extractSolTransfer(txJson, address);
-        // blockTime di getTransaction kadang kosong pada sebagian RPC;
-        // pakai waktu dari daftar signature sebagai cadangan.
-        return tx ? { ...tx, tsMs: tx.tsMs || info.blockTimeMs } : null;
-      } catch {
-        return null;
+  for (let page = 0; page < maxPages; page++) {
+    const sigJson = await solanaRpc("getSignaturesForAddress", [
+      address,
+      {
+        limit: 100,
+        commitment: "confirmed",
+        ...(before ? { before } : {}),
+      },
+    ]);
+    const pageInfos = parseSignatureInfos(sigJson);
+    for (const info of pageInfos) {
+      if (info.blockTimeMs === 0 || info.blockTimeMs >= sinceMs) {
+        bySignature.set(info.signature, info);
       }
-    })
-  );
-  return transfers.filter((t): t is SolTransfer => t !== null);
+    }
+
+    const nextBefore = lastRawSignature(sigJson);
+    const oldestTimed = pageInfos
+      .map((i) => i.blockTimeMs)
+      .filter((t) => t > 0)
+      .sort((a, b) => a - b)[0];
+    if (
+      !nextBefore ||
+      nextBefore === before ||
+      bySignature.size >= maxTransactions ||
+      (oldestTimed !== undefined && oldestTimed < sinceMs)
+    ) {
+      break;
+    }
+    before = nextBefore;
+  }
+
+  const infos = [...bySignature.values()]
+    .sort((a, b) => b.blockTimeMs - a.blockTimeMs)
+    .slice(0, maxTransactions);
+  const transfers: SolTransfer[] = [];
+  // Ambil detail dalam batch kecil: cukup cepat untuk polling, tetapi tidak
+  // menembakkan 100 request RPC sekaligus ke endpoint publik.
+  for (let i = 0; i < infos.length; i += 10) {
+    const batch = await Promise.all(
+      infos.slice(i, i + 10).map((info) => fetchOneSolTransfer(address, info))
+    );
+    for (const tx of batch) if (tx) transfers.push(tx);
+  }
+  return transfers;
 }

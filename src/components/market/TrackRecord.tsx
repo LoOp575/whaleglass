@@ -15,9 +15,15 @@ import { track } from "./usePro";
 
 interface GroupStat {
   total: number;
+  resolved?: number;
   wins: number;
   winRate: number;
   medPeakPct: number | null;
+  medMaePct?: number | null;
+  medFinalPct?: number | null;
+  positiveFinalRate?: number | null;
+  targetFirst?: number;
+  targetFirstRate?: number | null;
   medWinHours: number | null;
   best: { symbol: string; ts: number; pct: number } | null;
   worst: { symbol: string; ts: number; pct: number } | null;
@@ -27,6 +33,7 @@ interface Scoreboard {
   windowDays: number;
   generatedAt: number;
   groups: { pump: GroupStat; pump_gate: GroupStat; pump_rate: GroupStat; whale_long: GroupStat; whale_short: GroupStat };
+  byType?: Record<string, GroupStat>;
   resolvedTotal: number;
 }
 
@@ -38,33 +45,35 @@ interface RecentItem {
   ts: number;
   refPrice: number;
   risePct?: number;
+  source?: string;
+  type?: string;
 }
 
 const GROUP_META: Record<string, { label: string; accent: string; desc: string }> = {
   pump: {
     label: "PUMP CATCHER",
     accent: "#E7C75B",
-    desc: "Sinyal pump ≥3% dari low 24 jam · WIN bila +5% dari harga sinyal tersentuh dalam 24 jam",
+    desc: "Sinyal pump ≥3% dari low 24 jam · target tersentuh bila +5% dari harga sinyal tercapai dalam 24 jam",
   },
   pump_gate: {
     label: "PUMP GATE 🧪",
     accent: "#F2F5F2",
-    desc: "Eksperimen: pump ≥2% tapi hanya koin lolos gate (vol 24j ≥ $1M + umur ≥ 10 hari) · WIN bila +5% dalam 24 jam",
+    desc: "Eksperimen: pump ≥2% tapi hanya koin lolos gate (vol 24j ≥ $1M + umur ≥ 10 hari) · target +5% dalam 24 jam",
   },
   pump_rate: {
     label: "PUMP RATE ⚡",
     accent: "#96E75B",
-    desc: "Rumus MFI+volume: MFI<30 → 2 candle senyap → candle bakar ≥+1.5% (vol ≥2× MA20) · WIN bila +5% dalam 24 jam",
+    desc: "Eksperimen MFI+volume: MFI<30 → 2 candle senyap → candle bakar ≥+1.5% (vol ≥2× MA20) · target +5% dalam 24 jam",
   },
   whale_long: {
-    label: "WHALE LONG",
+    label: "ALERT LONG",
     accent: "#96E75B",
-    desc: "Alert searah long (flip/add/entry/print/ekstrem) · WIN bila +3% tersentuh dalam 24 jam",
+    desc: "Alert searah long (flip/add/flow/print/ekstrem) · target +3% tersentuh dalam 24 jam",
   },
   whale_short: {
-    label: "WHALE SHORT",
+    label: "ALERT SHORT",
     accent: "#F2555A",
-    desc: "Alert searah short (flip/cut/print jual/likuidasi short) · WIN bila −3% tersentuh dalam 24 jam",
+    desc: "Alert searah short (flip/cut/flow/print jual/ekstrem) · target −3% tersentuh dalam 24 jam",
   },
 };
 
@@ -75,36 +84,48 @@ function GroupCard({ g, meta }: { g: GroupStat; meta: { label: string; accent: s
         <span className="text-[11px] font-bold tracking-[0.14em]" style={{ color: meta.accent }}>
           {meta.label}
         </span>
-        <span className="ml-auto text-[10px] text-[#5A625A]">{g.total} struk resolved</span>
+        <span className="ml-auto text-[10px] text-[#5A625A]">{g.resolved ?? g.total} struk resolved</span>
       </div>
       <div className="mt-3 flex items-end gap-2">
         <span className="text-4xl font-bold tabular-nums leading-none" style={{ color: meta.accent }}>
           {g.total ? `${g.winRate.toFixed(0)}%` : "—"}
         </span>
         <span className="pb-0.5 text-[10px] text-[#8A928A]">
-          win rate{g.total ? ` · ${g.wins}/${g.total}` : ""}
+          sentuh target{g.total ? ` · ${g.wins}/${g.total}` : ""}
         </span>
       </div>
       <p className="mt-2 text-[10px] leading-relaxed text-[#6A726A]">{meta.desc}</p>
       <div className="mt-3 grid grid-cols-2 gap-2 text-[10px]">
         <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
-          <div className="text-[#5A625A]">median puncak</div>
+          <div className="text-[#5A625A]">median puncak searah</div>
           <div className="tabular-nums font-bold text-[#F2F5F2]">
             {g.medPeakPct != null ? `${g.medPeakPct >= 0 ? "+" : ""}${g.medPeakPct.toFixed(1)}%` : "—"}
           </div>
         </div>
         <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
-          <div className="text-[#5A625A]">median ke ambang</div>
-          <div className="tabular-nums font-bold text-[#F2F5F2]">{g.medWinHours != null ? `${g.medWinHours} jam` : "—"}</div>
-        </div>
-        <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
-          <div className="text-[#5A625A]">terbaik</div>
-          <div className="tabular-nums font-bold text-[#96E75B]">
-            {g.best ? `${g.best.symbol.replace("USDT", "")} +${g.best.pct.toFixed(1)}%` : "—"}
+          <div className="text-[#5A625A]">median lawan arah</div>
+          <div className="tabular-nums font-bold text-[#F2555A]">
+            {g.medMaePct != null ? `-${g.medMaePct.toFixed(1)}%` : "—"}
           </div>
         </div>
         <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
-          <div className="text-[#5A625A]">terburuk</div>
+          <div className="text-[#5A625A]">median akhir 24j</div>
+          <div className="tabular-nums font-bold text-[#F2F5F2]">
+            {g.medFinalPct != null ? `${g.medFinalPct >= 0 ? "+" : ""}${g.medFinalPct.toFixed(1)}%` : "—"}
+          </div>
+        </div>
+        <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
+          <div className="text-[#5A625A]">median ke target</div>
+          <div className="tabular-nums font-bold text-[#F2F5F2]">{g.medWinHours != null ? `${g.medWinHours} jam` : "—"}</div>
+        </div>
+        <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
+          <div className="text-[#5A625A]">puncak terbaik</div>
+          <div className="tabular-nums font-bold text-[#96E75B]">
+            {g.best ? `${g.best.symbol.replace("USDT", "")} ${g.best.pct >= 0 ? "+" : ""}${g.best.pct.toFixed(1)}%` : "—"}
+          </div>
+        </div>
+        <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
+          <div className="text-[#5A625A]">puncak searah terendah</div>
           <div className="tabular-nums font-bold text-[#F2555A]">
             {g.worst ? `${g.worst.symbol.replace("USDT", "")} ${g.worst.pct.toFixed(1)}%` : "—"}
           </div>
@@ -147,8 +168,8 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
       <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-4">
         <p className="text-sm text-[#C9CEC6] leading-relaxed">
           <b className="text-[#E7C75B]">Setiap alert punya struk.</b> Setelah alert/pump keluar, sistem merekonstruksi
-          harga dari kline 5m Binance selama window 24 jam: puncak tertinggi, terendah, dan apakah ambang win
-          tersentuh. Angka di bawah murni dari kline asli — <b>alert yang gagal tetap tampil</b>, tidak ada
+          harga dari kline 5m Binance selama window 24 jam: puncak tertinggi, terendah, dan apakah ambang target
+          tersentuh. Angka di bawah murni dari kline asli — <b>alert yang tidak mencapai target tetap tampil</b>, tidak ada
           cherry-picking. Struk individual bisa dibuka dari ikon 🧾 di Pump Catcher &amp; panel alert.
         </p>
         <div className="mt-2 text-[11px] text-[#6A726A]">
@@ -172,6 +193,53 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
           </div>
         )}
       </div>
+
+      {sb?.byType && Object.keys(sb.byType).length > 0 && (
+        <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold tracking-[0.14em] text-[#F2F5F2]">
+              RINCIAN PER TIPE ALERT
+            </span>
+            <span className="text-[10px] text-[#5A625A]">
+              sampel kecil belum cukup untuk klaim akurasi
+            </span>
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-[11px]">
+              <thead className="text-[#5A625A]">
+                <tr>
+                  <th className="py-1 pr-3 font-medium">Tipe</th>
+                  <th className="py-1 pr-3 font-medium">Resolved</th>
+                  <th className="py-1 pr-3 font-medium">Sentuh target</th>
+                  <th className="py-1 pr-3 font-medium">Median akhir</th>
+                  <th className="py-1 pr-3 font-medium">Median lawan</th>
+                  <th className="py-1 font-medium">Target dulu</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(sb.byType)
+                  .sort(([, a], [, b]) => (b.resolved ?? b.total) - (a.resolved ?? a.total))
+                  .map(([key, g]) => (
+                    <tr key={key} className="border-t border-[#1E231E] text-[#C9CEC6]">
+                      <td className="py-2 pr-3 font-mono">{key}</td>
+                      <td className="py-2 pr-3 tabular-nums">{g.resolved ?? g.total}</td>
+                      <td className="py-2 pr-3 tabular-nums">{g.winRate.toFixed(1)}%</td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {g.medFinalPct != null ? `${g.medFinalPct >= 0 ? "+" : ""}${g.medFinalPct.toFixed(1)}%` : "—"}
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {g.medMaePct != null ? `-${g.medMaePct.toFixed(1)}%` : "—"}
+                      </td>
+                      <td className="py-2 tabular-nums">
+                        {g.targetFirstRate != null ? `${g.targetFirstRate.toFixed(1)}%` : "—"}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-4">
         <div className="flex items-center gap-2">
@@ -198,7 +266,9 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
                     {it.symbol}
                   </button>
                   <span className={it.kind === "pump" ? "text-[#E7C75B]" : it.side === "short" ? "text-[#F2555A]" : "text-[#96E75B]"}>
-                    {it.kind === "pump" ? `PUMP +${it.risePct?.toFixed(1) ?? "?"}%` : it.side === "short" ? "WHALE SHORT" : "WHALE LONG"}
+                    {it.kind === "pump"
+                      ? `${it.source === "rate" ? "PUMP RATE" : it.source === "gate" ? "PUMP GATE" : "PUMP CATCHER"} +${it.risePct?.toFixed(1) ?? "?"}%`
+                      : `${(it.type ?? "alert").replaceAll("_", " ").toUpperCase()} · ${it.side === "short" ? "SHORT" : "LONG"}`}
                   </span>
                   <span className="text-[#5A625A]">alert @ {it.refPrice}</span>
                   <span className="ml-auto text-[#5A625A]">{timeAgo(it.ts)}</span>

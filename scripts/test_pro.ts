@@ -10,14 +10,18 @@
 import assert from "node:assert/strict";
 import {
   ADMIN_PLAN,
+  addOrderClaimCookie,
   adminConfigured,
   adminDurationDays,
+  hasOrderClaim,
   paymentMode,
   resolvePlans,
   signProCookie,
+  signTrialCookie,
   solAddress,
   verifyAdminCode,
   verifyProCookie,
+  verifyTrialCookie,
 } from "../src/lib/market/pro";
 import {
   extractSolTransfer,
@@ -68,6 +72,28 @@ test("cookie yang diutak-atik ditolak", () => {
 test("cookie kedaluwarsa ditolak walau tanda tangan benar", () => {
   const raw = signProCookie(now - 1, "pro_3d");
   assert.equal(verifyProCookie(raw, now), null);
+});
+
+test("penanda trial mempertahankan batas awal dan menolak pemalsuan", () => {
+  const raw = signTrialCookie(now, now + 3600);
+  assert.ok(raw);
+  assert.deepEqual(verifyTrialCookie(raw), { start: now, until: now + 3600 });
+
+  const forged = raw.replace(String(now + 3600), String(now + 86400));
+  assert.equal(verifyTrialCookie(forged), null);
+});
+
+test("cookie kepemilikan order hanya menerima order yang dibuat browser itu", () => {
+  const first = addOrderClaimCookie(null, "order123456", now);
+  assert.ok(first);
+  assert.equal(hasOrderClaim(first, "order123456", now), true);
+  assert.equal(hasOrderClaim(first, "order999999", now), false);
+
+  const second = addOrderClaimCookie(first, "order999999", now);
+  assert.ok(second);
+  assert.equal(hasOrderClaim(second, "order123456", now), true);
+  assert.equal(hasOrderClaim(second, "order999999", now), true);
+  assert.equal(hasOrderClaim(second, "order123456", now + 8 * 24 * 3600), false);
 });
 
 test("kode admin exact + cookie plan admin valid", () => {
@@ -197,6 +223,27 @@ test("matcher menolak TX sebelum order dibuat", () => {
       usedSignatures: new Set(),
     }),
     undefined
+  );
+});
+
+test("matcher membedakan transfer tepat waktu dan terlambat", () => {
+  const tx = extractSolTransfer(transactionFixture(), recipient)!;
+  assert.equal(
+    findSolPayment([tx], {
+      lamports: "10042123",
+      sinceMs: 0,
+      untilMs: 1_799_999_999_999,
+      usedSignatures: new Set(),
+    }),
+    undefined
+  );
+  assert.equal(
+    findSolPayment([tx], {
+      lamports: "10042123",
+      sinceMs: 0,
+      usedSignatures: new Set(),
+    })?.signature,
+    "sig-benar"
   );
 });
 

@@ -6,6 +6,7 @@ import {
   PRO_COOKIE,
   adminConfigured,
   adminDurationDays,
+  secureCookieOptions,
   signProCookie,
   verifyAdminCode,
   verifyProCookie,
@@ -75,12 +76,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  jar.set(PRO_COOKIE, value, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: Math.max(0, until - now),
-  });
+  jar.set(PRO_COOKIE, value, secureCookieOptions(until - now));
 
   pushEvent({ name: "admin_login", meta: "", path: "/", ts: now });
   db.trackEvent

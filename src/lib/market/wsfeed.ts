@@ -110,7 +110,7 @@ function alertPrint(p: TapePrint) {
     ts: Math.floor(p.t / 1000),
     text: `Cetakan whale ${p.side === "buy" ? "BELI" : "JUAL"} ${fmtUsd(p.usd)} sekali eksekusi @ ${fmtPrice(p.price)}`,
   };
-  emitAlert(a, `${p.symbol}:whale_print:${p.t}`).catch(() => {});
+  emitAlert(a, `${p.symbol}:whale_print:${p.t}`, { cooldownSec: 0 }).catch(() => {});
 }
 
 function alertLiq(l: TapeLiq) {
@@ -123,7 +123,8 @@ function alertLiq(l: TapeLiq) {
     ts: Math.floor(l.t / 1000),
     text: `Likuidasi ${l.side === "long" ? "LONG" : "SHORT"} ${fmtUsd(l.usd)} @ ${fmtPrice(l.price)}`,
   };
-  emitAlert(a, `${l.symbol}:whale_liq:${l.t}`).catch(() => {});
+  // side pada alert ini berarti posisi yang dilikuidasi, bukan arah trade.
+  emitAlert(a, `${l.symbol}:whale_liq:${l.t}`, { cooldownSec: 0 }).catch(() => {});
 }
 
 function handleAggTrade(d: Record<string, unknown>) {

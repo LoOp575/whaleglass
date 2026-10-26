@@ -32,8 +32,8 @@
  * kekuatan keputusan (lihat mfi.ts).
  */
 import { db } from "@/lib/db";
-import { getKlines } from "./binance";
-import { mfi15m, mfiShadowLog } from "./mfi";
+import { getKlines, getKlinesFrom, type Kline } from "./binance";
+import { mfiShadowLog, moneyFlow15m } from "./mfi";
 
 /** Eliminasi: CLOSE candle 1m terakhir < alertPrice × EP_ELIM_FACTOR (−5%). */
 export const EP_ELIM_FACTOR = 0.95;
@@ -124,6 +124,114 @@ function elimMap(): Map<string, number> {
   return (gElim.__wg_elim2 ??= new Map());
 }
 
+// Rekonstruksi breach historis: harga live yang sudah pulih tidak boleh
+// menyembunyikan close 1m di bawah −5% yang terjadi saat scanner/cron mati.
+// Checkpoint ini per proses; proses dingin mulai dari bornTs dan memindai
+// candle 1m dari Binance. SURVIVED hanya boleh dinyatakan setelah seluruh
+// window 24 jam terverifikasi tidak memiliki breach.
+const gBreachVerified = globalThis as unknown as {
+  __wg_ep_breach_verified?: Map<string, number>;
+};
+
+function breachVerifiedMap(): Map<string, number> {
+  return (gBreachVerified.__wg_ep_breach_verified ??= new Map());
+}
+
+function breachKey(e: EpisodeRec): string {
+  return e.id || `${keyOf(e.source, e.symbol)}:${e.bornTs}`;
+}
+
+export type BreachScan =
+  | { kind: "breach"; ts: number; price: number }
+  | { kind: "clear"; through: number }
+  | { kind: "unavailable" };
+
+/**
+ * Inti murni rekonstruksi breach (mudah diuji): hanya candle 1m yang sudah
+ * tutup, berurutan tanpa celah, dan berada dalam window episode yang boleh
+ * menyatakan clear/breach. Celah data selalu unavailable (fail-closed).
+ */
+export function findClosedBreach(
+  klines: Pick<Kline, "time" | "close">[],
+  opts: {
+    bornTs: number;
+    alertPrice: number;
+    fromTs: number;
+    untilTs: number;
+    nowTs: number;
+  }
+): BreachScan {
+  const end = Math.min(opts.untilTs, opts.nowTs);
+  if (end <= opts.bornTs) return { kind: "clear", through: end };
+
+  const startMinute = Math.floor(opts.fromTs / 60) * 60;
+  const rows = klines
+    .filter(
+      (k) =>
+        k.close > 0 &&
+        k.time + 60 > opts.bornTs &&
+        k.time + 60 <= end &&
+        k.time + 60 <= opts.nowTs
+    )
+    .sort((a, b) => a.time - b.time);
+  if (!rows.length) return { kind: "unavailable" };
+  if (rows[0].time > startMinute) return { kind: "unavailable" };
+
+  const threshold = opts.alertPrice * EP_ELIM_FACTOR;
+  let expected = rows[0].time;
+  let through = opts.bornTs;
+  for (const k of rows) {
+    if (k.time !== expected) return { kind: "unavailable" };
+    const closeTs = k.time + 60;
+    if (k.close < threshold) return { kind: "breach", ts: closeTs, price: k.close };
+    through = closeTs;
+    expected += 60;
+  }
+  return { kind: "clear", through };
+}
+
+async function scanClosedBreach(
+  e: EpisodeRec,
+  fromTs: number,
+  untilTs: number
+): Promise<BreachScan> {
+  const now = Math.floor(Date.now() / 1000);
+  const end = Math.min(untilTs, now);
+  if (end <= e.bornTs) return { kind: "clear", through: end };
+
+  const startMinute = Math.floor(fromTs / 60) * 60;
+  const limit = Math.min(
+    1500,
+    Math.max(10, Math.ceil((end - startMinute) / 60) + 3)
+  );
+
+  try {
+    const rows = await getKlinesFrom(e.symbol, "1m", startMinute, limit);
+    return findClosedBreach(rows, {
+      bornTs: e.bornTs,
+      alertPrice: e.alertPrice,
+      fromTs,
+      untilTs,
+      nowTs: now,
+    });
+  } catch {
+    return { kind: "unavailable" };
+  }
+}
+
+async function reconstructBreach(
+  e: EpisodeRec,
+  untilTs: number
+): Promise<BreachScan> {
+  const key = breachKey(e);
+  const from = breachVerifiedMap().get(key) ?? e.bornTs;
+  const scan = await scanClosedBreach(e, from, untilTs);
+  if (scan.kind === "clear") {
+    breachVerifiedMap().set(key, Math.max(from, scan.through));
+  }
+  return scan;
+}
+
 /**
  * Apakah episode ini layak ELIMINATED di tick ini? (aturan tunggal v2)
  * Harga live ≥ ambang → bersih (hapus fallback timer). Di bawah ambang →
@@ -183,50 +291,117 @@ export async function lifecycleStep(
   const now = Math.floor(Date.now() / 1000);
   const alive = await aliveMap();
   const survived: SurvivedEvent[] = [];
-  if (alive.size) {
-    for (const [key, e] of [...alive]) {
-      const age = now - e.bornTs;
-      if (age >= EP_SURVIVE_SEC) {
+  if (!alive.size) return { survived };
+
+  const verified = breachVerifiedMap();
+  // Rekonstruksi berkala dibatasi 3 episode/tick (checkpoint paling tua
+  // dahulu). Episode yang live-nya sedang di bawah ambang dan episode yang
+  // mencapai 24 jam selalu dipindai tanpa menunggu giliran berkala ini.
+  const periodicDue = new Set(
+    [...alive]
+      .filter(([, e]) => {
+        if (now - e.bornTs >= EP_SURVIVE_SEC) return false;
         const t = bulk.get(e.symbol);
-        if (await endEpisode(key, "survived", e.bornTs + EP_SURVIVE_SEC)) {
-          elimMap().delete(key);
-          const price = t && t.price > 0 ? t.price : null;
-          survived.push({
-            symbol: e.symbol,
-            source: e.source,
-            alertPrice: e.alertPrice,
-            price,
-          });
-          // shadow MFI di momen survived (null pun dicatat — momennya penting);
-          // di-AWAIT: reliabel di serverless (event jarang — biaya kecil)
-          await mfiShadowLog("survived", {
-            symbol: e.symbol,
-            source: e.source,
-            alertPrice: e.alertPrice,
-            price,
-            mfi: await mfi15m(e.symbol),
-          });
-        }
+        if (!t || !(t.price > 0) || t.price < e.alertPrice * EP_ELIM_FACTOR) return false;
+        const through = verified.get(breachKey(e)) ?? e.bornTs;
+        return now - through >= 5 * 60;
+      })
+      .sort(
+        (a, b) =>
+          (verified.get(breachKey(a[1])) ?? a[1].bornTs) -
+          (verified.get(breachKey(b[1])) ?? b[1].bornTs)
+      )
+      .slice(0, 3)
+      .map(([key]) => key)
+  );
+
+  const eliminate = async (
+    key: string,
+    e: EpisodeRec,
+    endTs: number,
+    price: number
+  ): Promise<void> => {
+    if (!(await endEpisode(key, "eliminated", endTs))) return;
+    elimMap().delete(key);
+    const flow = await moneyFlow15m(e.symbol);
+    await mfiShadowLog("elim", {
+      symbol: e.symbol,
+      source: e.source,
+      alertPrice: e.alertPrice,
+      price,
+      mfi: flow.mfi,
+      cmf: flow.cmf,
+      signalId: e.signalId || undefined,
+      episodeId: e.id || undefined,
+      ...(endTs < now ? { lagSec: now - endTs } : {}),
+    });
+  };
+
+  for (const [key, e] of [...alive]) {
+    const age = now - e.bornTs;
+    const deadline = e.bornTs + EP_SURVIVE_SEC;
+
+    if (age >= EP_SURVIVE_SEC) {
+      // Jangan klaim SURVIVED hanya karena umur tercapai: seluruh window
+      // harus bebas close 1m di bawah ambang, termasuk saat scanner mati.
+      const scan = await reconstructBreach(e, deadline);
+      if (scan.kind === "breach") {
+        await eliminate(key, e, scan.ts, scan.price);
         continue;
       }
+      if (scan.kind !== "clear" || scan.through < deadline) continue;
+
       const t = bulk.get(e.symbol);
-      if (!t || !(t.price > 0)) continue; // harga tak tersedia — cek tick berikutnya
-      if (await shouldEliminate(key, e.symbol, e.alertPrice, t.price)) {
-        if (await endEpisode(key, "eliminated", now)) {
-          elimMap().delete(key);
-          // shadow MFI di momen eliminasi (bahan analisis promosi veto v3)
-          await mfiShadowLog("elim", {
-            symbol: e.symbol,
-            source: e.source,
-            alertPrice: e.alertPrice,
-            price: t.price,
-            mfi: await mfi15m(e.symbol),
-          });
-        }
+      if (await endEpisode(key, "survived", deadline)) {
+        elimMap().delete(key);
+        const price = t && t.price > 0 ? t.price : null;
+        survived.push({
+          symbol: e.symbol,
+          source: e.source,
+          alertPrice: e.alertPrice,
+          price,
+        });
+        const flow = await moneyFlow15m(e.symbol);
+        await mfiShadowLog("survived", {
+          symbol: e.symbol,
+          source: e.source,
+          alertPrice: e.alertPrice,
+          price,
+          mfi: flow.mfi,
+          cmf: flow.cmf,
+          signalId: e.signalId || undefined,
+          episodeId: e.id || undefined,
+          ...(now > deadline ? { lagSec: now - deadline } : {}),
+        });
       }
+      continue;
     }
-    await shadowHourly(alive).catch(() => {});
+
+    const t = bulk.get(e.symbol);
+    if (!t || !(t.price > 0)) continue; // harga tak tersedia — cek tick berikutnya
+
+    if (t.price < e.alertPrice * EP_ELIM_FACTOR) {
+      const scan = await reconstructBreach(e, now);
+      if (scan.kind === "breach") {
+        await eliminate(key, e, scan.ts, scan.price);
+        continue;
+      }
+      // Scan historis belum menemukan close breach. shouldEliminate tetap
+      // memeriksa close terbaru dan fallback dua-tick bila kline tak tersedia.
+      if (await shouldEliminate(key, e.symbol, e.alertPrice, t.price)) {
+        await eliminate(key, e, now, t.price);
+      }
+      continue;
+    }
+
+    elimMap().delete(key);
+    if (periodicDue.has(key)) {
+      const scan = await reconstructBreach(e, now);
+      if (scan.kind === "breach") await eliminate(key, e, scan.ts, scan.price);
+    }
   }
+
+  await shadowHourly(alive).catch(() => {});
   return { survived };
 }
 
@@ -251,15 +426,19 @@ async function shadowHourly(alive: Map<string, EpisodeRec>): Promise<void> {
     .sort((a, b) => a.last - b.last)
     .slice(0, 2);
   for (const x of due) {
+    const flow = await moneyFlow15m(x.e.symbol).catch(() => ({ mfi: null, cmf: null }));
+    if (flow.mfi === null && flow.cmf === null) continue;
     m.set(x.key, now);
-    const mfi = await mfi15m(x.e.symbol).catch(() => null);
-    if (mfi === null) continue;
     await mfiShadowLog("hourly", {
       symbol: x.e.symbol,
       source: x.e.source,
       alertPrice: x.e.alertPrice,
       price: null,
-      mfi,
+      mfi: flow.mfi,
+      cmf: flow.cmf,
+      signalId: x.e.signalId || undefined,
+      episodeId: x.e.id || undefined,
+      bornTs: x.e.bornTs,
     });
   }
 }
@@ -277,6 +456,7 @@ async function endEpisode(
   const ep = epState();
   const e = ep.alive.get(key);
   if (!e) return false;
+  breachVerifiedMap().delete(breachKey(e));
   ep.alive.delete(key); // hapus dari cache dulu — transisi idempoten
   if (!e.id) return false; // episode memory-only (create gagal) — tak ada yang diupdate
   try {

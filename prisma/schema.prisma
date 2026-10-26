@@ -21,7 +21,7 @@ model PaymentIntent {
   amountSol      Float // tampilan saja — amountLamports yang otoritatif
   amountLamports String // jumlah persis (integer string) yang harus diterima alamat
   address        String // alamat Solana penerima saat order dibuat
-  status         String   @default("pending") // pending | paid | expired
+  status         String   @default("pending") // pending | paid | expired | paid_late
   signature      String   @default("")
   expiresTs      Int
   paidTs         Int?
@@ -68,13 +68,11 @@ model PumpSignal {
   @@index([ts])
 }
 
-// Episode Lifecycle: satu pergerakan koin = satu episode Pump Catcher.
-// BORN saat sinyal pertama (alert price terkunci) → ALIVE (sinyal baru koin
-// yang sama diblok = anti duplikat, tahan cold start karena di DB) →
-// ELIMINATED (harga < alert×0.995 sebelum umur 4 jam; baris di-hide dari
-// feed, struk tetap tampil di Track Record) atau SURVIVED (lolos 4 jam).
-// Re-arm ketat: episode baru hanya boleh lahir bila harga sudah kembali
-// ≤ base×1.01 (base = low24 saat episode sebelumnya lahir).
+// Episode Lifecycle v2: satu pergerakan koin = satu episode per lintasan.
+// BORN saat sinyal pertama (alert price terkunci) → ALIVE (sinyal baru untuk
+// simbol+sumber yang sama diblok lintas instance) → ELIMINATED bila CLOSE
+// candle 1m < alertPrice×0.95, atau SURVIVED setelah 24 jam terverifikasi
+// tanpa breach. Re-entry memakai cooldown 60 menit dari episode terakhir.
 model PumpEpisode {
   id         String   @id @default(cuid())
   symbol     String
@@ -114,7 +112,7 @@ model Alert {
   side      String   @default("") // long | short | ""
   usd       Float? // entry size in USD (whale_entry)
   price     Float    @default(0)
-  dedupe    String   @default("") // symbol:type:key — duplicate guard across restarts
+  dedupe    String   @default("") // symbol:type:key; partial unique index dipasang via DDL init/migrasi
   outcome   String   @default("") // cache "struk": JSON hasil rekonstruksi kline (peak/pnl/win)
   ts        Int
   createdAt DateTime @default(now())

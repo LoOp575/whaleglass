@@ -9,10 +9,11 @@
  *   3. BAKAR      candle i: close ≥ +1.5% vs close[i-1] DAN volume ≥ 2.0 × MA20
  *   → ⚡ alert ala pump gate; cooldown 2 jam per koin (8 candle 15m).
  *
- * Bukti replay (50 pair USDT terliquid, 08 Apr–25 Okt 2026, 391.139 candle
- * baseline): 32 trigger, P(≥3% dalam 2 jam) 21.9% = lift 3.71× vs baseline,
- * P(≥5%) 12.5% = 6.0×; stabil per sepertiga periode 16.7/25.0/25.0%.
- * Catatan jujur: median close+2h = −0.32% → ini RADAR pemicu, bukan auto-buy.
+ * Indikasi replay SPOT (50 pair USDT terliquid, 08 Apr–25 Okt 2026,
+ * 391.139 candle baseline): 32 trigger, P(≥3% dalam 2 jam) 21.9% = lift
+ * 3.71× vs baseline, P(≥5%) 12.5% = 6.0×. Ini belum bukti live futures:
+ * universe dipilih dari volume saat replay dan konfigurasi dibandingkan
+ * pada sampel yang sama. Median close+2h = −0.32% → RADAR, bukan auto-buy.
  *
  * WINDOW TANGKAP (perbaikan 25 Okt 2026 — bukti miss nyata ERAUSDT 11:30 WIB
  * live tapi rows 0): awalnya cuma candle closed TERAKHIR (n-2) dievaluasi →
@@ -178,7 +179,8 @@ function prState() {
 export async function pumprateStep(
   symbol: string,
   klines: Kline[],
-  stale: boolean
+  stale: boolean,
+  detected?: { detectedTs?: number; detectedPrice?: number }
 ): Promise<boolean> {
   try {
     if (stale) return false; // data vault T-2/T-3 — bukan kondisi pasar hari ini
@@ -207,7 +209,7 @@ export async function pumprateStep(
         select: { ts: true },
       })
       .catch(() => null);
-    if (lastSig && d.closeTs - lastSig.ts < PR_COOLDOWN_SEC) {
+    if (lastSig && (detected?.detectedTs ?? d.closeTs) - lastSig.ts < PR_COOLDOWN_SEC) {
       st.fired.set(symbol, d.time); // candle ini memang dalam cooldown
       return false;
     }
@@ -220,13 +222,22 @@ export async function pumprateStep(
       return false;
     }
 
+    // Sinyal publik diukur dari momen scanner benar-benar mendeteksi pola,
+    // bukan dari close candle bakar yang bisa sudah lewat sampai 90 menit.
+    // Close historis tetap dapat direkonstruksi dari detectedTs-lagSec di
+    // shadow log; receipt/episode memakai harga yang tersedia bagi user.
+    const detectedTs = detected?.detectedTs ?? d.closeTs;
+    const detectedPrice =
+      detected?.detectedPrice && detected.detectedPrice > 0
+        ? detected.detectedPrice
+        : d.price;
     const sig = {
       symbol,
       risePct: d.chgPct,
-      price: d.price,
+      price: detectedPrice,
       low24: d.low,
       high24: d.high,
-      ts: d.closeTs,
+      ts: detectedTs,
       source: "rate",
     };
     if (!pushPump(sig, { force: guard.reason !== "db-down-fail-open" })) {
@@ -252,17 +263,22 @@ export async function pumprateStep(
     st.fired.set(symbol, d.time);
     if (!born) {
       // instance lain menang INSERT → hapus sinyal duplikat (pola scanner)
-      db.pumpSignal.delete({ where: { id: row.id } }).catch(() => {});
+      await db.pumpSignal.delete({ where: { id: row.id } }).catch(() => {});
       return false;
     }
 
     // Shadow log MFI di momen lahir — nilai PERSIS yang memicu (MFI i-1).
+    // signalId membuat pemetaan feed deterministik; lag dicatat agar
+    // evaluasi tidak menyamakan close candle dengan waktu user menerima.
     await mfiShadowLog("born", {
       symbol,
       source: "rate",
       alertPrice: sig.price,
-      price: sig.price,
+      price: detected?.detectedPrice ?? sig.price,
       mfi: d.mfiPrev,
+      signalId: row.id,
+      detectedTs: detected?.detectedTs ?? now,
+      lagSec: Math.max(0, (detected?.detectedTs ?? now) - d.closeTs),
     }).catch(() => {});
 
     // Kurir TG (dikirim tgFlush akhir tick; mfi tag bawaan dari bornBlock rate)

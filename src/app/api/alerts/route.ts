@@ -5,17 +5,37 @@ import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
+const gDemo = globalThis as unknown as { __wg_demoAlertRate?: Map<string, number> };
+
+function allowDemo(req: NextRequest): boolean {
+  const key =
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    "unknown";
+  const map = (gDemo.__wg_demoAlertRate ??= new Map());
+  const now = Date.now();
+  if (now - (map.get(key) ?? 0) < 60_000) return false;
+  map.set(key, now);
+  if (map.size > 1000) {
+    for (const [k, t] of map) if (now - t >= 60_000) map.delete(k);
+  }
+  return true;
+}
+
 /**
  * Alert feed (app-wide "timeline"): whale flips, sharp position moves,
  * whale entries with USD size. Memory first, DB fallback after restarts.
  */
 export async function GET() {
   kickScanner();
-  let rows: AlertItem[] = store().alerts;
-  if (!rows.length) {
-    try {
-      const dbRows = await db.alert.findMany({ orderBy: { ts: "desc" }, take: 100 });
-      rows = dbRows.map((r) => ({
+  const byId = new Map<string, AlertItem>();
+
+  // DB adalah sumber global lintas instance; memory hanya melengkapi
+  // alert yang sangat baru/demo dan menjadi fallback saat DB tak tersedia.
+  try {
+    const dbRows = await db.alert.findMany({ orderBy: { ts: "desc" }, take: 100 });
+    for (const r of dbRows) {
+      byId.set(r.id, {
         id: r.id,
         symbol: r.symbol,
         type: r.type as AlertItem["type"],
@@ -24,12 +44,19 @@ export async function GET() {
         usd: r.usd ?? null,
         price: r.price,
         ts: r.ts,
-      }));
-    } catch {
-      rows = [];
+      });
     }
+  } catch {
+    /* fallback memory di bawah */
   }
-  return NextResponse.json({ rows: rows.slice(0, 100), ts: Math.floor(Date.now() / 1000) });
+  for (const row of store().alerts) {
+    if (!byId.has(row.id)) byId.set(row.id, row);
+  }
+
+  const rows = [...byId.values()]
+    .sort((a, b) => b.ts - a.ts || b.id.localeCompare(a.id))
+    .slice(0, 100);
+  return NextResponse.json({ rows, ts: Math.floor(Date.now() / 1000) });
 }
 
 /**
@@ -47,6 +74,9 @@ export async function POST(req: NextRequest) {
   }
   if (!body.demo) {
     return NextResponse.json({ error: "only demo inserts allowed" }, { status: 400 });
+  }
+  if (!allowDemo(req)) {
+    return NextResponse.json({ error: "rate-limited" }, { status: 429 });
   }
   const now = Math.floor(Date.now() / 1000);
   const demos: Omit<AlertItem, "id">[] = [

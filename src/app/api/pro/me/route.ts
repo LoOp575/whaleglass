@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { ADMIN_PLAN, PRO_COOKIE, paymentInfo, verifyProCookie } from "@/lib/market/pro";
+import {
+  ADMIN_PLAN,
+  PRO_COOKIE,
+  TRIAL_COOKIE,
+  paymentInfo,
+  verifyProCookie,
+  verifyTrialCookie,
+} from "@/lib/market/pro";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +18,9 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   const jar = await cookies();
-  const claims = verifyProCookie(jar.get(PRO_COOKIE)?.value);
+  const now = Math.floor(Date.now() / 1000);
+  const claims = verifyProCookie(jar.get(PRO_COOKIE)?.value, now);
+  const trial = verifyTrialCookie(jar.get(TRIAL_COOKIE)?.value);
   return NextResponse.json({
     enabled: true,
     signed_in: true,
@@ -19,6 +28,13 @@ export async function GET() {
     pro_until: claims?.until ?? null,
     plan: claims?.plan ?? null,
     admin: claims?.plan === ADMIN_PLAN,
+    trial: trial
+      ? {
+          used: now >= trial.until,
+          active: now < trial.until,
+          until: trial.until,
+        }
+      : { used: false, active: false, until: null },
     payment: paymentInfo(),
   });
 }

@@ -343,10 +343,16 @@ export interface RatioPoint {
   shortPct: number;
 }
 
+/** Konversi long/short ratio menjadi persentase sisi long. */
+export function longPctFromRatio(ratio: number): number {
+  if (!Number.isFinite(ratio) || ratio < 0) return NaN;
+  return (ratio / (1 + ratio)) * 100;
+}
+
 function toPoints(rows: { longShortRatio: string; timestamp: number }[]): RatioPoint[] {
   return rows.map((r) => {
     const ratio = parseFloat(r.longShortRatio);
-    const longPct = (ratio / (1 + ratio)) * 100;
+    const longPct = longPctFromRatio(ratio);
     return {
       ts: Math.floor(r.timestamp / 1000),
       longShortRatio: ratio,

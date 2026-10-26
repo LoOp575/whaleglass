@@ -9,8 +9,9 @@
  *   win      = arah sinyal menyentuh ambang (pump +5%, whale +3%)
  * Status: "running" (<24 jam, bisa berubah) / "resolved" (final, di-cache DB).
  *
- * Cache: kolom `outcome` (JSON). Resolved dihitung SEKALI selamanya;
- * running di-refresh maksimal tiap 2 menit. Gagal permanen ditandai {"err":1}.
+ * Cache: kolom `outcome` (JSON). Resolved v2 dihitung sekali; running
+ * di-refresh maksimal tiap 2 menit. Kegagalan kline ditandai {"err":1}
+ * selama 1 jam lalu dicoba lagi, bukan dianggap permanen.
  */
 import { db } from "@/lib/db";
 import { getKlinesFrom } from "./binance";
@@ -33,15 +34,22 @@ export interface ReceiptData {
   last: number; // harga terakhir dalam window
   pnlPct: number; // (last - ref) / ref * 100
   win: boolean;
-  threshold: number; // % ambang win
-  winTs: number | null; // detik pertama ambang tersentuh
-  winHours: number | null; // jam sampai ambang tersentuh
+  threshold: number; // % ambang target/stop simetris
+  winTs: number | null; // detik pertama ambang searah tersentuh
+  winHours: number | null; // jam sampai ambang searah tersentuh
+  stopTs?: number | null; // detik pertama ambang berlawanan tersentuh
+  firstHit?: "target" | "stop" | "ambiguous" | null; // urutan pada resolusi 5m
+  mfePct?: number; // excursi maksimum searah sinyal
+  maePct?: number; // excursi maksimum berlawanan (magnitudo >= 0)
+  finalDirPct?: number; // pnlPct yang sudah diarahkan sesuai side
+  evaluationVersion?: number;
   computedAt: number;
 }
 
 const WINDOW_SEC = 24 * 3600;
 const RETAIN_SEC = 7 * 24 * 3600; // scoreboard memakai 7 hari terakhir
 const RUNNING_TTL_MS = 2 * 60_000; // refresh struk running maks tiap 2 menit
+const ERR_TTL_MS = 60 * 60_000; // kegagalan kline dicoba lagi setelah 1 jam
 const MAX_POINTS = 96;
 
 export function thresholdFor(kind: ReceiptKind): number {
@@ -64,12 +72,12 @@ export async function computeReceipt(input: ComputeInput): Promise<ReceiptData> 
   const threshold = thresholdFor(input.kind);
 
   let raw = await getKlinesFrom(input.symbol, "5m", ts, 300);
-  let window = raw.filter((k) => k.time >= ts && k.time <= ts + WINDOW_SEC);
+  let window = raw.filter((k) => k.time >= ts && k.time < ts + WINDOW_SEC);
   if (!window.length) {
     // Binance kadang membalik [] utk startTime sangat segar (edge pembentukan
     // candle) — ulang sekali mundur 1 jam, filter tetap jaga window 24 jam.
     raw = await getKlinesFrom(input.symbol, "5m", ts - 3600, 300);
-    window = raw.filter((k) => k.time + 300 > ts && k.time <= ts + WINDOW_SEC);
+    window = raw.filter((k) => k.time + 300 > ts && k.time < ts + WINDOW_SEC);
   }
   if (!window.length) throw new Error("klines_unavailable");
 
@@ -78,6 +86,8 @@ export async function computeReceipt(input: ComputeInput): Promise<ReceiptData> 
   let peakTs = ts;
   let trough = Infinity;
   let winTs: number | null = null;
+  let stopTs: number | null = null;
+  let firstHit: ReceiptData["firstHit"] = null;
   const winLevel = refPrice * (1 + threshold / 100);
   const loseLevel = refPrice * (1 - threshold / 100);
 
@@ -87,15 +97,26 @@ export async function computeReceipt(input: ComputeInput): Promise<ReceiptData> 
       peakTs = k.time;
     }
     if (k.low < trough) trough = k.low;
-    if (winTs === null) {
-      if (side === "long" && k.high >= winLevel) winTs = k.time;
-      if (side === "short" && k.low <= loseLevel) winTs = k.time;
+
+    const favorable = side === "long" ? k.high >= winLevel : k.low <= loseLevel;
+    const adverse = side === "long" ? k.low <= loseLevel : k.high >= winLevel;
+    if (winTs === null && favorable) winTs = k.time;
+    if (stopTs === null && adverse) stopTs = k.time;
+    if (firstHit === null && (favorable || adverse)) {
+      firstHit = favorable && adverse ? "ambiguous" : favorable ? "target" : "stop";
     }
   }
 
   const pct = (p: number) => ((p - refPrice) / refPrice) * 100;
   const last = window[window.length - 1].close;
-  const status: ReceiptData["status"] = now - ts >= WINDOW_SEC ? "resolved" : "running";
+  const lastCloseTs = window[window.length - 1].time + 300;
+  // Resolved hanya setelah candle 5m terakhir dalam window benar-benar
+  // tutup. Mengunci cache dari candle yang masih berjalan bisa membekukan
+  // high/low/close final yang belum selesai.
+  const status: ReceiptData["status"] =
+    now >= ts + WINDOW_SEC && lastCloseTs >= ts + WINDOW_SEC - 300 && lastCloseTs <= now
+      ? "resolved"
+      : "running";
 
   // downsample series [ts, close]
   const step = Math.max(1, Math.ceil(window.length / MAX_POINTS));
@@ -125,6 +146,13 @@ export async function computeReceipt(input: ComputeInput): Promise<ReceiptData> 
     threshold,
     winTs,
     winHours: winTs !== null ? Math.round(((winTs - ts) / 3600) * 10) / 10 : null,
+    stopTs,
+    firstHit,
+    mfePct: Math.round((side === "short" ? -pct(trough) : pct(peak)) * 100) / 100,
+    maePct:
+      Math.round(Math.max(0, side === "short" ? pct(peak) : -pct(trough)) * 100) / 100,
+    finalDirPct: Math.round((side === "short" ? -pct(last) : pct(last)) * 100) / 100,
+    evaluationVersion: 2,
     computedAt: Date.now(),
   };
 }
@@ -165,11 +193,59 @@ function freshEnough(v: ReceiptData): boolean {
  */
 export async function receiptForRow(
   kind: ReceiptKind,
-  row: { id: string; symbol: string; price: number; ts: number; side?: string; outcome: string }
+  row: {
+    id: string;
+    symbol: string;
+    price: number;
+    ts: number;
+    side?: string;
+    outcome: string;
+    source?: string;
+    type?: string;
+    createdAt?: Date;
+  }
 ): Promise<ReceiptData | { err: 1 }> {
+  // Likuidasi tidak mempunyai tesis arah trade yang terdefinisi: field side
+  // berarti posisi yang dilikuidasi. Jangan paksa menjadi long/short receipt.
+  if (kind === "whale" && row.type === "whale_liq") return { err: 1 };
+
+  const detectedTs = row.createdAt
+    ? Math.floor(row.createdAt.getTime() / 1000)
+    : row.ts;
+  let evalTs = row.ts;
+  let evalPrice = row.price;
+
+  // Pump Rate dapat terdeteksi sampai 90 menit setelah candle bakar close.
+  // Evaluasi realistis dimulai saat baris dibuat (waktu deteksi DB), dengan
+  // harga open candle 5m berikutnya sebagai proksi entry yang tersedia.
+  if (kind === "pump" && row.source === "rate" && detectedTs > row.ts) {
+    evalTs = detectedTs;
+    evalPrice = 0;
+  }
+  // Baris whale_entry lama memakai open candle sebagai ts. Bila DB membuat
+  // baris jauh setelahnya, evaluasi dari waktu deteksi; baris baru sudah
+  // memakai ts/harga saat deteksi sehingga tidak berubah.
+  if (kind === "whale" && row.type === "whale_entry" && detectedTs > row.ts + 120) {
+    evalTs = detectedTs;
+    evalPrice = 0;
+  }
+
   const cached = parseOutcome(row.outcome);
-  if (cached && !isErr(cached) && freshEnough(cached as ReceiptData)) return cached as ReceiptData;
-  if (isErr(cached)) return { err: 1 };
+  if (
+    cached &&
+    !isErr(cached) &&
+    freshEnough(cached as ReceiptData) &&
+    (cached as ReceiptData).ts === evalTs &&
+    (cached as ReceiptData).evaluationVersion === 2
+  ) {
+    return cached as ReceiptData;
+  }
+  if (isErr(cached)) {
+    const errAt = (cached as OutcomeLike).computedAt ?? 0;
+    if (errAt && Date.now() - errAt < ERR_TTL_MS) return { err: 1 };
+    // Error lama/tanpa timestamp bukan vonis permanen: outage Binance
+    // sesaat tidak boleh menghapus satu sinyal dari scoreboard selamanya.
+  }
 
   const now = Math.floor(Date.now() / 1000);
   try {
@@ -177,8 +253,8 @@ export async function receiptForRow(
       kind,
       symbol: row.symbol,
       side: row.side ?? "long",
-      refPrice: row.price,
-      ts: row.ts,
+      refPrice: evalPrice,
+      ts: evalTs,
     });
     const json = JSON.stringify(r);
     if (kind === "pump") {
@@ -191,8 +267,8 @@ export async function receiptForRow(
     // recompute gagal (mis. egress kena ban): jika ada cache lama, sajikan
     // saja (honest-stale) daripada kosong; tanpa cache → sesuaikan status
     if (cached && !isErr(cached)) return cached as ReceiptData;
-    if (now - row.ts >= WINDOW_SEC) {
-      const errJson = JSON.stringify({ err: 1 });
+    if (now - evalTs >= WINDOW_SEC) {
+      const errJson = JSON.stringify({ err: 1, computedAt: Date.now() });
       if (kind === "pump") {
         await db.pumpSignal.update({ where: { id: row.id }, data: { outcome: errJson } }).catch(() => {});
       } else {
@@ -214,7 +290,18 @@ export async function backfillStep(n = 8): Promise<number> {
   const per = Math.ceil(n / 2);
   try {
     const pumps = await db.pumpSignal.findMany({
-      where: { ts: { gte: since }, outcome: "" },
+      where: {
+        ts: { gte: since },
+        OR: [
+          { outcome: "" },
+          {
+            AND: [
+              { outcome: { contains: '"status":"resolved"' } },
+              { NOT: { outcome: { contains: '"evaluationVersion":2' } } },
+            ],
+          },
+        ],
+      },
       orderBy: { ts: "asc" },
       take: per,
     });
@@ -231,7 +318,21 @@ export async function backfillStep(n = 8): Promise<number> {
   }
   try {
     const alerts = await db.alert.findMany({
-      where: { ts: { gte: since }, price: { gt: 0 }, outcome: "" },
+      where: {
+        ts: { gte: since },
+        price: { gt: 0 },
+        OR: [
+          { outcome: "" },
+          {
+            AND: [
+              { outcome: { contains: '"status":"resolved"' } },
+              { NOT: { outcome: { contains: '"evaluationVersion":2' } } },
+            ],
+          },
+        ],
+        type: { not: "whale_liq" },
+        side: { in: ["long", "short"] },
+      },
       orderBy: { ts: "asc" },
       take: per,
     });
@@ -257,6 +358,11 @@ export interface GroupStat {
   wins: number;
   winRate: number; // %
   medPeakPct: number | null; // keuntungan maksimum searah sinyal (median)
+  medMaePct: number | null; // excursi maksimum berlawanan (median magnitudo)
+  medFinalPct: number | null; // return akhir 24j searah sinyal (median)
+  positiveFinalRate: number | null; // % berakhir positif searah sinyal
+  targetFirst: number;
+  targetFirstRate: number | null;
   medWinHours: number | null; // median jam menuju ambang
   best: { symbol: string; ts: number; pct: number } | null;
   worst: { symbol: string; ts: number; pct: number } | null;
@@ -270,13 +376,28 @@ function median(vals: number[]): number | null {
 }
 
 function emptyGroup(): GroupStat {
-  return { total: 0, resolved: 0, wins: 0, winRate: 0, medPeakPct: null, medWinHours: null, best: null, worst: null };
+  return {
+    total: 0,
+    resolved: 0,
+    wins: 0,
+    winRate: 0,
+    medPeakPct: null,
+    medMaePct: null,
+    medFinalPct: null,
+    positiveFinalRate: null,
+    targetFirst: 0,
+    targetFirstRate: null,
+    medWinHours: null,
+    best: null,
+    worst: null,
+  };
 }
 
 export interface Scoreboard {
   windowDays: number;
   generatedAt: number;
   groups: { pump: GroupStat; pump_gate: GroupStat; pump_rate: GroupStat; whale_long: GroupStat; whale_short: GroupStat };
+  byType: Record<string, GroupStat>;
   resolvedTotal: number;
 }
 
@@ -291,63 +412,123 @@ export async function scoreboard(): Promise<Scoreboard> {
     whale_long: emptyGroup(),
     whale_short: emptyGroup(),
   };
+  const byType: Record<string, GroupStat> = {};
   let resolvedTotal = 0;
 
-  try {
-    const pumps = await db.pumpSignal.findMany({ where: { ts: { gte: since }, outcome: { not: "" } } });
-    const alerts = await db.alert.findMany({ where: { ts: { gte: since }, outcome: { not: "" }, price: { gt: 0 } } });
+  interface StatRow {
+    symbol: string;
+    ts: number;
+    dirPct: number;
+    finalPct: number;
+    maePct: number;
+    firstHit: ReceiptData["firstHit"];
+    winHours: number | null;
+  }
 
-    const rowsOf: Record<keyof Scoreboard["groups"], { symbol: string; ts: number; dirPct: number; winHours: number | null }[]> = {
+  const toStatRow = (symbol: string, ts: number, v: ReceiptData): StatRow => {
+    const short = v.side === "short";
+    return {
+      symbol,
+      ts,
+      dirPct: Math.round((short ? -v.troughPct : v.peakPct) * 100) / 100,
+      finalPct: Math.round((short ? -v.pnlPct : v.pnlPct) * 100) / 100,
+      maePct:
+        Math.round(Math.max(0, short ? v.peakPct : -v.troughPct) * 100) / 100,
+      firstHit: v.firstHit ?? null,
+      winHours: v.winHours ?? null,
+    };
+  };
+
+  const fillGroup = (g: GroupStat, rows: StatRow[], thr: number) => {
+    g.total = rows.length;
+    g.resolved = rows.length;
+    if (!rows.length) return;
+
+    const wins = rows.filter((x) => x.dirPct >= thr);
+    g.wins = wins.length;
+    g.winRate = Math.round((wins.length / rows.length) * 1000) / 10;
+    g.medPeakPct = median(rows.map((x) => x.dirPct));
+    g.medMaePct = median(rows.map((x) => x.maePct));
+    g.medFinalPct = median(rows.map((x) => x.finalPct));
+    g.positiveFinalRate =
+      Math.round((rows.filter((x) => x.finalPct > 0).length / rows.length) * 1000) / 10;
+
+    const firstKnown = rows.filter((x) => x.firstHit === "target" || x.firstHit === "stop");
+    g.targetFirst = firstKnown.filter((x) => x.firstHit === "target").length;
+    g.targetFirstRate = firstKnown.length
+      ? Math.round((g.targetFirst / firstKnown.length) * 1000) / 10
+      : null;
+
+    const wh = wins.map((x) => x.winHours).filter((x): x is number => x !== null);
+    g.medWinHours = median(wh);
+    for (const r of rows) {
+      if (g.best === null || r.dirPct > g.best.pct) {
+        g.best = { symbol: r.symbol, ts: r.ts, pct: r.dirPct };
+      }
+      if (g.worst === null || r.dirPct < g.worst.pct) {
+        g.worst = { symbol: r.symbol, ts: r.ts, pct: r.dirPct };
+      }
+    }
+  };
+
+  try {
+    const pumps = await db.pumpSignal.findMany({
+      where: { ts: { gte: since }, outcome: { not: "" } },
+    });
+    const alerts = await db.alert.findMany({
+      where: {
+        ts: { gte: since },
+        outcome: { not: "" },
+        price: { gt: 0 },
+        type: { not: "whale_liq" },
+        side: { in: ["long", "short"] },
+      },
+    });
+
+    const rowsOf: Record<keyof Scoreboard["groups"], StatRow[]> = {
       pump: [],
       pump_gate: [],
       pump_rate: [],
       whale_long: [],
       whale_short: [],
     };
+    const typeRows = new Map<string, { rows: StatRow[]; thr: number }>();
+    const pushType = (key: string, row: StatRow, thr: number) => {
+      const current = typeRows.get(key) ?? { rows: [], thr };
+      current.rows.push(row);
+      typeRows.set(key, current);
+    };
+
     for (const p of pumps) {
       const v = parseOutcome(p.outcome);
       if (!v || isErr(v) || v.status !== "resolved") continue;
-      const key = p.source === "gate" ? "pump_gate" : p.source === "rate" ? "pump_rate" : "pump";
-      rowsOf[key].push({
-        symbol: p.symbol,
-        ts: p.ts,
-        dirPct: Math.round((v.side === "short" ? -v.troughPct : v.peakPct) * 100) / 100,
-        winHours: v.winHours ?? null,
-      });
+      const source = p.source === "gate" || p.source === "rate" ? p.source : "catcher";
+      const key = source === "gate" ? "pump_gate" : source === "rate" ? "pump_rate" : "pump";
+      const row = toStatRow(p.symbol, p.ts, v as ReceiptData);
+      rowsOf[key].push(row);
+      pushType(`pump:${source}`, row, 5);
     }
+
     for (const a of alerts) {
       const v = parseOutcome(a.outcome);
       if (!v || isErr(v) || v.status !== "resolved") continue;
-      const key = a.side === "short" ? "whale_short" : "whale_long";
-      rowsOf[key].push({
-        symbol: a.symbol,
-        ts: a.ts,
-        dirPct: Math.round((v.side === "short" ? -v.troughPct : v.peakPct) * 100) / 100,
-        winHours: v.winHours ?? null,
-      });
+      if (a.side !== "long" && a.side !== "short") continue;
+      const row = toStatRow(a.symbol, a.ts, v as ReceiptData);
+      rowsOf[a.side === "short" ? "whale_short" : "whale_long"].push(row);
+      pushType(`${a.type}:${a.side}`, row, 3);
     }
 
     for (const key of Object.keys(rowsOf) as (keyof Scoreboard["groups"])[]) {
-      const rows = rowsOf[key];
-      const g = groups[key];
-      g.total = rows.length;
-      resolvedTotal += rows.length;
-      if (!rows.length) continue;
-      const thr = key === "pump" || key === "pump_gate" || key === "pump_rate" ? 5 : 3;
-      const wins = rows.filter((x) => x.dirPct >= thr);
-      g.wins = wins.length;
-      g.winRate = Math.round((wins.length / rows.length) * 1000) / 10;
-      g.medPeakPct = median(rows.map((x) => x.dirPct));
-      const wh = wins.map((x) => x.winHours).filter((x): x is number => x !== null);
-      g.medWinHours = median(wh);
-      for (const r of rows) {
-        if (g.best === null || r.dirPct > g.best.pct) g.best = { symbol: r.symbol, ts: r.ts, pct: r.dirPct };
-        if (g.worst === null || r.dirPct < g.worst.pct) g.worst = { symbol: r.symbol, ts: r.ts, pct: r.dirPct };
-      }
+      fillGroup(groups[key], rowsOf[key], key.startsWith("pump") ? 5 : 3);
+      resolvedTotal += rowsOf[key].length;
+    }
+    for (const [key, value] of [...typeRows.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      byType[key] = emptyGroup();
+      fillGroup(byType[key], value.rows, value.thr);
     }
   } catch {
     /* db error — scoreboard kosong */
   }
 
-  return { windowDays: 7, generatedAt: now, groups, resolvedTotal };
+  return { windowDays: 7, generatedAt: now, groups, byType, resolvedTotal };
 }

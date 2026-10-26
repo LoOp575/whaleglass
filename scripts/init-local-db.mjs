@@ -87,6 +87,8 @@ const DDL = [
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE INDEX IF NOT EXISTS "TrackEvent_name_idx" ON "TrackEvent"("name")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "TrackEvent_mfi_hourly_uniq"
+     ON "TrackEvent"("name", "path") WHERE "name" = 'mfi_shadow' AND "path" LIKE '/mfi/hourly/%'`,
 
   `CREATE TABLE IF NOT EXISTS "Alert" (
     "id" TEXT NOT NULL PRIMARY KEY,
@@ -103,6 +105,8 @@ const DDL = [
   )`,
   `CREATE INDEX IF NOT EXISTS "Alert_ts_idx" ON "Alert"("ts")`,
   `CREATE INDEX IF NOT EXISTS "Alert_dedupe_idx" ON "Alert"("dedupe")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "Alert_dedupe_uniq"
+     ON "Alert"("dedupe") WHERE "dedupe" <> ''`,
 
   `CREATE TABLE IF NOT EXISTS "PaymentIntent" (
     "id" TEXT NOT NULL PRIMARY KEY,
@@ -121,6 +125,12 @@ const DDL = [
   `CREATE INDEX IF NOT EXISTS "PaymentIntent_status_idx" ON "PaymentIntent"("status")`,
   `CREATE INDEX IF NOT EXISTS "PaymentIntent_signature_idx" ON "PaymentIntent"("signature")`,
   `CREATE INDEX IF NOT EXISTS "PaymentIntent_amountLamports_idx" ON "PaymentIntent"("amountLamports")`,
+  // Guard atomik pembayaran: amount unik hanya selama pending; signature
+  // non-kosong hanya boleh dipakai sekali.
+  `CREATE UNIQUE INDEX IF NOT EXISTS "PaymentIntent_pending_amount_uniq"
+     ON "PaymentIntent"("address", "amountLamports") WHERE "status" = 'pending'`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "PaymentIntent_signature_uniq"
+     ON "PaymentIntent"("signature") WHERE "signature" <> ''`,
 ];
 
 for (const sql of DDL) await c.execute(sql);

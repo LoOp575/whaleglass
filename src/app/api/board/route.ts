@@ -1,40 +1,117 @@
 import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
 import { kickScanner } from "@/lib/market/scanner";
-import { boardRows, snap24hAgo, store } from "@/lib/market/store";
+import { boardRows, snap24hAgo, store, type Snap } from "@/lib/market/store";
 import { bannedUntil, isBanned } from "@/lib/market/binance";
 
 export const dynamic = "force-dynamic";
 
+function toSnap(row: {
+  symbol: string;
+  price: number;
+  ch24: number;
+  wl: number;
+  cr: number;
+  gap: number;
+  oi: number;
+  oiChg: number;
+  ts: number;
+}): Snap {
+  return {
+    symbol: row.symbol,
+    price: row.price,
+    ch24: row.ch24,
+    wl: row.wl,
+    cr: row.cr,
+    gap: row.gap,
+    oi: row.oi,
+    oiChg: row.oiChg,
+    ts: row.ts,
+  };
+}
+
 /**
- * Whale-vs-crowd board (mirror of PumpGlass /smart-money/api/board).
- * wl  = top-trader position long % ("whale" proxy)
- * cr  = global account long % ("crowd")
+ * Whale-vs-crowd board.
+ *
+ * Sumber utama sekarang snapshot persisten di DB, digabung dengan memory
+ * instance yang menjawab bila lebih baru. Board karena itu tidak lagi
+ * menyusut menjadi hanya simbol yang sempat discan satu function Vercel.
+ * wl  = top-trader position long %
+ * cr  = global account long %
  * gap = |wl - cr|
  */
 export async function GET() {
   kickScanner();
   const st = store();
-  const rows = boardRows().map((r) => {
-    const ago = snap24hAgo(r.symbol);
-    return {
-      s: r.symbol,
-      p: r.price,
-      ch: r.ch24,
-      wl: r.wl,
-      cr: r.cr,
-      gap: r.gap,
-      oi: r.oi,
-      oiChg: r.oiChg,
-      wl24: ago ? ago.wl : null,
-      ts: r.ts,
-    };
-  });
+  const now = Math.floor(Date.now() / 1000);
+  const bySymbol = new Map<string, Snap>();
+  const agoBySymbol = new Map<string, Snap>();
+  let dbOk = false;
+
+  try {
+    const targetAgo = now - 24 * 3600;
+    const [currentRows, agoRows] = await Promise.all([
+      db.snapshot.findMany({
+        where: { ts: { gte: now - 12 * 3600 } },
+        orderBy: { ts: "desc" },
+        take: 20_000,
+      }),
+      db.snapshot.findMany({
+        where: { ts: { gte: targetAgo - 3 * 3600, lte: targetAgo + 3 * 3600 } },
+        orderBy: { ts: "asc" },
+        take: 20_000,
+      }),
+    ]);
+    dbOk = true;
+
+    for (const row of currentRows) {
+      if (!bySymbol.has(row.symbol)) bySymbol.set(row.symbol, toSnap(row));
+    }
+
+    const bestDiff = new Map<string, number>();
+    for (const row of agoRows) {
+      const diff = Math.abs(row.ts - targetAgo);
+      if (diff < (bestDiff.get(row.symbol) ?? Infinity)) {
+        bestDiff.set(row.symbol, diff);
+        agoBySymbol.set(row.symbol, toSnap(row));
+      }
+    }
+  } catch {
+    /* fallback memory di bawah */
+  }
+
+  for (const row of boardRows()) {
+    const current = bySymbol.get(row.symbol);
+    if (!current || row.ts >= current.ts) bySymbol.set(row.symbol, row);
+    if (!agoBySymbol.has(row.symbol)) {
+      const ago = snap24hAgo(row.symbol);
+      if (ago) agoBySymbol.set(row.symbol, ago);
+    }
+  }
+
+  const snaps = [...bySymbol.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
+  const rows = snaps.map((r) => ({
+    s: r.symbol,
+    p: r.price,
+    ch: r.ch24,
+    wl: r.wl,
+    cr: r.cr,
+    gap: r.gap,
+    oi: r.oi,
+    oiChg: r.oiChg,
+    wl24: agoBySymbol.get(r.symbol)?.wl ?? null,
+    ts: r.ts,
+  }));
+
   const whaleLong = rows.reduce((a, r) => a + (r.wl > 50 ? 1 : 0), 0);
+  const newestTs = rows.reduce((max, r) => Math.max(max, r.ts), 0);
+  const oldestTs = rows.reduce((min, r) => (min === 0 ? r.ts : Math.min(min, r.ts)), 0);
+
   return NextResponse.json({
     rows,
     meta: {
-      updated: Math.floor(Date.now() / 1000),
-      symbols: st.symbols.length,
+      updated: now,
+      symbols: Math.max(st.symbols.length, rows.length),
       scanned: rows.length,
       scans: st.scans,
       startedAt: Math.floor(st.startedAt / 1000),
@@ -42,6 +119,10 @@ export async function GET() {
       whaleMajorityLong: whaleLong,
       pumpThreshold: 3,
       cooldownUntil: isBanned() ? bannedUntil() : null,
+      source: dbOk ? "db+memory" : "memory",
+      newestTs: newestTs || null,
+      oldestTs: oldestTs || null,
+      wl24Covered: rows.filter((r) => r.wl24 !== null).length,
     },
   });
 }
