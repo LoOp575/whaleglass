@@ -16,7 +16,13 @@ type State =
   | { s: "noai" }
   | { s: "err"; msg: string };
 
-export default function AiBrief({ symbol }: { symbol: string }) {
+export default function AiBrief({
+  symbol,
+  onUnlockPro,
+}: {
+  symbol: string;
+  onUnlockPro?: () => void;
+}) {
   const [st, setSt] = useState<State>({ s: "idle" });
 
   const run = async () => {
@@ -39,7 +45,7 @@ export default function AiBrief({ symbol }: { symbol: string }) {
       <div className="flex items-center justify-between gap-3">
         <div>
           <div className="text-[10px] tracking-[0.14em] text-[#8A928A]">AI ANALIS</div>
-          <div className="mt-0.5 text-xs text-[#6A726A]">
+          <div className="mt-0.5 text-xs text-[#7E887E]">
             Narasi 4-6 kalimat dari data live: harga, volume, OI, whale vs kerumunan.
           </div>
         </div>
@@ -55,15 +61,24 @@ export default function AiBrief({ symbol }: { symbol: string }) {
       {st.s === "done" && (
         <div className="mt-3 rounded-md border border-[#2A302A] bg-[#0A0C0A] p-3">
           <p className="text-sm leading-relaxed text-[#DDE2DA] whitespace-pre-line">{st.brief}</p>
-          <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-[#5A625A]">
+          <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-[#7E887E]">
             <span>Bukan saran keuangan · disusun dari data live WhaleGlass</span>
             <span className="shrink-0">{st.stale ? "hasil sebelumnya · cache lama" : st.cached ? "cache 15 mnt" : ""}</span>
           </div>
         </div>
       )}
       {st.s === "locked" && (
-        <div className="mt-3 rounded-md border border-[#D9B44A]/40 bg-[#D9B44A]/10 p-3 text-xs text-[#D9B44A]">
-          🔒 Bedah AI adalah fitur Pro — aktifkan Pro di menu tarik atas untuk membuka.
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-md border border-[#D9B44A]/40 bg-[#D9B44A]/10 p-3 text-xs text-[#D9B44A]">
+          <span>🔒 Bedah AI adalah fitur Pro.</span>
+          {onUnlockPro && (
+            <button
+              type="button"
+              onClick={onUnlockPro}
+              className="rounded-md bg-[#96E75B] px-3 py-1.5 font-bold text-[#070807] transition-colors hover:bg-[#B4F57E]"
+            >
+              AKTIFKAN PRO
+            </button>
+          )}
         </div>
       )}
       {st.s === "noai" && (

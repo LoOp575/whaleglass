@@ -51,13 +51,17 @@ interface PumpMeta {
 export default function PumpRate({
   onOpen,
   onUnlockPro,
+  pro,
 }: {
   onOpen: (sym: string) => void;
   onUnlockPro: () => void;
+  pro: boolean;
 }) {
   const [rows, setRows] = useState<PumpRow[]>([]);
   const [meta, setMeta] = useState<PumpMeta | null>(null);
   const [struk, setStruk] = useState<string | null>(null);
+  const [loadState, setLoadState] = useState<"loading" | "ok" | "error">("loading");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -68,7 +72,10 @@ export default function PumpRate({
         if (!alive) return;
         setRows(d.rows || []);
         setMeta(d.meta || null);
-      } catch { /* ignore */ }
+        setLoadState("ok");
+      } catch {
+        if (alive) setLoadState((prev) => (prev === "ok" ? prev : "error"));
+      }
     };
     track("pricing_view", "pump-rate");
     load();
@@ -77,7 +84,7 @@ export default function PumpRate({
       alive = false;
       clearInterval(t);
     };
-  }, []);
+  }, [reloadKey]);
 
   const ep = meta?.episodes;
 
@@ -90,9 +97,11 @@ export default function PumpRate({
             ⚡ MENU BARU
           </Badge>
           <span className="text-sm font-bold text-[#F2F5F2]">Pump Rate</span>
-          <span className="ml-auto text-[9px] text-[#5A625A]">rumus: MFI14 + volume · TF 15m</span>
+          <span className="ml-auto text-[10px] text-[#7E887E]">rumus: MFI14 + volume · TF 15m</span>
         </div>
-        <p className="mt-2 text-sm text-[#C9CEC6] leading-relaxed">
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs font-semibold text-[#8A928A]">Rumus tiga langkah &amp; hasil replay (beserta keterbatasannya)</summary>
+          <p className="mt-2 font-sans text-sm text-[#C9CEC6] leading-relaxed">
           Radar pemicu yang beda rumus dari Catcher/Gate: menangkap koin{" "}
           <b className="text-[#96E75B]">oversold yang diam lalu meledak</b> — tiga langkah wajib
           berurutan di TF 15m:
@@ -117,16 +126,20 @@ export default function PumpRate({
             </div>
           </div>
         </div>
-        <div className="mt-3 text-[11px] leading-relaxed text-[#6A726A]">
+        <div className="mt-3 text-[11px] leading-relaxed text-[#7E887E]">
           Hasil replay 86 hari (50 pair USDT terliquid, 391.139 candle baseline, 08 Apr–25 Okt 2026):{" "}
           <b className="text-[#C9CEC6]">32 alert</b> (0.4/hari) · 2 jam setelah alert{" "}
           <b className="text-[#96E75B]">21.9% menyentuh +3%</b> (3.71× lebih sering dari koin
-          sembarang) · <b className="text-[#96E75B]">12.5% menyentuh +5%</b> (6.0×) · konsisten di
-          semua periode (16.7 / 25.0 / 25.0%). Catatan jujur: median harga 2 jam kemudian{" "}
+          sembarang) · <b className="text-[#96E75B]">12.5% menyentuh +5%</b> (6.0×) · arahnya serupa di
+          tiga sub-periode (16.7 / 25.0 / 25.0%). Keterbatasan replay: data spot (feed live memakai
+          futures), 50 pair terliquid saat ini, threshold dipilih dari sampel yang sama (in-sample),
+          dan deteksi live bisa tiba sampai ±90 menit setelah candle bakar — jadi angka replay adalah
+          batas atas yang optimistis, bukan janji. Catatan jujur: median harga 2 jam kemudian{" "}
           <b className="text-[#F2555A]">−0.32%</b> — spike sering retrace, ini radar buat buka chart
           cepat, bukan tombol auto-buy.
         </div>
-        <div className="mt-2 text-[11px] text-[#6A726A]">
+        </details>
+        <div className="mt-2 text-[11px] text-[#7E887E]">
           Watchlist {meta?.watchlist ?? "…"} token ·{" "}
           {ep ? `${ep.alive} episode hidup · ${ep.survived} survived · ${ep.eliminated} dieliminasi (48j) · ` : ""}
           auto-refresh 20 dtk
@@ -135,14 +148,14 @@ export default function PumpRate({
 
       {/* feed */}
       <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] overflow-hidden">
-        <div className="max-h-[480px] overflow-y-auto wg-scroll">
-          <table className="w-full text-sm">
+        <div className="max-h-[480px] overflow-y-auto overflow-x-auto wg-scroll">
+          <table className="w-full min-w-[720px] text-sm">
             <thead className="sticky top-0 bg-[#0B0D0B] z-10">
               <tr className="text-left text-[10px] tracking-[0.12em] text-[#8A928A]">
                 <th className="py-2.5 px-3 font-medium">TOKEN</th>
                 <th className="py-2.5 px-3 font-medium text-right text-[#96E75B]/80">BAKAR 15M</th>
                 <th className="py-2.5 px-3 font-medium text-right">💵 MFI</th>
-                <th className="py-2.5 px-3 font-medium text-right text-[#E7C75B]/80">HARGA ALERT</th>
+                <th className="py-2.5 px-3 font-medium text-right text-[#E7C75B]/80">HARGA DETEKSI</th>
                 <th className="py-2.5 px-3 font-medium text-right">SEJAK ALERT</th>
                 <th className="py-2.5 px-3 font-medium text-right hidden md:table-cell">VOL 24J</th>
                 <th className="py-2.5 px-3 font-medium text-right">TERTANGKAP</th>
@@ -150,7 +163,24 @@ export default function PumpRate({
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 && (
+              {rows.length === 0 && loadState === "loading" && (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-[#8A928A] text-sm">
+                    Memuat sinyal…
+                  </td>
+                </tr>
+              )}
+              {rows.length === 0 && loadState === "error" && (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-[#8A928A] text-sm">
+                    Gagal memuat sinyal.{" "}
+                    <button type="button" onClick={() => { setLoadState("loading"); setReloadKey((k) => k + 1); }} className="underline text-[#96E75B] underline-offset-4">
+                      Coba lagi
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {rows.length === 0 && loadState === "ok" && (
                 <tr>
                   <td colSpan={8} className="py-10 text-center text-[#8A928A] text-sm">
                     Belum ada candle bakar tertangkap. Pola ini butuh tiga syarat berurutan —{" "}
@@ -166,7 +196,7 @@ export default function PumpRate({
                 <tr
                   key={key}
                   onClick={() => {
-                    if (r.fresh) {
+                    if (r.fresh && !pro) {
                       track("unlock_click", "rate-row@pump-rate");
                       onUnlockPro();
                     } else {
@@ -176,7 +206,22 @@ export default function PumpRate({
                   className="border-t border-[#1A1E1A] hover:bg-[#141814] cursor-pointer transition-colors"
                 >
                   <td className="py-2.5 px-3 font-semibold font-mono text-[#F2F5F2]">
-                    {r.symbol}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (r.fresh && !pro) {
+                          track("unlock_click", "rate-row@pump-rate");
+                          onUnlockPro();
+                        } else {
+                          onOpen(r.symbol);
+                        }
+                      }}
+                      className="font-semibold text-[#F2F5F2] underline-offset-4 hover:text-[#96E75B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#96E75B]"
+                      aria-label={r.fresh && !pro ? `Sinyal ${r.symbol} khusus Pro — buka penawaran Pro` : `Buka token ${r.symbol}`}
+                    >
+                      {r.symbol}
+                    </button>
                     {r.state === "survived" && (
                       <Badge
                         className="ml-2 border border-[#E7C75B]/60 bg-transparent text-[#E7C75B] hover:bg-[#E7C75B]/10 font-bold text-[10px]"
@@ -187,7 +232,7 @@ export default function PumpRate({
                     )}
                     {r.fresh && (
                       <Badge className="ml-2 bg-[#96E75B] text-[#070807] hover:bg-[#96E75B] font-bold text-[10px]">
-                        PRO · BARU
+                        {pro ? "BARU" : "PRO · BARU"}
                       </Badge>
                     )}
                   </td>
@@ -199,13 +244,13 @@ export default function PumpRate({
                   </td>
                   <td
                     className="py-2.5 px-3 text-right tabular-nums text-[#E7C75B]"
-                    title="Harga close candle bakar saat alert tertangkap"
+                    title="Harga pasar saat scanner mendeteksi sinyal (bukan close candle bakar) — semua pengukuran sejak-alert memakai harga ini"
                   >
                     {fmtPrice(r.price)}
                   </td>
                   <td className="py-2 px-3 text-right tabular-nums">
                     {r.sincePct === null || r.sincePct === undefined ? (
-                      <span className="text-[11px] text-[#6A726A] font-normal">—</span>
+                      <span className="text-[11px] text-[#7E887E] font-normal">—</span>
                     ) : (
                       <>
                         <div
@@ -216,11 +261,11 @@ export default function PumpRate({
                           {r.sincePct >= 0 ? "+" : ""}
                           {r.sincePct.toFixed(2)}%
                         </div>
-                        <div className="text-[9px] leading-tight">
+                        <div className="text-[10px] leading-tight">
                           {r.nowPrice != null ? (
                             <>
                               <span className="text-[#E7C75B]">{fmtPrice(r.price)}</span>
-                              <span className="text-[#6A726A]"> → </span>
+                              <span className="text-[#7E887E]"> → </span>
                               <span className="text-[#C9CEC6]">{fmtPrice(r.nowPrice)}</span>
                             </>
                           ) : (
@@ -233,7 +278,7 @@ export default function PumpRate({
                   <td className="py-2.5 px-3 text-right tabular-nums text-[#C9CEC6] hidden md:table-cell" title="Volume 24 jam koin (USD quote)">
                     {r.vol24 != null ? fmtUsd(r.vol24) : "—"}
                   </td>
-                  <td className="py-2.5 px-3 text-right text-[11px] text-[#6A726A]">
+                  <td className="py-2.5 px-3 text-right text-[11px] text-[#7E887E]">
                     {r.fresh ? timeAgo(r.ts).replace(" lalu", "") : timeAgo(r.ts)}
                   </td>
                   <td className="py-2.5 px-3 text-right">
@@ -243,12 +288,12 @@ export default function PumpRate({
                         setStruk(open ? null : key);
                         if (!open) track("receipt_open", `rate@${r.symbol}`);
                       }}
-                      className={`rounded border px-1.5 py-0.5 text-[10px] transition-colors ${
+                      className={`rounded border px-2.5 py-1.5 text-[11px] transition-colors ${
                         open
                           ? "border-[#96E75B]/60 bg-[#96E75B]/10 text-[#96E75B]"
                           : "border-[#2A302A] text-[#8A928A] hover:border-[#96E75B]/50 hover:text-[#96E75B]"
                       }`}
-                      title="Struk: harga sejak sinyal, puncak, WIN/MISS"
+                      title="Struk: harga sejak sinyal, puncak searah, dan status target"
                     >
                       🧾
                     </button>
@@ -259,7 +304,7 @@ export default function PumpRate({
                     <td colSpan={8} className="px-3 py-2">
                       <div className="mb-1.5 text-[10px] text-[#8A928A]">
                         💵 MFI saat kondisi terpicu:{" "}
-                        <b className={r.mfiBorn != null ? (r.mfiBorn >= 55 ? "text-[#96E75B]" : r.mfiBorn >= 45 ? "text-[#E7C75B]" : "text-[#F2555A]") : "text-[#5A625A]"}>
+                        <b className={r.mfiBorn != null ? "text-[#C9CEC6]" : "text-[#7E887E]"}>
                           {r.mfiBorn != null ? `${r.mfiBorn.toFixed(0)} (oversold <30)` : "n/a"}
                         </b>
                         {" · "}MFI sekarang: {r.mfi != null ? r.mfi.toFixed(0) : "n/a"} — pengamat, belum jadi hakim

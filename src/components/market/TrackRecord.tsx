@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useState } from "react";
-import Receipt from "./Receipt";
+import Receipt, { type ReceiptData } from "./Receipt";
 import { timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
 
@@ -47,6 +47,18 @@ interface RecentItem {
   risePct?: number;
   source?: string;
   type?: string;
+  receipt?: ReceiptData | null;
+}
+
+/** Interval kepercayaan Wilson 95% untuk proporsi wins/n. */
+function wilson(wins: number, n: number): [number, number] | null {
+  if (n <= 0) return null;
+  const z = 1.96;
+  const phat = wins / n;
+  const denom = 1 + (z * z) / n;
+  const center = (phat + (z * z) / (2 * n)) / denom;
+  const half = (z * Math.sqrt((phat * (1 - phat)) / n + (z * z) / (4 * n * n))) / denom;
+  return [Math.max(0, (center - half) * 100), Math.min(100, (center + half) * 100)];
 }
 
 const GROUP_META: Record<string, { label: string; accent: string; desc: string }> = {
@@ -78,13 +90,16 @@ const GROUP_META: Record<string, { label: string; accent: string; desc: string }
 };
 
 function GroupCard({ g, meta }: { g: GroupStat; meta: { label: string; accent: string; desc: string } }) {
+  const n = g.resolved ?? g.total;
+  const ci = wilson(g.wins, n);
+  const lowSample = n > 0 && n < 30;
   return (
     <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-4">
       <div className="flex items-center gap-2">
         <span className="text-[11px] font-bold tracking-[0.14em]" style={{ color: meta.accent }}>
           {meta.label}
         </span>
-        <span className="ml-auto text-[10px] text-[#5A625A]">{g.resolved ?? g.total} struk resolved</span>
+        <span className="ml-auto text-[10px] text-[#7E887E]">{g.resolved ?? g.total} struk resolved</span>
       </div>
       <div className="mt-3 flex items-end gap-2">
         <span className="text-4xl font-bold tabular-nums leading-none" style={{ color: meta.accent }}>
@@ -92,40 +107,46 @@ function GroupCard({ g, meta }: { g: GroupStat; meta: { label: string; accent: s
         </span>
         <span className="pb-0.5 text-[10px] text-[#8A928A]">
           sentuh target{g.total ? ` · ${g.wins}/${g.total}` : ""}
+          {ci ? ` · KI95% ${ci[0].toFixed(0)}–${ci[1].toFixed(0)}%` : ""}
         </span>
       </div>
-      <p className="mt-2 text-[10px] leading-relaxed text-[#6A726A]">{meta.desc}</p>
+      {lowSample && (
+        <div className="mt-2 inline-block rounded border border-[#E0A23A]/40 bg-[#E0A23A]/10 px-2 py-0.5 text-[10px] font-semibold text-[#E0A23A]">
+          Sampel kecil (n={n}) — belum konklusif
+        </div>
+      )}
+      <p className="mt-2 text-[10px] leading-relaxed text-[#7E887E]">{meta.desc}</p>
       <div className="mt-3 grid grid-cols-2 gap-2 text-[10px]">
         <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
-          <div className="text-[#5A625A]">median puncak searah</div>
+          <div className="text-[#7E887E]">median puncak searah</div>
           <div className="tabular-nums font-bold text-[#F2F5F2]">
             {g.medPeakPct != null ? `${g.medPeakPct >= 0 ? "+" : ""}${g.medPeakPct.toFixed(1)}%` : "—"}
           </div>
         </div>
         <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
-          <div className="text-[#5A625A]">median lawan arah</div>
+          <div className="text-[#7E887E]">median lawan arah</div>
           <div className="tabular-nums font-bold text-[#F2555A]">
             {g.medMaePct != null ? `-${g.medMaePct.toFixed(1)}%` : "—"}
           </div>
         </div>
         <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
-          <div className="text-[#5A625A]">median akhir 24j</div>
+          <div className="text-[#7E887E]">median akhir 24j</div>
           <div className="tabular-nums font-bold text-[#F2F5F2]">
             {g.medFinalPct != null ? `${g.medFinalPct >= 0 ? "+" : ""}${g.medFinalPct.toFixed(1)}%` : "—"}
           </div>
         </div>
         <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
-          <div className="text-[#5A625A]">median ke target</div>
+          <div className="text-[#7E887E]">median ke target</div>
           <div className="tabular-nums font-bold text-[#F2F5F2]">{g.medWinHours != null ? `${g.medWinHours} jam` : "—"}</div>
         </div>
         <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
-          <div className="text-[#5A625A]">puncak terbaik</div>
+          <div className="text-[#7E887E]">puncak terbaik</div>
           <div className="tabular-nums font-bold text-[#96E75B]">
             {g.best ? `${g.best.symbol.replace("USDT", "")} ${g.best.pct >= 0 ? "+" : ""}${g.best.pct.toFixed(1)}%` : "—"}
           </div>
         </div>
         <div className="rounded border border-[#1E231E] bg-[#0B0D0B] px-2 py-1.5">
-          <div className="text-[#5A625A]">puncak searah terendah</div>
+          <div className="text-[#7E887E]">puncak searah terendah</div>
           <div className="tabular-nums font-bold text-[#F2555A]">
             {g.worst ? `${g.worst.symbol.replace("USDT", "")} ${g.worst.pct.toFixed(1)}%` : "—"}
           </div>
@@ -172,7 +193,7 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
           tersentuh. Angka di bawah murni dari kline asli — <b>alert yang tidak mencapai target tetap tampil</b>, tidak ada
           cherry-picking. Struk individual bisa dibuka dari ikon 🧾 di Pump Catcher &amp; panel alert.
         </p>
-        <div className="mt-2 text-[11px] text-[#6A726A]">
+        <div className="mt-2 text-[11px] text-[#7E887E]">
           Window {sb?.windowDays ?? 7} hari · {sb?.resolvedTotal ?? 0} struk resolved · scoreboard backfill bertahap
           via cron · auto-refresh 30 dtk
         </div>
@@ -200,13 +221,13 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
             <span className="text-[11px] font-bold tracking-[0.14em] text-[#F2F5F2]">
               RINCIAN PER TIPE ALERT
             </span>
-            <span className="text-[10px] text-[#5A625A]">
+            <span className="text-[10px] text-[#7E887E]">
               sampel kecil belum cukup untuk klaim akurasi
             </span>
           </div>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-[11px]">
-              <thead className="text-[#5A625A]">
+              <thead className="text-[#7E887E]">
                 <tr>
                   <th className="py-1 pr-3 font-medium">Tipe</th>
                   <th className="py-1 pr-3 font-medium">Resolved</th>
@@ -244,10 +265,10 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
       <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-4">
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-bold tracking-[0.14em] text-[#F2F5F2]">🧾 STRUK TERBARU</span>
-          <span className="text-[10px] text-[#5A625A]">· maksimal 12, klik simbol untuk buka chart</span>
+          <span className="text-[10px] text-[#7E887E]">· maksimal 12, klik simbol untuk buka chart</span>
         </div>
         {recent.length === 0 ? (
-          <p className="mt-3 text-[11px] text-[#5A625A]">
+          <p className="mt-3 text-[11px] text-[#7E887E]">
             Belum ada struk terhitung. Scoreboard mengisi sendiri: begitu alert mengalir dan window 24 jam selesai
             (atau cron berjalan), struk direkonstruksi otomatis dan muncul di sini.
           </p>
@@ -270,10 +291,10 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
                       ? `${it.source === "rate" ? "PUMP RATE" : it.source === "gate" ? "PUMP GATE" : "PUMP CATCHER"} +${it.risePct?.toFixed(1) ?? "?"}%`
                       : `${(it.type ?? "alert").replaceAll("_", " ").toUpperCase()} · ${it.side === "short" ? "SHORT" : "LONG"}`}
                   </span>
-                  <span className="text-[#5A625A]">alert @ {it.refPrice}</span>
-                  <span className="ml-auto text-[#5A625A]">{timeAgo(it.ts)}</span>
+                  <span className="text-[#7E887E]">alert @ {it.refPrice}</span>
+                  <span className="ml-auto text-[#7E887E]">{timeAgo(it.ts)}</span>
                 </div>
-                <Receipt kind={it.kind} id={it.id} symbol={it.symbol} price={it.refPrice} ts={it.ts} side={it.side} heightPx={56} />
+                <Receipt kind={it.kind} id={it.id} symbol={it.symbol} price={it.refPrice} ts={it.ts} side={it.side} heightPx={56} prefetched={it.receipt ?? null} />
               </div>
             ))}
           </div>

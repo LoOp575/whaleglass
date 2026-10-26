@@ -144,3 +144,17 @@
   to { filter: blur(6px); opacity: 1; }
 }
 .wg-fake { animation: wg-blur-in 0.6s ease; filter: blur(6px); user-select: none; pointer-events: none; }
+
+/* Hormati preferensi gerak minimal: matikan denyut & animasi dekoratif. */
+@media (prefers-reduced-motion: reduce) {
+  .wg-live-dot,
+  .wg-fake {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

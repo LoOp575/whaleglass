@@ -59,13 +59,13 @@ function buildTimeline(
     for (let i = 1; i < rows.length; i++) {
       const prev = rows[i - 1].longPct;
       const cur = rows[i].longPct;
-      if (prev < 50 && cur >= 50) evts.push({ t: rows[i].ts, text: `${who} turned long.` });
-      else if (prev >= 50 && cur < 50) evts.push({ t: rows[i].ts, text: `${who} turned short.` });
-      else if (prev < cur - 12) evts.push({ t: rows[i].ts, text: `${who} added longs sharply.` });
-      else if (prev > cur + 12) evts.push({ t: rows[i].ts, text: `${who} cut longs sharply.` });
+      if (prev < 50 && cur >= 50) evts.push({ t: rows[i].ts, text: `${who} berbalik long.` });
+      else if (prev >= 50 && cur < 50) evts.push({ t: rows[i].ts, text: `${who} berbalik short.` });
+      else if (prev < cur - 12) evts.push({ t: rows[i].ts, text: `${who} menambah long tajam.` });
+      else if (prev > cur + 12) evts.push({ t: rows[i].ts, text: `${who} memangkas long tajam.` });
     }
   };
-  scan(whale, "Whales");
+  scan(whale, "Whale");
   scan(crowd, "Crowd");
   return evts.sort((a, b) => b.t - a.t).slice(0, 12);
 }
@@ -99,7 +99,9 @@ async function dbHistories(sym: string) {
         shortPct: 100 - r.cr,
         longShortRatio: ratio(r.cr),
       })),
-      oi: picked.map((r) => ({ ts: r.ts, oi: r.oi, notional: 0 })),
+      // Snapshot menyimpan OI dalam satuan base + harga saat itu — notional
+      // USD direkonstruksi dari keduanya (sebelumnya 0 → chart datar).
+      oi: picked.map((r) => ({ ts: r.ts, oi: r.oi, notional: r.oi * r.price })),
     };
   } catch {
     return { whale: [], crowd: [], oi: [] };

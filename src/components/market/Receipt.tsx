@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { fmtPrice } from "@/lib/market/format";
 
-interface ReceiptData {
+export interface ReceiptData {
   kind: "pump" | "whale";
   symbol: string;
   side: "long" | "short";
@@ -41,6 +41,7 @@ export default function Receipt({
   ts,
   side,
   heightPx = 76,
+  prefetched,
 }: {
   kind: "pump" | "whale";
   id?: string;
@@ -49,18 +50,23 @@ export default function Receipt({
   ts: number;
   side?: string;
   heightPx?: number;
+  /** Struk yang sudah ikut terkirim dari API induk — hindari fetch ganda. */
+  prefetched?: ReceiptData | null;
 }) {
+  const [nonce, setNonce] = useState(0);
+  const requestKey = `${kind}|${id ?? ""}|${symbol}|${price}|${ts}|${side ?? ""}|${nonce}`;
   const [result, setResult] = useState<{
     key: string;
     state: "ok" | "unavail";
     data: ReceiptData | null;
-  } | null>(null);
-  const [nonce, setNonce] = useState(0);
-  const requestKey = `${kind}|${id ?? ""}|${symbol}|${price}|${ts}|${side ?? ""}|${nonce}`;
+  } | null>(() =>
+    prefetched?.series?.length ? { key: requestKey, state: "ok", data: prefetched } : null
+  );
   const state = result?.key === requestKey ? result.state : "loading";
   const data = result?.key === requestKey ? result.data : null;
 
   useEffect(() => {
+    if (prefetched?.series?.length) return; // sudah punya struk dari API induk
     let alive = true;
     const qs =
       id && !id.startsWith("demo")
@@ -82,18 +88,18 @@ export default function Receipt({
     return () => {
       alive = false;
     };
-  }, [kind, id, symbol, price, ts, side, requestKey]);
+  }, [kind, id, symbol, price, ts, side, requestKey, prefetched]);
 
   if (state === "loading") {
     return (
-      <div className="rounded-md border border-[#1E231E] bg-[#0B0D0B] px-3 py-2 text-[10px] text-[#5A625A]">
+      <div className="rounded-md border border-[#1E231E] bg-[#0B0D0B] px-3 py-2 text-[10px] text-[#7E887E]">
         🧾 merakit struk… (kline 5m sejak alert)
       </div>
     );
   }
   if (state === "unavail" || !data) {
     return (
-      <div className="flex items-center gap-2 rounded-md border border-[#1E231E] bg-[#0B0D0B] px-3 py-2 text-[10px] text-[#5A625A]">
+      <div className="flex items-center gap-2 rounded-md border border-[#1E231E] bg-[#0B0D0B] px-3 py-2 text-[10px] text-[#7E887E]">
         <span>🧾 struk belum tersedia — kline tidak terjangkau (rate-limit/egress).</span>
         <button
           onClick={() => setNonce((n) => n + 1)}
@@ -121,7 +127,10 @@ export default function Receipt({
   const xOf = (t: number) => ((t - t0) / (t1 - t0)) * W;
 
   const pts = data.series.map(([t, v]) => `${xOf(t).toFixed(2)},${yOf(v).toFixed(2)}`);
-  const lineColor = data.pnlPct >= 0 ? "#96E75B" : "#F2555A";
+  // Warna garis mengikuti hasil SEARAH sinyal: short yang berhasil (harga
+  // turun) harus hijau, bukan merah seperti warna pergerakan harga mentah.
+  const dirPnlPct = data.side === "short" ? -data.pnlPct : data.pnlPct;
+  const lineColor = dirPnlPct >= 0 ? "#96E75B" : "#F2555A";
   const refY = yOf(data.refPrice);
   const peakX = Math.min(100, Math.max(0, xOf(data.peakTs)));
   const peakY = yOf(data.peak);
@@ -133,14 +142,14 @@ export default function Receipt({
   return (
     <div className="rounded-md border border-[#1E231E] bg-[#0B0D0B] overflow-hidden">
       {/* header badges */}
-      <div className="flex items-center gap-2 px-3 pt-2 text-[10px]">
+      <div className="flex flex-wrap items-center gap-2 px-3 pt-2 text-[10px]">
         <span className="rounded bg-[#E7C75B]/15 px-1.5 py-0.5 font-bold text-[#E7C75B]">🧾 STRUK</span>
         {data.status === "running" ? (
           <span className="flex items-center gap-1 text-[#E7C75B]">
             <span className="wg-live-dot" /> LIVE · window 24 jam
           </span>
         ) : (
-          <span className="text-[#5A625A]">RESOLVED · 24 jam selesai</span>
+          <span className="text-[#7E887E]">RESOLVED · 24 jam selesai</span>
         )}
         <span
           className={`ml-auto rounded px-1.5 py-0.5 font-bold ${
@@ -202,6 +211,11 @@ export default function Receipt({
           style={{ left: `${lastX}%`, top: `${(lastY / H) * 100}%` }}
           title="harga terakhir"
         />
+        <span
+          className="absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#96E75B] ring-2 ring-[#96E75B]/25"
+          style={{ left: `${peakX}%`, top: `${(peakY / H) * 100}%` }}
+          title={`puncak ${fmtPrice(data.peak)}`}
+        />
         {data.win && (
           <span
             className="absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E7C75B] ring-2 ring-[#E7C75B]/30"
@@ -212,7 +226,7 @@ export default function Receipt({
       </div>
 
       {/* footer */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-[#1E231E] px-3 py-1.5 text-[9px] text-[#8A928A]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-[#1E231E] px-3 py-1.5 text-[10px] text-[#8A928A]">
         <span>
           puncak <b className="text-[#96E75B]">{fmtPrice(data.peak)}</b> ({data.peakPct >= 0 ? "+" : ""}
           {data.peakPct.toFixed(2)}%)
