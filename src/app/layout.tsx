@@ -1,19 +1,11 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 
-const mono = JetBrains_Mono({
-  variable: "--font-mono",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-});
-
-const grotesk = Space_Grotesk({
-  variable: "--font-grotesk",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
+// Font: system stack (didefinisikan di globals.css :root sebagai --font-mono /
+// --font-grotesk). Sengaja TANPA next/font/google: itu mem-fetch font dari
+// Google saat build, jadi build gagal total di jaringan terbatas/offline.
+// Nuansa terminal tetap sama (ui-monospace dkk.), build jadi network-free.
 
 export const metadata: Metadata = {
   title: "WhaleGlass | Uji Coba Smart Money Tracker Binance Futures",
@@ -31,7 +23,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id" suppressHydrationWarning>
-      <body className={`${mono.variable} ${grotesk.variable} antialiased`}>
+      <body className="antialiased">
         {children}
         <Toaster />
       </body>
