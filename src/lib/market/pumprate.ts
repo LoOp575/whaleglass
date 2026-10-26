@@ -32,7 +32,7 @@
 import { db } from "@/lib/db";
 import type { Kline } from "./binance";
 import { canBorn, bornEpisode } from "./episode";
-import { pushPump, store } from "./store";
+import { pushPump, removePump, store } from "./store";
 import { mfiShadowLog } from "./mfi";
 import { tgQueueRate } from "./telegram";
 
@@ -246,9 +246,9 @@ export async function pumprateStep(
     }
     const row = await db.pumpSignal.create({ data: sig }).catch(() => null);
     if (!row) {
-      // DB gagal — JANGAN tandai fired: candle masih di window 90 mnt,
-      // scan berikutnya wajib retry candle yang sama (sebelumnya candle
-      // gugur permanen cuma karena 1x DB hiccup).
+      // DB gagal — cabut ghost memory dan JANGAN tandai fired: candle masih
+      // di window 90 mnt, scan berikutnya wajib retry candle yang sama.
+      removePump(sig);
       return false;
     }
     const born = await bornEpisode({
@@ -262,8 +262,9 @@ export async function pumprateStep(
     }).catch(() => false);
     st.fired.set(symbol, d.time);
     if (!born) {
-      // instance lain menang INSERT → hapus sinyal duplikat (pola scanner)
+      // instance lain menang INSERT → hapus sinyal duplikat dari DB + memory
       await db.pumpSignal.delete({ where: { id: row.id } }).catch(() => {});
+      removePump(sig);
       return false;
     }
 

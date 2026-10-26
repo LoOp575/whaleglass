@@ -30,6 +30,7 @@ export interface ReceiptData {
   peakTs: number;
   peakPct: number; // (peak - ref) / ref * 100
   trough: number;
+  troughTs?: number;
   troughPct: number;
   last: number; // harga terakhir dalam window
   pnlPct: number; // (last - ref) / ref * 100
@@ -51,6 +52,7 @@ const RETAIN_SEC = 7 * 24 * 3600; // scoreboard memakai 7 hari terakhir
 const RUNNING_TTL_MS = 2 * 60_000; // refresh struk running maks tiap 2 menit
 const ERR_TTL_MS = 60 * 60_000; // kegagalan kline dicoba lagi setelah 1 jam
 const MAX_POINTS = 96;
+const EVALUATION_VERSION = 3;
 
 export function thresholdFor(kind: ReceiptKind): number {
   return kind === "pump" ? 5 : 3;
@@ -85,6 +87,7 @@ export async function computeReceipt(input: ComputeInput): Promise<ReceiptData> 
   let peak = -Infinity;
   let peakTs = ts;
   let trough = Infinity;
+  let troughTs = ts;
   let winTs: number | null = null;
   let stopTs: number | null = null;
   let firstHit: ReceiptData["firstHit"] = null;
@@ -96,7 +99,10 @@ export async function computeReceipt(input: ComputeInput): Promise<ReceiptData> 
       peak = k.high;
       peakTs = k.time;
     }
-    if (k.low < trough) trough = k.low;
+    if (k.low < trough) {
+      trough = k.low;
+      troughTs = k.time;
+    }
 
     const favorable = side === "long" ? k.high >= winLevel : k.low <= loseLevel;
     const adverse = side === "long" ? k.low <= loseLevel : k.high >= winLevel;
@@ -139,6 +145,7 @@ export async function computeReceipt(input: ComputeInput): Promise<ReceiptData> 
     peakTs,
     peakPct: Math.round(pct(peak) * 100) / 100,
     trough,
+    troughTs,
     troughPct: Math.round(pct(trough) * 100) / 100,
     last,
     pnlPct: Math.round(pct(last) * 100) / 100,
@@ -152,7 +159,7 @@ export async function computeReceipt(input: ComputeInput): Promise<ReceiptData> 
     maePct:
       Math.round(Math.max(0, side === "short" ? pct(peak) : -pct(trough)) * 100) / 100,
     finalDirPct: Math.round((side === "short" ? -pct(last) : pct(last)) * 100) / 100,
-    evaluationVersion: 2,
+    evaluationVersion: EVALUATION_VERSION,
     computedAt: Date.now(),
   };
 }
@@ -184,6 +191,49 @@ function isErr(v: OutcomeLike | null): boolean {
 function freshEnough(v: ReceiptData): boolean {
   if (v.status === "resolved") return true;
   return Date.now() - v.computedAt < RUNNING_TTL_MS;
+}
+
+/**
+ * Optimistic persistence: hanya timpa outcome bila isinya masih persis
+ * seperti yang dibaca sebelum komputasi dimulai. Instance lain yang sudah
+ * menulis hasil lebih baru/resolved tidak boleh dikalahkan proses lambat.
+ */
+async function persistOutcome(
+  kind: ReceiptKind,
+  id: string,
+  expectedOutcome: string,
+  nextOutcome: string
+): Promise<boolean> {
+  try {
+    const result =
+      kind === "pump"
+        ? await db.pumpSignal.updateMany({
+            where: { id, outcome: expectedOutcome },
+            data: { outcome: nextOutcome },
+          })
+        : await db.alert.updateMany({
+            where: { id, outcome: expectedOutcome },
+            data: { outcome: nextOutcome },
+          });
+    return result.count > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function latestOutcome(
+  kind: ReceiptKind,
+  id: string
+): Promise<(ReceiptData & OutcomeLike) | null> {
+  try {
+    const row =
+      kind === "pump"
+        ? await db.pumpSignal.findUnique({ where: { id }, select: { outcome: true } })
+        : await db.alert.findUnique({ where: { id }, select: { outcome: true } });
+    return row ? parseOutcome(row.outcome) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -236,7 +286,7 @@ export async function receiptForRow(
     !isErr(cached) &&
     freshEnough(cached as ReceiptData) &&
     (cached as ReceiptData).ts === evalTs &&
-    (cached as ReceiptData).evaluationVersion === 2
+    (cached as ReceiptData).evaluationVersion === EVALUATION_VERSION
   ) {
     return cached as ReceiptData;
   }
@@ -257,10 +307,18 @@ export async function receiptForRow(
       ts: evalTs,
     });
     const json = JSON.stringify(r);
-    if (kind === "pump") {
-      await db.pumpSignal.update({ where: { id: row.id }, data: { outcome: json } }).catch(() => {});
-    } else {
-      await db.alert.update({ where: { id: row.id }, data: { outcome: json } }).catch(() => {});
+    const persisted = await persistOutcome(kind, row.id, row.outcome, json);
+    if (!persisted) {
+      const latest = await latestOutcome(kind, row.id);
+      if (
+        latest &&
+        !isErr(latest) &&
+        latest.evaluationVersion === EVALUATION_VERSION &&
+        latest.ts === evalTs &&
+        (latest.status === "resolved" || latest.computedAt >= r.computedAt)
+      ) {
+        return latest as ReceiptData;
+      }
     }
     return r;
   } catch {
@@ -269,11 +327,7 @@ export async function receiptForRow(
     if (cached && !isErr(cached)) return cached as ReceiptData;
     if (now - evalTs >= WINDOW_SEC) {
       const errJson = JSON.stringify({ err: 1, computedAt: Date.now() });
-      if (kind === "pump") {
-        await db.pumpSignal.update({ where: { id: row.id }, data: { outcome: errJson } }).catch(() => {});
-      } else {
-        await db.alert.update({ where: { id: row.id }, data: { outcome: errJson } }).catch(() => {});
-      }
+      await persistOutcome(kind, row.id, row.outcome, errJson);
       return { err: 1 };
     }
     throw new Error("klines_unavailable");
@@ -297,7 +351,7 @@ export async function backfillStep(n = 8): Promise<number> {
           {
             AND: [
               { outcome: { contains: '"status":"resolved"' } },
-              { NOT: { outcome: { contains: '"evaluationVersion":2' } } },
+              { NOT: { outcome: { contains: '"evaluationVersion":3' } } },
             ],
           },
         ],
@@ -326,7 +380,7 @@ export async function backfillStep(n = 8): Promise<number> {
           {
             AND: [
               { outcome: { contains: '"status":"resolved"' } },
-              { NOT: { outcome: { contains: '"evaluationVersion":2' } } },
+              { NOT: { outcome: { contains: '"evaluationVersion":3' } } },
             ],
           },
         ],

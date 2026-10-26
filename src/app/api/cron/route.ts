@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { after } from "next/server";
 import { tickChain } from "@/lib/market/scanner";
 import { backfillStep } from "@/lib/market/receipt";
 import { store } from "@/lib/market/store";
 import { bannedUntil, isBanned } from "@/lib/market/binance";
+import { cronSecretConfigured, verifyCronSecret } from "@/lib/market/pro";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,8 +16,21 @@ export const maxDuration = 60;
  * jalan via after() dalam batas maxDuration: satu panggilan tetap memajukan
  * ronda walaupun pemanggil berikutnya bolong (Task 37).
  * Sekalian backfill struk (receipt) untuk scoreboard track record.
+ *
+ * Keamanan transisi: tanpa WG_CRON_SECRET endpoint mempertahankan perilaku
+ * lama. Setelah secret yang sama dipasang di server dan pemanggil cron,
+ * Authorization: Bearer <secret> atau x-cron-secret menjadi wajib.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (
+    cronSecretConfigured() &&
+    !verifyCronSecret(
+      req.headers.get("authorization") ?? req.headers.get("x-cron-secret")
+    )
+  ) {
+    return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  }
+
   const st = store();
   try {
     after(() => tickChain(3).catch(() => {}));

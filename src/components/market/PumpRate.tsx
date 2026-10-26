@@ -16,6 +16,7 @@ import Receipt from "./Receipt";
 import MfiCell from "./MfiCell";
 import { fmtPrice, fmtUsd, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
+import { usePolling } from "./usePolling";
 
 interface PumpRow {
   id: string;
@@ -44,7 +45,10 @@ interface PumpMeta {
   source: string;
   threshold: number;
   scanned: number;
+  scannedWindowSec?: number;
   watchlist: number;
+  updated?: number | null;
+  newestTs?: number | null;
   episodes?: EpStats;
 }
 
@@ -64,27 +68,28 @@ export default function PumpRate({
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    let alive = true;
-    const load = async () => {
+    track("pricing_view", "pump-rate");
+  }, []);
+
+  usePolling(
+    async (signal) => {
       try {
-        const r = await fetch("/api/pump?source=rate", { cache: "no-store" });
+        const r = await fetch("/api/pump?source=rate", { cache: "no-store", signal });
+        if (!r.ok) throw new Error(`pump ${r.status}`);
         const d = await r.json();
-        if (!alive) return;
+        if (signal.aborted) return;
         setRows(d.rows || []);
         setMeta(d.meta || null);
         setLoadState("ok");
       } catch {
-        if (alive) setLoadState((prev) => (prev === "ok" ? prev : "error"));
+        if (!signal.aborted) {
+          setLoadState((prev) => (prev === "ok" ? prev : "error"));
+        }
       }
-    };
-    track("pricing_view", "pump-rate");
-    load();
-    const t = setInterval(load, 20_000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [reloadKey]);
+    },
+    20_000,
+    [reloadKey]
+  );
 
   const ep = meta?.episodes;
 
@@ -141,6 +146,7 @@ export default function PumpRate({
         </details>
         <div className="mt-2 text-[11px] text-[#7E887E]">
           Watchlist {meta?.watchlist ?? "…"} token ·{" "}
+          {meta ? `${meta.scanned}/${meta.watchlist} snapshot ≤60 mnt · scan terakhir ${meta.newestTs ? timeAgo(meta.newestTs) : "…"} · ` : ""}
           {ep ? `${ep.alive} episode hidup · ${ep.survived} survived · ${ep.eliminated} dieliminasi (48j) · ` : ""}
           auto-refresh 20 dtk
         </div>

@@ -4,8 +4,9 @@
  * detects pumps (rise from rolling 24h low) and persists to SQLite.
  *
  * This mirrors the PumpGlass pipeline: "whale positions re-scanned every
- * few minutes, faster on active tokens" — we sweep every ~6-7 minutes
- * across all symbols, prioritizing high-volume ones.
+ * few minutes, faster on active tokens". Kecepatan ronda penuh dibatasi
+ * batch, throttle, antrean serial Binance, dan seberapa sering cron/traffic
+ * memanggil tick; health endpoint melaporkan cakupan aktualnya.
  */
 import { db } from "@/lib/db";
 import {
@@ -24,7 +25,14 @@ import {
 import { emitAlert, memCool } from "./alerts";
 import { GATE_MIN_AGE_DAYS, GATE_MIN_VOL24_USD, GATE_THRESHOLD_PCT, SEED } from "./constants";
 import { ensureWsFeed } from "./wsfeed";
-import { mergeSnapHistory, pushPump, pushSnap, store, type Snap } from "./store";
+import {
+  mergeSnapHistory,
+  pushPump,
+  pushSnap,
+  removePump,
+  store,
+  type Snap,
+} from "./store";
 import { bornEpisode, canBorn, lifecycleStep } from "./episode";
 import { tgFlush, tgQueueBorn, tgQueueSurvived } from "./telegram";
 import { mfiShadowLog, moneyFlow15m } from "./mfi";
@@ -41,6 +49,7 @@ const g = globalThis as unknown as {
   __wg_scan_db?: {
     lastBySymbol: Map<string, number>;
     lastRefreshAt: number;
+    refreshPromise?: Promise<void> | null;
     hydrated: Set<string>;
     lastHeartbeatAt: number;
     instanceId: string;
@@ -51,10 +60,81 @@ function scanDbState() {
   return (g.__wg_scan_db ??= {
     lastBySymbol: new Map(),
     lastRefreshAt: 0,
+    refreshPromise: null,
     hydrated: new Set(),
     lastHeartbeatAt: 0,
     instanceId: `${process.pid}-${Math.random().toString(36).slice(2, 9)}`,
   });
+}
+
+const SCANNER_LEASE_ID = "scanner";
+const SCANNER_LEASE_TTL_SEC = 180;
+
+/**
+ * Lease global scanner: hanya satu instance serverless yang boleh menjalankan
+ * tick pada satu waktu. Baris lease dibuat atomik lewat primary key; lease
+ * kedaluwarsa dapat diambil alih dengan updateMany bersyarat. Bila tabel/DB
+ * belum tersedia, fungsi fail-open agar scanner lama tidak mati sebelum
+ * migrasi, tetapi lease aktif milik instance lain selalu dihormati.
+ */
+export async function acquireScannerLease(
+  ttlSec = SCANNER_LEASE_TTL_SEC
+): Promise<boolean> {
+  const owner = scanDbState().instanceId;
+  const now = Math.floor(Date.now() / 1000);
+  const expiresTs = now + Math.max(15, ttlSec);
+
+  try {
+    // Jalur normal tidak mencoba create pada baris yang sudah ada; ini
+    // menghindari log unique-violation yang memang diharapkan pada lease.
+    const renewed = await db.scannerLease.updateMany({
+      where: {
+        id: SCANNER_LEASE_ID,
+        OR: [{ owner }, { expiresTs: { lte: now } }],
+      },
+      data: { owner, expiresTs },
+    });
+    if (renewed.count > 0) return true;
+
+    const current = await db.scannerLease
+      .findUnique({
+        where: { id: SCANNER_LEASE_ID },
+        select: { owner: true, expiresTs: true },
+      })
+      .catch(() => undefined);
+    // undefined = query gagal (mis. tabel belum ada) → fail-open.
+    if (current === undefined) return true;
+    if (current) return current.owner === owner || current.expiresTs <= now;
+
+    // Baris singleton belum ada. Dua instance dapat balapan di create ini;
+    // yang kalah membaca ulang owner pemenang dan mundur.
+    try {
+      await db.scannerLease.create({
+        data: { id: SCANNER_LEASE_ID, owner, expiresTs },
+      });
+      return true;
+    } catch {
+      const winner = await db.scannerLease
+        .findUnique({
+          where: { id: SCANNER_LEASE_ID },
+          select: { owner: true, expiresTs: true },
+        })
+        .catch(() => undefined);
+      return winner === undefined || winner?.owner === owner;
+    }
+  } catch {
+    return true;
+  }
+}
+
+export async function releaseScannerLease(): Promise<void> {
+  const owner = scanDbState().instanceId;
+  await db.scannerLease
+    .updateMany({
+      where: { id: SCANNER_LEASE_ID, owner },
+      data: { expiresTs: Math.floor(Date.now() / 1000) },
+    })
+    .catch(() => {});
 }
 
 /** Hidrasi riwayat satu simbol dari DB sekali per proses untuk prev/z-score. */
@@ -91,21 +171,74 @@ async function hydrateSymbolHistory(symbol: string, beforeTs: number): Promise<v
 /** Timestamp scan global terakhir per simbol agar cold instance tidak selalu mengulang seed. */
 async function refreshGlobalLastScans(): Promise<void> {
   const state = scanDbState();
+  if (state.refreshPromise) return state.refreshPromise;
   if (Date.now() - state.lastRefreshAt < 60_000) return;
+
   state.lastRefreshAt = Date.now();
-  try {
-    const since = Math.floor(Date.now() / 1000) - 48 * 3600;
-    const rows = await db.snapshot.groupBy({
-      by: ["symbol"],
-      where: { ts: { gte: since } },
-      _max: { ts: true },
-    });
-    for (const r of rows) {
-      if (r._max.ts) state.lastBySymbol.set(r.symbol, r._max.ts);
+  const task = (async () => {
+    try {
+      const since = Math.floor(Date.now() / 1000) - 48 * 3600;
+      const rows = await db.snapshot.groupBy({
+        by: ["symbol"],
+        where: { ts: { gte: since } },
+        _max: { ts: true },
+      });
+      for (const r of rows) {
+        if (r._max.ts) state.lastBySymbol.set(r.symbol, r._max.ts);
+      }
+    } catch {
+      /* fallback ke urutan memory lokal */
     }
-  } catch {
-    /* fallback ke urutan memory lokal */
+  })();
+  state.refreshPromise = task;
+  try {
+    await task;
+  } finally {
+    if (state.refreshPromise === task) state.refreshPromise = null;
   }
+}
+
+/** Timestamp scan global terbaru untuk metadata API (0 bila belum ada bukti). */
+export async function latestScanTs(): Promise<number> {
+  await refreshGlobalLastScans();
+  let newest = 0;
+  for (const ts of scanDbState().lastBySymbol.values()) {
+    newest = Math.max(newest, ts);
+  }
+  for (const snap of store().snaps.values()) newest = Math.max(newest, snap.ts);
+  return newest;
+}
+
+/** Jumlah simbol unik yang mempunyai snapshot global sejak timestamp ini. */
+export async function countScannedSince(sinceTs: number): Promise<number> {
+  await refreshGlobalLastScans();
+  const symbols = new Set<string>();
+  for (const [symbol, ts] of scanDbState().lastBySymbol) {
+    if (ts >= sinceTs) symbols.add(symbol);
+  }
+  for (const snap of store().snaps.values()) {
+    if (snap.ts >= sinceTs) symbols.add(snap.symbol);
+  }
+  return symbols.size;
+}
+
+/**
+ * Denominator watchlist global. Instance dingin bisa baru memuat seed 58
+ * simbol, sedangkan heartbeat scanner yang benar-benar bekerja menyimpan
+ * jumlah watchlist penuh di metadatanya.
+ */
+export async function scannerWatchlistSize(): Promise<number> {
+  let size = store().symbols.length;
+  const heartbeat = await db.trackEvent
+    .findFirst({
+      where: { name: "scanner_heartbeat" },
+      orderBy: { ts: "desc" },
+      select: { meta: true },
+    })
+    .catch(() => null);
+  const match = heartbeat?.meta.match(/"symbols"\s*:\s*(\d+)/);
+  if (match) size = Math.max(size, parseInt(match[1], 10) || 0);
+  return size;
 }
 
 async function writeScannerHeartbeat(scanned: number, batchSize: number): Promise<void> {
@@ -431,6 +564,11 @@ async function scanSymbol(symbol: string): Promise<boolean> {
           // tertelan; mode db-down (fail-open) tetap pakai dedupe memory.
           if (pushPump(sig, { force: guard.reason !== "db-down-fail-open" })) {
             const row = await db.pumpSignal.create({ data: sig }).catch(() => null);
+            if (!row && guard.reason !== "db-down-fail-open") {
+              // Jangan tinggalkan ghost di memory: sinyal ini tidak punya
+              // baris DB/episode dan tidak boleh muncul lewat fallback.
+              removePump(sig);
+            }
             if (row) {
               // await (bukan fire-and-forget): keputusan lahir/kalah balapan harus
               // selesai sebelum tick berakhir supaya notif tidak tertukar tick.
@@ -471,8 +609,9 @@ async function scanSymbol(symbol: string): Promise<boolean> {
                 });
               } else {
                 // instance lain sudah melahirkan episode utk (koin, sumber) ini —
-                // hapus sinyal duplikat yang barusan dibuat
+                // hapus sinyal duplikat dari DB dan memory proses ini.
                 await db.pumpSignal.delete({ where: { id: row.id } }).catch(() => {});
+                removePump(sig);
               }
             }
           }
@@ -490,29 +629,35 @@ export async function tickOnce(maxBatch = BATCH): Promise<boolean> {
   const st = store();
   if (st.sweeping) return false;
   if (Date.now() - st.lastTick < 15_000) return false; // throttle tick request-driven
-  // Episode lifecycle berjalan INDEPENDENT dari ban scanner — hanya butuh DB
-  // + bulk ticker (endpoint ticker/24hr sering lolos saat ban per-endpoint).
-  // Transisi (eliminated/survived) tidak boleh tertahan ban.
-  try {
-    const bulk = await getTickersBulk();
-    if (bulk.size) {
-      const lc = await lifecycleStep(bulk);
-      // SURVIVED 🛡 → antre kabar ke Telegram (dikirim di tgFlush akhir tick).
-      // ELIMINATED sengaja tidak dikirim — biar feed HP tetap bersih.
-      for (const s of lc.survived) tgQueueSurvived(s);
-    }
-  } catch {
-    /* bulk gagal — episode dievaluasi di tick berikutnya */
-  }
-  if (isBanned()) {
-    // sandbox egress IP rotates — probe occasionally so we recover
-    // as soon as the ban no longer applies to the current egress
-    const alive = await probeBinance();
-    if (!alive) return false;
-  }
+  if (!(await acquireScannerLease())) return false;
+
+  // Guard proses dipasang sebelum pekerjaan async pertama. Sebelumnya
+  // lifecycle berjalan sebelum sweeping=true, sehingga dua panggilan tick
+  // dalam proses yang sama masih dapat tumpang tindih.
   st.sweeping = true;
   st.lastTick = Date.now();
+  let leaseRenewedAt = Date.now();
   try {
+    // Episode lifecycle berjalan INDEPENDENT dari ban scanner — hanya butuh DB
+    // + bulk ticker (endpoint ticker/24hr sering lolos saat ban per-endpoint).
+    // Transisi (eliminated/survived) tidak boleh tertahan ban.
+    try {
+      const bulk = await getTickersBulk();
+      if (bulk.size) {
+        const lc = await lifecycleStep(bulk);
+        // SURVIVED 🛡 → antre kabar ke Telegram (dikirim di tgFlush akhir tick).
+        // ELIMINATED sengaja tidak dikirim — biar feed HP tetap bersih.
+        for (const s of lc.survived) tgQueueSurvived(s);
+      }
+    } catch {
+      /* bulk gagal — episode dievaluasi di tick berikutnya */
+    }
+    if (isBanned()) {
+      // sandbox egress IP rotates — probe occasionally so we recover
+      // as soon as the ban no longer applies to the current egress
+      const alive = await probeBinance();
+      if (!alive) return false;
+    }
     if (!st.symbols.length) await (g.__wg_boot ??= bootSymbols());
     await refreshHeat().catch(() => {}); // murah: 1 bulk request / ≥20 dtk, dibagi dengan route /api/pump
     await refreshGlobalLastScans();
@@ -552,23 +697,34 @@ export async function tickOnce(maxBatch = BATCH): Promise<boolean> {
         .map((x) => x.s),
     ];
     const results: Snap[] = [];
+    let persisted = 0;
+    const flushResults = async (force = false) => {
+      if (!results.length || (!force && results.length < 4)) return;
+      const chunk = results.splice(0, results.length);
+      // Persist bertahap: function yang mati di tengah batch tidak lagi
+      // membuang seluruh snapshot yang sudah berhasil discan.
+      await db.snapshot
+        .createMany({ data: chunk.map((r) => ({ ...r })) })
+        .catch(() => {});
+      for (const r of chunk) scanDbState().lastBySymbol.set(r.symbol, r.ts);
+      persisted += chunk.length;
+    };
+
     for (const s of batch) {
       const ok = await scanSymbol(s);
       if (ok) {
         const snap = st.snaps.get(s);
         if (snap) results.push(snap);
       }
+      await flushResults();
+      if (Date.now() - leaseRenewedAt > 90_000) {
+        await acquireScannerLease();
+        leaseRenewedAt = Date.now();
+      }
       await new Promise((r) => setTimeout(r, 120));
     }
-    if (results.length) {
-      // Board global bergantung pada baris ini; jangan biarkan promise
-      // melayang melewati akhir function serverless.
-      await db.snapshot
-        .createMany({ data: results.map((r) => ({ ...r })) })
-        .catch(() => {});
-      for (const r of results) scanDbState().lastBySymbol.set(r.symbol, r.ts);
-      await writeScannerHeartbeat(results.length, batch.length);
-    }
+    await flushResults(true);
+    if (persisted) await writeScannerHeartbeat(persisted, batch.length);
     if (SERVERLESS) {
       // serverless: tidak ada interval prune — sisipkan berkala di tick
       g.__wg_ticks = (g.__wg_ticks ?? 0) + 1;
@@ -580,6 +736,7 @@ export async function tickOnce(maxBatch = BATCH): Promise<boolean> {
     // MAKSIMAL satu pesan. Silent-fail total — Telegram tak boleh mengganggu
     // scanner. Queue terisi sebelum early-return (mis. banned) ikut terkirim.
     await tgFlush().catch(() => {});
+    await releaseScannerLease();
   }
   return true;
 }

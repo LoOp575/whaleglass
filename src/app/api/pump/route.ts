@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
-import { kickScanner, gateWatch } from "@/lib/market/scanner";
+import {
+  kickScanner,
+  gateWatch,
+  latestScanTs,
+  countScannedSince,
+  scannerWatchlistSize,
+} from "@/lib/market/scanner";
 import { store, type PumpSig } from "@/lib/market/store";
 import { getTickersBulk, getExchangeMeta } from "@/lib/market/binance";
 import { episodeStats, RULE_VERSION, RULES_V2_TS, EP_ELIM_FACTOR, EP_SURVIVE_SEC, EP_COOLDOWN_SEC } from "@/lib/market/episode";
@@ -23,6 +29,13 @@ interface PumpRow extends PumpSig {
   mfi: number | null; // MFI 15m LIVE (cache 10 mnt) — pengamat, bukan hakim
   mfiBorn: number | null; // MFI 15m saat episode lahir (TrackEvent mfi_shadow)
 }
+
+// Feed ini tidak memakai outcome. Select eksplisit mencegah JSON outcome
+// yang besar ikut terbawa hanya karena objek DB disebar ke respons.
+type PumpFeedSignal = Pick<
+  PumpSig,
+  "symbol" | "source" | "ts" | "price" | "low24" | "high24" | "risePct"
+>;
 
 /**
  * Pump feed (Pump Catcher & Pump Gate) — DB-first (48 jam) sehingga TAHAN
@@ -50,7 +63,7 @@ export async function GET(req: Request) {
     .then((m) => m.onboard)
     .catch(() => new Map<string, number>());
 
-  const decorate = (p: PumpSig, id: string, state: string): PumpRow => {
+  const decorate = (p: PumpFeedSignal, id: string, state: string): PumpRow => {
     const t = bulk.get(p.symbol);
     const sincePct =
       t && p.price > 0 ? Math.round(((t.price - p.price) / p.price) * 10000) / 100 : null;
@@ -58,7 +71,13 @@ export async function GET(req: Request) {
     const od = onboard.get(p.symbol);
     const snap = st.snaps.get(p.symbol);
     return {
-      ...p,
+      symbol: p.symbol,
+      source: p.source,
+      ts: p.ts,
+      price: p.price,
+      low24: p.low24,
+      high24: p.high24,
+      risePct: p.risePct,
       fresh: cut - p.ts < 24 * 3600,
       ageMin: Math.floor((cut - p.ts) / 60),
       id,
@@ -81,8 +100,21 @@ export async function GET(req: Request) {
         where: { ts: { gte: since }, source },
         orderBy: { ts: "desc" },
         take: 300,
+        select: {
+          id: true,
+          symbol: true,
+          source: true,
+          ts: true,
+          price: true,
+          low24: true,
+          high24: true,
+          risePct: true,
+        },
       }),
-      db.pumpEpisode.findMany({ where: { bornTs: { gte: since }, source } }),
+      db.pumpEpisode.findMany({
+        where: { bornTs: { gte: since }, source },
+        select: { signalId: true, state: true },
+      }),
     ]);
     const stateBySignal = new Map(eps.map((e) => [e.signalId, e.state]));
     rows = sigs.map((s) => decorate(s, s.id, stateBySignal.get(s.id) ?? ""));
@@ -172,7 +204,17 @@ export async function GET(req: Request) {
     episodeStats(48 * 3600, "gate"),
     source === "gate" ? gateWatch() : Promise.resolve(null),
   ]);
-  const scanned = st.snaps.size;
+  const [dbNewestTs, dbScanned60m, watchlist] = await Promise.all([
+    latestScanTs().catch(() => 0),
+    countScannedSince(cut - 3600).catch(() => 0),
+    scannerWatchlistSize().catch(() => st.symbols.length),
+  ]);
+  const memoryNewestTs = [...st.snaps.values()].reduce(
+    (max, snap) => Math.max(max, snap.ts),
+    0
+  );
+  const newestTs = Math.max(dbNewestTs, memoryNewestTs) || null;
+  const scanned = Math.max(st.snaps.size, dbScanned60m);
   return NextResponse.json({
     rows,
     meta: {
@@ -183,9 +225,11 @@ export async function GET(req: Request) {
       windowMin: source === "rate" ? PR_MAX_LATE_SEC / 60 : undefined,
       gate: { minVolUsd: GATE_MIN_VOL24_USD, minAgeDays: GATE_MIN_AGE_DAYS },
       scanned,
-      watchlist: st.symbols.length,
+      scannedWindowSec: 3600,
+      watchlist: Math.max(watchlist, scanned),
       gateWatch: gate ?? undefined, // { passed, total } — koin lolos pintu saat ini
-      updated: cut,
+      updated: newestTs,
+      newestTs,
       // Mesin Alert v2 — versi aturan dicantumkan supaya perbandingan Track
       // Record sebelum/sesudah batas ini jujur (perubahan aturan ≠ perubahan
       // kemampuan prediksi). Episode lahir ≥ sinceTs = aturan v2.

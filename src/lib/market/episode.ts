@@ -58,6 +58,7 @@ export interface EpisodeRec {
   base: number;
   risePct: number;
   bornTs: number;
+  verifiedThroughTs?: number | null;
   signalId: string;
 }
 
@@ -100,6 +101,7 @@ export async function aliveMap(): Promise<Map<string, EpisodeRec>> {
         base: r.base,
         risePct: r.risePct,
         bornTs: r.bornTs,
+        verifiedThroughTs: r.verifiedThroughTs,
         signalId: r.signalId,
       });
     }
@@ -126,9 +128,10 @@ function elimMap(): Map<string, number> {
 
 // Rekonstruksi breach historis: harga live yang sudah pulih tidak boleh
 // menyembunyikan close 1m di bawah −5% yang terjadi saat scanner/cron mati.
-// Checkpoint ini per proses; proses dingin mulai dari bornTs dan memindai
-// candle 1m dari Binance. SURVIVED hanya boleh dinyatakan setelah seluruh
-// window 24 jam terverifikasi tidak memiliki breach.
+// Checkpoint disimpan di DB (verifiedThroughTs) dan dicache per proses;
+// instance dingin melanjutkan dari titik terakhir yang sudah bebas breach.
+// SURVIVED hanya boleh dinyatakan setelah seluruh window 24 jam
+// terverifikasi tidak memiliki breach.
 const gBreachVerified = globalThis as unknown as {
   __wg_ep_breach_verified?: Map<string, number>;
 };
@@ -139,6 +142,14 @@ function breachVerifiedMap(): Map<string, number> {
 
 function breachKey(e: EpisodeRec): string {
   return e.id || `${keyOf(e.source, e.symbol)}:${e.bornTs}`;
+}
+
+function breachCheckpoint(e: EpisodeRec): number {
+  return Math.max(
+    e.bornTs,
+    e.verifiedThroughTs ?? 0,
+    breachVerifiedMap().get(breachKey(e)) ?? 0
+  );
 }
 
 export type BreachScan =
@@ -224,10 +235,29 @@ async function reconstructBreach(
   untilTs: number
 ): Promise<BreachScan> {
   const key = breachKey(e);
-  const from = breachVerifiedMap().get(key) ?? e.bornTs;
+  const from = breachCheckpoint(e);
   const scan = await scanClosedBreach(e, from, untilTs);
   if (scan.kind === "clear") {
-    breachVerifiedMap().set(key, Math.max(from, scan.through));
+    const through = Math.max(from, scan.through);
+    breachVerifiedMap().set(key, through);
+    if (through > (e.verifiedThroughTs ?? e.bornTs)) {
+      e.verifiedThroughTs = through;
+      if (e.id) {
+        await db.pumpEpisode
+          .updateMany({
+            where: {
+              id: e.id,
+              state: "alive",
+              OR: [
+                { verifiedThroughTs: null },
+                { verifiedThroughTs: { lt: through } },
+              ],
+            },
+            data: { verifiedThroughTs: through },
+          })
+          .catch(() => {});
+      }
+    }
   }
   return scan;
 }
@@ -303,14 +333,14 @@ export async function lifecycleStep(
         if (now - e.bornTs >= EP_SURVIVE_SEC) return false;
         const t = bulk.get(e.symbol);
         if (!t || !(t.price > 0) || t.price < e.alertPrice * EP_ELIM_FACTOR) return false;
-        const through = verified.get(breachKey(e)) ?? e.bornTs;
+        const through = Math.max(
+          e.bornTs,
+          e.verifiedThroughTs ?? 0,
+          verified.get(breachKey(e)) ?? 0
+        );
         return now - through >= 5 * 60;
       })
-      .sort(
-        (a, b) =>
-          (verified.get(breachKey(a[1])) ?? a[1].bornTs) -
-          (verified.get(breachKey(b[1])) ?? b[1].bornTs)
-      )
+      .sort((a, b) => breachCheckpoint(a[1]) - breachCheckpoint(b[1]))
       .slice(0, 3)
       .map(([key]) => key)
   );

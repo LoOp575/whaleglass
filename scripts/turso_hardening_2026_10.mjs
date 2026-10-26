@@ -179,6 +179,21 @@ await client.execute(`
   ON "TrackEvent"("name", "path")
   WHERE "name" = 'mfi_shadow' AND "path" LIKE '/mfi/hourly/%'`);
 
+// Fondasi reliabilitas scanner: lease singleton lintas instance dan
+// checkpoint rekonstruksi episode yang bertahan melewati cold start.
+await client.execute(`
+  CREATE TABLE IF NOT EXISTS "ScannerLease" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "owner" TEXT NOT NULL,
+    "expiresTs" INTEGER NOT NULL,
+    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+const episodeColumns = await client.execute(`PRAGMA table_info("PumpEpisode")`);
+if (!episodeColumns.rows.some((r) => r.name === "verifiedThroughTs")) {
+  await client.execute(`ALTER TABLE "PumpEpisode" ADD COLUMN "verifiedThroughTs" INTEGER`);
+  console.log("Kolom PumpEpisode.verifiedThroughTs ditambahkan");
+}
+
 const indexes = await client.execute(`
   SELECT name FROM sqlite_master
   WHERE type = 'index'
@@ -190,5 +205,15 @@ const indexes = await client.execute(`
     )
   ORDER BY name`);
 console.log("Index aktif:", indexes.rows.map((r) => r.name).join(", "));
+const scannerObjects = await client.execute(`
+  SELECT name FROM sqlite_master
+  WHERE type = 'table' AND name = 'ScannerLease'`);
+const episodeColumnsAfter = await client.execute(`PRAGMA table_info("PumpEpisode")`);
+console.log(
+  "ScannerLease:",
+  scannerObjects.rows.length ? "ada" : "tidak ada",
+  "· PumpEpisode.verifiedThroughTs:",
+  episodeColumnsAfter.rows.some((r) => r.name === "verifiedThroughTs") ? "ada" : "tidak ada"
+);
 console.log("OK: migrasi hardening selesai");
 client.close();

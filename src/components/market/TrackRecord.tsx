@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import Receipt, { type ReceiptData } from "./Receipt";
 import { timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
+import { usePolling } from "./usePolling";
 
 interface GroupStat {
   total: number;
@@ -162,27 +163,22 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
   const [err, setErr] = useState(false);
 
   useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      try {
-        const r = await fetch("/api/track-record", { cache: "no-store" });
-        const d = await r.json();
-        if (!alive) return;
-        setErr(false);
-        setSb(d.scoreboard ?? null);
-        setRecent(d.recent ?? []);
-      } catch {
-        if (alive) setErr(true);
-      }
-    };
     track("pricing_view", "track-record");
-    load();
-    const t = setInterval(load, 30_000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
   }, []);
+
+  usePolling(async (signal) => {
+    try {
+      const r = await fetch("/api/track-record", { cache: "no-store", signal });
+      if (!r.ok) throw new Error(`track-record ${r.status}`);
+      const d = await r.json();
+      if (signal.aborted) return;
+      setErr(false);
+      setSb(d.scoreboard ?? null);
+      setRecent(d.recent ?? []);
+    } catch {
+      if (!signal.aborted) setErr(true);
+    }
+  }, 30_000);
 
   return (
     <div className="space-y-4">

@@ -83,11 +83,22 @@ model PumpEpisode {
   state      String   @default("alive") // alive | eliminated | survived
   bornTs     Int
   endTs      Int?
+  verifiedThroughTs Int? // checkpoint rekonstruksi close 1m bebas breach
   signalId   String   @default("") // link PumpSignal.id (struk)
   createdAt  DateTime @default(now())
 
   @@index([symbol, bornTs])
   @@index([state])
+}
+
+// Lease singleton scanner. Instance serverless yang memegang lease aktif
+// adalah satu-satunya yang menjalankan tick; lease kedaluwarsa otomatis
+// bila instance mati di tengah pekerjaan.
+model ScannerLease {
+  id        String   @id
+  owner     String
+  expiresTs Int
+  updatedAt DateTime @updatedAt
 }
 
 // In-house funnel analytics (pgTrack clone): pricing_view, unlock_click, plan_select, pay_success...

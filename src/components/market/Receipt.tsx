@@ -9,8 +9,9 @@
  * "berjalan" sebagian; resolved memenuhi lebar.
  */
 
-import { useEffect, useState } from "react";
+import { useId, useState } from "react";
 import { fmtPrice } from "@/lib/market/format";
+import { usePolling } from "./usePolling";
 
 export interface ReceiptData {
   kind: "pump" | "whale";
@@ -24,6 +25,7 @@ export interface ReceiptData {
   peakTs: number;
   peakPct: number;
   trough: number;
+  troughTs?: number;
   troughPct: number;
   last: number;
   pnlPct: number;
@@ -31,6 +33,7 @@ export interface ReceiptData {
   threshold: number;
   winTs: number | null;
   winHours: number | null;
+  computedAt?: number;
 }
 
 export default function Receipt({
@@ -54,6 +57,7 @@ export default function Receipt({
   prefetched?: ReceiptData | null;
 }) {
   const [nonce, setNonce] = useState(0);
+  const gradientId = `rg-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const requestKey = `${kind}|${id ?? ""}|${symbol}|${price}|${ts}|${side ?? ""}|${nonce}`;
   const [result, setResult] = useState<{
     key: string;
@@ -62,33 +66,57 @@ export default function Receipt({
   } | null>(() =>
     prefetched?.series?.length ? { key: requestKey, state: "ok", data: prefetched } : null
   );
-  const state = result?.key === requestKey ? result.state : "loading";
-  const data = result?.key === requestKey ? result.data : null;
 
-  useEffect(() => {
-    if (prefetched?.series?.length) return; // sudah punya struk dari API induk
-    let alive = true;
-    const qs =
-      id && !id.startsWith("demo")
-        ? `kind=${kind}&id=${encodeURIComponent(id)}`
-        : `kind=${kind}&symbol=${encodeURIComponent(symbol)}&price=${price}&ts=${ts}&side=${side || "long"}`;
-    fetch(`/api/receipt?${qs}`, { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => {
-        if (!alive) return;
-        if (d?.ok && d?.receipt?.series?.length) {
+  const prefetchedData = prefetched?.series?.length ? prefetched : null;
+  const fetchedData = result?.key === requestKey ? result.data : null;
+  // Prefetched dari API induk selalu dibaca sebagai prop terbaru; jangan
+  // membekukannya di initial state ketika induk melakukan polling.
+  const data =
+    prefetchedData && fetchedData
+      ? (fetchedData.computedAt ?? 0) > (prefetchedData.computedAt ?? 0)
+        ? fetchedData
+        : prefetchedData
+      : (prefetchedData ?? fetchedData);
+  const state = data
+    ? "ok"
+    : result?.key === requestKey
+      ? result.state
+      : "loading";
+
+  usePolling(
+    async (signal) => {
+      const qs =
+        id && !id.startsWith("demo")
+          ? `kind=${kind}&id=${encodeURIComponent(id)}`
+          : `kind=${kind}&symbol=${encodeURIComponent(symbol)}&price=${price}&ts=${ts}&side=${side || "long"}`;
+      try {
+        const r = await fetch(`/api/receipt?${qs}`, { cache: "no-store", signal });
+        const d = await r.json().catch(() => null);
+        if (signal.aborted) return;
+        if (r.ok && d?.ok && d?.receipt?.series?.length) {
           setResult({ key: requestKey, state: "ok", data: d.receipt as ReceiptData });
         } else {
-          setResult({ key: requestKey, state: "unavail", data: null });
+          // Kegagalan refresh sesaat tidak menghapus struk yang sudah tampil.
+          setResult((prev) =>
+            prev?.key === requestKey && prev.data
+              ? prev
+              : { key: requestKey, state: "unavail", data: null }
+          );
         }
-      })
-      .catch(() => {
-        if (alive) setResult({ key: requestKey, state: "unavail", data: null });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [kind, id, symbol, price, ts, side, requestKey, prefetched]);
+      } catch {
+        if (!signal.aborted) {
+          setResult((prev) =>
+            prev?.key === requestKey && prev.data
+              ? prev
+              : { key: requestKey, state: "unavail", data: null }
+          );
+        }
+      }
+    },
+    120_000,
+    [requestKey],
+    !prefetchedData && data?.status !== "resolved"
+  );
 
   if (state === "loading") {
     return (
@@ -115,9 +143,15 @@ export default function Receipt({
   const H = 40;
   const t0 = data.ts;
   const t1 = data.ts + 24 * 3600;
-  const now = Math.floor(Date.now() / 1000);
+  const targetPrice =
+    data.refPrice * (1 + ((data.side === "short" ? -data.threshold : data.threshold) / 100));
 
-  const prices = data.series.map((p) => p[1]).concat([data.refPrice]);
+  // Domain wajib mencakup high/low intra-candle dan level target. Domain
+  // berbasis close saja dapat menempatkan marker peak/trough di luar chart.
+  const prices = data.series
+    .map((p) => p[1])
+    .concat([data.refPrice, data.peak, data.trough, data.last, targetPrice])
+    .filter((v) => Number.isFinite(v) && v > 0);
   const yMin = Math.min(...prices);
   const yMax = Math.max(...prices);
   const pad = (yMax - yMin) * 0.12 || yMax * 0.001 || 1;
@@ -132,12 +166,45 @@ export default function Receipt({
   const dirPnlPct = data.side === "short" ? -data.pnlPct : data.pnlPct;
   const lineColor = dirPnlPct >= 0 ? "#96E75B" : "#F2555A";
   const refY = yOf(data.refPrice);
-  const peakX = Math.min(100, Math.max(0, xOf(data.peakTs)));
-  const peakY = yOf(data.peak);
   const lastX = xOf(data.series[data.series.length - 1][0]);
   const lastY = yOf(data.last);
 
-  const dirPct = data.side === "short" ? -data.troughPct : data.peakPct;
+  const isShort = data.side === "short";
+  const dirPct = isShort ? -data.troughPct : data.peakPct;
+  const adversePct = Math.max(0, isShort ? data.peakPct : -data.troughPct);
+  const favorablePrice = isShort ? data.trough : data.peak;
+  const adversePrice = isShort ? data.peak : data.trough;
+  const favorableTs =
+    (isShort ? data.troughTs : data.peakTs) ??
+    data.series.reduce(
+      (best, point) =>
+        isShort
+          ? point[1] < best[1]
+            ? point
+            : best
+          : point[1] > best[1]
+            ? point
+            : best,
+      data.series[0]
+    )[0];
+  const adverseTs =
+    (isShort ? data.peakTs : data.troughTs) ??
+    data.series.reduce(
+      (best, point) =>
+        isShort
+          ? point[1] > best[1]
+            ? point
+            : best
+          : point[1] < best[1]
+            ? point
+            : best,
+      data.series[0]
+    )[0];
+  const favorableX = Math.min(100, Math.max(0, xOf(favorableTs)));
+  const favorableY = yOf(favorablePrice);
+  const adverseX = Math.min(100, Math.max(0, xOf(adverseTs)));
+  const adverseY = yOf(adversePrice);
+  const targetY = yOf(targetPrice);
 
   return (
     <div className="rounded-md border border-[#1E231E] bg-[#0B0D0B] overflow-hidden">
@@ -156,7 +223,9 @@ export default function Receipt({
             data.win ? "bg-[#96E75B]/15 text-[#96E75B]" : "bg-[#F2555A]/10 text-[#F2555A]"
           }`}
         >
-          {data.win ? `TARGET ${data.side === "short" ? "-" : "+"}${data.threshold}% tersentuh${data.winHours != null ? ` dalam ${data.winHours}j` : ""}` : `BELUM TARGET · puncak searah ${dirPct >= 0 ? "+" : ""}${dirPct.toFixed(1)}% (butuh ${data.side === "short" ? "-" : "+"}${data.threshold}%)`}
+          {data.win
+            ? `TARGET ${data.side === "short" ? "-" : "+"}${data.threshold}% tersentuh${data.winHours != null ? ` dalam ${data.winHours}j` : ""}`
+            : `${data.status === "resolved" ? "TARGET TIDAK TERCAPAI" : "BELUM TARGET"} · ekskursi searah ${dirPct >= 0 ? "+" : ""}${dirPct.toFixed(1)}% (butuh ${data.side === "short" ? "-" : "+"}${data.threshold}%)`}
         </span>
       </div>
 
@@ -164,7 +233,7 @@ export default function Receipt({
       <div className="relative mx-3 my-2" style={{ height: heightPx }}>
         <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
           <defs>
-            <linearGradient id={`rg-${kind}-${ts}`} x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={lineColor} stopOpacity="0.28" />
               <stop offset="100%" stopColor={lineColor} stopOpacity="0.02" />
             </linearGradient>
@@ -186,7 +255,7 @@ export default function Receipt({
             <>
               <polygon
                 points={`0,${H} ${pts.join(" ")} ${lastX.toFixed(2)},${H}`}
-                fill={`url(#rg-${kind}-${ts})`}
+                fill={`url(#${gradientId})`}
               />
               <polyline
                 points={pts.join(" ")}
@@ -213,14 +282,19 @@ export default function Receipt({
         />
         <span
           className="absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#96E75B] ring-2 ring-[#96E75B]/25"
-          style={{ left: `${peakX}%`, top: `${(peakY / H) * 100}%` }}
-          title={`puncak ${fmtPrice(data.peak)}`}
+          style={{ left: `${favorableX}%`, top: `${(favorableY / H) * 100}%` }}
+          title={`ekskursi searah maksimum ${fmtPrice(favorablePrice)} (${dirPct >= 0 ? "+" : ""}${dirPct.toFixed(2)}% searah sinyal)`}
+        />
+        <span
+          className="absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#F2555A] ring-2 ring-[#F2555A]/20"
+          style={{ left: `${adverseX}%`, top: `${(adverseY / H) * 100}%` }}
+          title={`ekskursi lawan arah maksimum ${fmtPrice(adversePrice)} (${adversePct.toFixed(2)}% melawan sinyal)`}
         />
         {data.win && (
           <span
             className="absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E7C75B] ring-2 ring-[#E7C75B]/30"
-            style={{ left: `${Math.min(100, ((data.winTs ?? t0) - t0) / (t1 - t0) * 100)}%`, top: `${(refY / H) * 100}%` }}
-            title="ambang tersentuh"
+            style={{ left: `${Math.min(100, Math.max(0, xOf(data.winTs ?? t0)))}%`, top: `${(targetY / H) * 100}%` }}
+            title={`ambang target tersentuh di ${fmtPrice(targetPrice)}`}
           />
         )}
       </div>
@@ -228,16 +302,18 @@ export default function Receipt({
       {/* footer */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-[#1E231E] px-3 py-1.5 text-[10px] text-[#8A928A]">
         <span>
-          puncak <b className="text-[#96E75B]">{fmtPrice(data.peak)}</b> ({data.peakPct >= 0 ? "+" : ""}
-          {data.peakPct.toFixed(2)}%)
+          {isShort ? "terendah (searah)" : "puncak (searah)"}{" "}
+          <b className="text-[#96E75B]">{fmtPrice(favorablePrice)}</b> ({dirPct >= 0 ? "+" : ""}
+          {dirPct.toFixed(2)}% searah)
         </span>
         <span>
-          terendah <b className="text-[#F2555A]">{fmtPrice(data.trough)}</b> ({data.troughPct.toFixed(2)}%)
+          {isShort ? "puncak (lawan)" : "terendah (lawan)"}{" "}
+          <b className="text-[#F2555A]">{fmtPrice(adversePrice)}</b> ({adversePct.toFixed(2)}% lawan)
         </span>
         <span className="ml-auto">
           {data.status === "running"
-            ? `sekarang ${fmtPrice(data.last)} (${data.pnlPct >= 0 ? "+" : ""}${data.pnlPct.toFixed(2)}%)`
-            : `akhir window ${fmtPrice(data.last)} (${data.pnlPct >= 0 ? "+" : ""}${data.pnlPct.toFixed(2)}%)`}
+            ? `sekarang ${fmtPrice(data.last)} (${dirPnlPct >= 0 ? "+" : ""}${dirPnlPct.toFixed(2)}% searah)`
+            : `akhir window ${fmtPrice(data.last)} (${dirPnlPct >= 0 ? "+" : ""}${dirPnlPct.toFixed(2)}% searah)`}
         </span>
       </div>
     </div>

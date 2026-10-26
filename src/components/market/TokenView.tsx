@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { fmtPrice, fmtUsd, pricePrecision, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
+import { usePolling } from "./usePolling";
 import AiBrief from "./AiBrief";
 
 interface Kline {
@@ -49,6 +50,11 @@ interface TokenData {
   low24: number;
   quoteVol: number;
   degraded: boolean;
+  priceSource?: "binance" | "scanner-memory" | "none";
+  priceTs?: number | null;
+  histSource?: { whale: string; crowd: string; oi: string };
+  histLatestTs?: { whale: number | null; crowd: number | null; oi: number | null };
+  histStale?: { whale: boolean; crowd: boolean; oi: boolean };
   klinesStale: boolean;
   wl: number | null;
   cr: number | null;
@@ -133,37 +139,44 @@ export default function TokenView({
   const midRef = useRef<ISeriesApi<"Line"> | null>(null);
   const oiRef = useRef<ISeriesApi<"Area"> | null>(null);
   const hasDataRef = useRef(false);
+  const loadInFlightRef = useRef(false);
+  const liveCandleRef = useRef<{
+    time: number;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+  } | null>(null);
 
   const priceEl = useRef<HTMLDivElement>(null);
   const ratioEl = useRef<HTMLDivElement>(null);
   const oiEl = useRef<HTMLDivElement>(null);
   const chartsRef = useRef<IChartApi[]>([]);
 
-  const load = useCallback(async () => {
-    try {
-      const r = await fetch(`/api/token?symbol=${encodeURIComponent(symbol)}`, { cache: "no-store" });
-      if (!r.ok) throw new Error(`token ${r.status}`);
-      setData(await r.json());
-      setLoadError(false);
-    } catch {
-      setLoadError(true);
-    }
-  }, [symbol]);
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      if (loadInFlightRef.current) return;
+      loadInFlightRef.current = true;
+      try {
+        const r = await fetch(`/api/token?symbol=${encodeURIComponent(symbol)}`, {
+          cache: "no-store",
+          signal,
+        });
+        if (!r.ok) throw new Error(`token ${r.status}`);
+        const next = (await r.json()) as TokenData;
+        if (signal?.aborted) return;
+        setData(next);
+        setLoadError(false);
+      } catch {
+        if (!signal?.aborted) setLoadError(true);
+      } finally {
+        loadInFlightRef.current = false;
+      }
+    },
+    [symbol]
+  );
 
-  useEffect(() => {
-    let alive = true;
-    const t = setInterval(() => {
-      if (alive) load();
-    }, 30_000);
-    const first = setTimeout(() => {
-      if (alive) load();
-    }, 0);
-    return () => {
-      alive = false;
-      clearInterval(t);
-      clearTimeout(first);
-    };
-  }, [load, proKey]);
+  usePolling((signal) => load(signal), 30_000, [load, proKey]);
 
   // ---- live price: Binance WS first (their exact approach), polling fallback ----
   useEffect(() => {
@@ -171,21 +184,36 @@ export default function TokenView({
     let poll: ReturnType<typeof setInterval> | null = null;
     let guard: ReturnType<typeof setTimeout> | null = null;
     let opened = false;
+    let disposed = false;
+    let pullInFlight = false;
+    let pull: (() => Promise<void>) | null = null;
     const sym = symbol.toLowerCase();
 
     const startPolling = () => {
-      if (poll) return;
+      if (poll || disposed) return;
       setWsOk("poll");
-      const pull = async () => {
+      pull = async () => {
+        if (disposed || pullInFlight || document.visibilityState !== "visible") return;
+        pullInFlight = true;
         try {
           const r = await fetch(`/api/ticker?symbol=${symbol}`, { cache: "no-store" });
+          if (!r.ok) return;
           const d = await r.json();
-          if (d.price) setLive({ price: d.price, ch: d.ch24 });
-        } catch { /* ignore */ }
+          if (!disposed && d.price) setLive({ price: d.price, ch: d.ch24 });
+        } catch {
+          /* ignore */
+        } finally {
+          pullInFlight = false;
+        }
       };
-      pull();
-      poll = setInterval(pull, 5_000);
+      void pull();
+      poll = setInterval(() => void pull?.(), 5_000);
     };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void pull?.();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     try {
       ws = new WebSocket(`wss://fstream.binance.com/ws/${sym}@ticker`);
@@ -211,6 +239,8 @@ export default function TokenView({
       startPolling();
     }
     return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       if (guard) clearTimeout(guard);
       ws?.close();
       if (poll) clearInterval(poll);
@@ -304,6 +334,7 @@ export default function TokenView({
       midRef.current = null;
       oiRef.current = null;
       hasDataRef.current = false;
+      liveCandleRef.current = null;
     };
   }, []);
 
@@ -332,31 +363,60 @@ export default function TokenView({
     candles.applyOptions({
       priceFormat: { type: "price", precision: pf.precision, minMove: pf.minMove },
     });
-    candles.setData(
-      data.klines.map((k) => ({
+    // Pertahanan klien terhadap duplikat/outlier payload: lightweight-charts
+    // mensyaratkan waktu unik menaik, dan satu nilai rusak dapat merusak
+    // domain seluruh pane. API juga men-dedupe di server.
+    const cleanKlines = [...new Map(data.klines.map((k) => [k.time, k])).values()]
+      .filter(
+        (k) =>
+          Number.isFinite(k.time) &&
+          k.time > 0 &&
+          [k.open, k.high, k.low, k.close].every((v) => Number.isFinite(v) && v > 0)
+      )
+      .sort((a, b) => a.time - b.time)
+      .map((k) => ({
         time: k.time as UTCTimestamp,
         open: k.open,
-        high: k.high,
-        low: k.low,
+        high: Math.max(k.high, k.open, k.close),
+        low: Math.min(k.low, k.open, k.close),
         close: k.close,
-      }))
-    );
-    candles.setMarkers(
-      data.pro && data.entries
-        ? data.entries.map((e) => ({
-            time: e.t as UTCTimestamp,
-            position: e.side === "long" ? ("belowBar" as const) : ("aboveBar" as const),
-            color: e.side === "long" ? C.up : C.down,
-            shape: e.side === "long" ? ("arrowUp" as const) : ("arrowDown" as const),
-            text: fmtUsd(e.usd),
-          }))
-        : []
-    );
+      }));
+    liveCandleRef.current = null;
+    candles.setData(cleanKlines);
 
-    whaleLine.setData(data.whaleHist.map((pt) => ({ time: pt.ts as UTCTimestamp, value: pt.longPct })));
-    crowdLine.setData(data.crowdHist.map((pt) => ({ time: pt.ts as UTCTimestamp, value: pt.longPct })));
-    midLine.setData(data.whaleHist.map((pt) => ({ time: pt.ts as UTCTimestamp, value: 50 })));
-    oi.setData(data.oiHist.map((pt) => ({ time: pt.ts as UTCTimestamp, value: pt.notional })));
+    const lastCandleTime = cleanKlines[cleanKlines.length - 1]?.time ?? 0;
+    const markers =
+      data.pro && data.entries
+        ? [...data.entries]
+            .filter((e) => e.t <= Number(lastCandleTime))
+            .sort((a, b) => a.t - b.t)
+            .map((e) => ({
+              time: e.t as UTCTimestamp,
+              position: e.side === "long" ? ("belowBar" as const) : ("aboveBar" as const),
+              color: e.side === "long" ? C.up : C.down,
+              shape: e.side === "long" ? ("arrowUp" as const) : ("arrowDown" as const),
+              text: fmtUsd(e.usd),
+            }))
+        : [];
+    candles.setMarkers(markers);
+
+    const ratioData = (rows: RatioPt[]) =>
+      [...new Map(rows.map((pt) => [pt.ts, pt])).values()]
+        .sort((a, b) => a.ts - b.ts)
+        .map((pt) => ({
+          time: pt.ts as UTCTimestamp,
+          value: Math.min(100, Math.max(0, pt.longPct)),
+        }));
+    const whaleData = ratioData(data.whaleHist);
+    whaleLine.setData(whaleData);
+    crowdLine.setData(ratioData(data.crowdHist));
+    midLine.setData(whaleData.map((pt) => ({ time: pt.time, value: 50 })));
+    oi.setData(
+      [...new Map(data.oiHist.map((pt) => [pt.ts, pt])).values()]
+        .filter((pt) => Number.isFinite(pt.notional) && pt.notional > 0)
+        .sort((a, b) => a.ts - b.ts)
+        .map((pt) => ({ time: pt.ts as UTCTimestamp, value: pt.notional }))
+    );
 
     // Pulihkan rentang hanya bila pengguna sedang menelusuri riwayat. Bila
     // tepi kanan rentang sudah mencapai candle terakhir, pengguna sedang
@@ -372,39 +432,59 @@ export default function TokenView({
     hasDataRef.current = true;
   }, [data]);
 
-  // live price -> header + last candle close (only when chart is fresh)
+  // live price -> header + candle berjalan. High/low disimpan kumulatif di
+  // ref; menghitung ulang dari data.klines pada setiap tick akan menghapus
+  // wick ekstrem yang sempat terjadi di tengah candle.
   useEffect(() => {
-    if (!live) return;
+    if (!live || !Number.isFinite(live.price) || live.price <= 0) return;
     priceRef.current = live.price;
     const candles = candleRef.current;
-    if (candles && data && data.klines.length && !data.klinesStale) {
-      const last = data.klines[data.klines.length - 1];
-      const curBar = Math.floor(Date.now() / 1000 / 900) * 900;
-      if (curBar > last.time) {
-        // Sudah masuk candle 15m baru — jangan timpa candle lama dengan
-        // harga periode berikutnya; mulai bar baru dari close terakhir.
-        candles.update({
-          time: curBar as UTCTimestamp,
-          open: last.close,
-          high: Math.max(last.close, live.price),
-          low: Math.min(last.close, live.price),
-          close: live.price,
-        });
-      } else {
-        candles.update({
-          time: last.time as UTCTimestamp,
-          open: last.open,
-          high: Math.max(last.high, live.price),
-          low: Math.min(last.low, live.price),
-          close: live.price,
-        });
-      }
+    if (!candles || !data || !data.klines.length || data.klinesStale) return;
+
+    const last = data.klines[data.klines.length - 1];
+    const curBar = Math.floor(Date.now() / 1000 / 900) * 900;
+    const targetTime = curBar > last.time ? curBar : last.time;
+    let current = liveCandleRef.current;
+    if (!current || current.time !== targetTime) {
+      current =
+        targetTime === last.time
+          ? {
+              time: last.time,
+              open: last.open,
+              high: Math.max(last.high, live.price),
+              low: Math.min(last.low, live.price),
+              close: live.price,
+            }
+          : {
+              time: targetTime,
+              open: last.close,
+              high: Math.max(last.close, live.price),
+              low: Math.min(last.close, live.price),
+              close: live.price,
+            };
+    } else {
+      current = {
+        ...current,
+        high: Math.max(current.high, live.price),
+        low: Math.min(current.low, live.price),
+        close: live.price,
+      };
     }
+    liveCandleRef.current = current;
+    candles.update({ ...current, time: current.time as UTCTimestamp });
   }, [live, data]);
 
   const shownEntries = data?.locked ? fakeEntries() : (data?.entries ?? []);
   const price = live?.price ?? data?.price ?? null;
   const ch = live?.ch ?? data?.ch24 ?? 0;
+  const histLatestValues = data?.histLatestTs
+    ? Object.values(data.histLatestTs).filter((v): v is number => v != null)
+    : [];
+  const histLatestTs = histLatestValues.length ? Math.max(...histLatestValues) : null;
+  const histUsesScannerDb = data?.histSource
+    ? Object.values(data.histSource).includes("scanner-db")
+    : false;
+  const histHasStale = data?.histStale ? Object.values(data.histStale).some(Boolean) : false;
 
   return (
     <div className="space-y-4">
@@ -455,6 +535,17 @@ export default function TokenView({
           </div>
         ))}
       </div>
+
+      {data && (
+        <div className="text-[11px] leading-relaxed text-[#7E887E]">
+          Seri posisi/OI: {histUsesScannerDb ? "sebagian snapshot scanner" : "Binance live"}
+          {histLatestTs ? ` · titik terakhir ${timeAgo(histLatestTs)}` : " · belum ada titik"}
+          {histHasStale ? " · sebagian seri basi (>2 jam)" : ""}
+          {data.priceSource === "scanner-memory" && data.priceTs
+            ? ` · stat harga awal dari snapshot ${timeAgo(data.priceTs)}`
+            : ""}
+        </div>
+      )}
 
       {/* AI Analis — bedah koin (Pro) */}
       <AiBrief symbol={symbol} onUnlockPro={onUnlockPro} />
@@ -509,8 +600,8 @@ export default function TokenView({
           </div>
           <div className={data?.locked ? "wg-fake" : ""} aria-hidden={data?.locked || undefined}>
             <div className="space-y-1.5">
-              {shownEntries.slice(0, 8).map((e, i) => (
-                <div key={i} className="flex items-center justify-between text-xs">
+              {shownEntries.slice(0, 8).map((e) => (
+                <div key={`${e.t}:${e.side}:${e.usd}`} className="flex items-center justify-between text-xs">
                   <span className={e.side === "long" ? "text-[#96E75B]" : "text-[#F2555A]"}>
                     {e.side === "long" ? "▲ BELI AGRESIF" : "▼ JUAL AGRESIF"}
                   </span>
@@ -547,8 +638,8 @@ export default function TokenView({
         <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-4">
           <div className="text-[10px] tracking-[0.14em] text-[#8A928A] mb-3">TIMELINE POSISI · 48 JAM</div>
           <div className="space-y-2 max-h-56 overflow-y-auto wg-scroll">
-            {(data?.timeline ?? []).map((e, i) => (
-              <div key={i} className="flex items-start gap-2 text-xs">
+            {(data?.timeline ?? []).map((e) => (
+              <div key={`${e.t}:${e.text}`} className="flex items-start gap-2 text-xs">
                 <span className={`mt-1 inline-block w-1.5 h-1.5 rounded-full flex-none ${e.text.includes("short") ? "bg-[#F2555A]" : "bg-[#96E75B]"}`} />
                 <span className="text-[#C9CEC6]">{e.text}</span>
                 <span className="ml-auto text-[#7E887E] flex-none">{timeAgo(e.t)}</span>
