@@ -1025,3 +1025,22 @@ Stage Summary:
 - Terverifikasi 3 lapis: typecheck 0 error, unit test 8/8, produksi serving build baru (windowMin=90, cron sehat)
 - Coverage koin hot vs non-hot kini SETARA — data Track Record rate tak lagi bias koin hot
 - Era tunggu hasil: trigger pertama pasca-fix akan jadi bukti end-to-end; stat live tetap 1 trigger/18 jam (kering, tapi dalam rentang Poisson λ≈3.7/hari-200 koin)
+
+---
+Task ID: 36
+Agent: Super Z (main)
+Task: Diskusi "kenapa pump rate belum ada yang tertangkap padahal banyak koin MFI<30 lalu pump" — bedah data + investigasi produksi (READ-ONLY, tanpa edit kode)
+
+Work Log:
+- Script baru (read-only): scripts/pumprate_whymiss.py (+_out.txt) bedah SEMUA candle pump >=+1.5% spot 59 jam; scripts/pumprate_fapicheck.py (+_out.txt) verifikasi via vault futures; scripts/pumprate_prodcheck.py (+_out.txt) verifikasi via /api/klines produksi = data PERSIS yang dilihat engine (getKlines fapi)
+- FUNNEL spot 59 jam (173 koin): 814 pump >=+1.5% (13.6/jam), 270 >=+3%; TRIGGER PENUH cuma 12 (1.5%) → filter desain buang 98.5% pump biasa; alasan gagal (overlap): MFI>=30 di i-1 = 84%, SENYAP gagal = 70%, VOL <2x = 59%; klaim "MFI<30 lalu langsung pump" = 130/814 (16%), dari itu cuma 12 (9%) yang juga senyap+vol
+- TEMUAN PASAR BEDA: engine evaluasi FUTURES (fapi /fapi/v1/klines) — livecheck/sim90 pakai SPOT (data-api.binance.vision). SOLV trigger spot (MFI 28.5) TIDAK ada di futures (MFI 31.5, gagal +1.5 poin); ERA juga tidak replikasi di futures. Inkonsistensi desain sim-vs-live dicatat jujur
+- ATUSDT = TRIGGER PENUH ASLI di data futures (via produksi): close 26 Okt 06:15 WIB (+5.14%, volx 4.72x, MFI 18.5, senyap YA/YA) SETELAH deploy fix → rows=0 = BUG pipeline nyata
+- ROOT CAUSE DITEMUKAN: sweep cuma jalan kalau ada request API (kickScanner → after(tickOnce); tickOnce(12) per panggilan /api/cron). BUKTI: counter scans /api/cron = 12 → (40 mnt tanpa gua) → 12 FLAT; 3 panggilan manual gua = +12 tepat tiap panggilan (12→24→36). CRON EKSTERNAL TIDAK MENYALAKAN TICK. vercel.json TIDAK ADA (nol cron native). Instance /api/pump: snaps=0, watchlist=523; instance cron: snaps=12 = 1 tick saja
+- Mekanika tambahan: tickOnce early-return saat isBanned() (fapi shared-IP ban — sandbox pun ke-ban sampai ~19:38 UTC 26 Okt); scanSymbol return false bila wr/crr gagal → evalAlerts+pumprateStep LEWAT senyap; throttle 15 dtk + guard sweeping
+- Kondisi saat cek: banned=false, sweep jalan normal 12 koin/panggilan — cuma gak ada yang memanggil
+
+Stage Summary:
+- 4 lapis jawaban lengkap: (1) rumus memang buang 98.5% pump (desain); (2) pump spot ≠ trigger futures (engine baca futures); (3) window bug SUDAH difix+live; (4) FATAL: jantung sweep (cron eksternal) mati → engine tidur kecuali ada trafik — AT trigger valid hangus di window 90 mnt
+- Proposal menunggu ijin: [A] nol-kode: user nyalakan lagi cron eksternal 1-2 mnt ke /api/cron; [B] patch kecil: tick self-chaining (after() berantai bounded) biar 1 request bikin ronde jalan sendiri beberapa menit; [C] vercel.json cron native (cek dulu plan: Hobby=1x/hari, Pro=per-menit)
+- Tidak ada kode diubah (aturan ijin user)

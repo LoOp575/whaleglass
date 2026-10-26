@@ -1,0 +1,46 @@
+[whymiss] start 26 Oct 03:47 UTC | bedah SEMUA candle pump >=+1.5% dalam ~59 jam
+[whymiss] koin: 173 (top USDT by quoteVol, min $1M)
+
+===== FUNNEL PUMP ~60 JAM TERAKHIR (173 koin) =====
+total candle pump >=+1.5%        : 814  (13.6/jam)
+  di antaranya pump BESAR >=+3%  : 270  (4.5/jam)
+TRIGGER PENUH (lolos 3 syarat)   : 12  | versi >=+3%: 8
+-> filter buang 98.5% pump biasa (versi >=+3%: 97.0%)
+
+alasan gagal (overlap boleh, dari 814 pump):
+  MFI>=30 di i-1 (udah gak oversold) : 684 (84%)
+  SENYAP gagal (volume udah rame)    : 570 (70%)
+  VOL gagal (pump tipis <2x MA20)    : 477 (59%)
+
+klaim 'MFI<30 lalu langsung pump': 130/814 pump (16%) beneran MFI<30 di candle sebelum pump
+  dari 130 itu, yang juga 2-senyap + vol>=2x = 12 (9%) — SISANYA GAGAL SENYAP/VOL
+  median MFI i-1 dari 130 pump ini: 23.4
+
+TRIGGER PENUH SEJAK DEPLOY 02:58 WIB: 3
+  26 Oct 06:15 | ATUSDT       | +5.04% | volx 4.12 | MFI 19.2
+  25 Oct 23:45 | SOLVUSDT     | +2.24% | volx 5.21 | MFI 28.5
+  25 Oct 11:15 | ERAUSDT      | +5.4% | volx 3.91 | MFI 17.9
+trigger penuh TERAKHIR: 26 Oct 06:15 ATUSDT +5.04% (umur 5.5 jam)
+
+===== 20 PUMP TERBESAR ~59 JAM (baru->lama urut ts; verdict = alasan gagal) =====
+waktu (WIB)      | koin        | bakar  | volx  | MFI i-1 | senyap i-2/i-1 | verdict
+02 Sep 19:45 | SCRTUSDT    | +115.58% | 13.07x |     7.1 | no/no           | SENYAP
+24 Oct 10:45 | BMTUSDT     | +57.49% | 12.95x |    89.5 | no/no           | MFI+SENYAP
+25 Oct 08:15 | TUSDT       | +43.53% | 19.86x |    71.1 | no/no           | MFI+SENYAP
+24 Oct 19:30 | KATUSDT     | +25.27% |  5.01x |    35.2 | no/YA           | MFI+SENYAP
+24 Oct 11:15 | BMTUSDT     | +24.43% |  4.89x |    98.9 | no/no           | MFI+SENYAP
+08 Jul 05:45 | NFPUSDT     | +19.09% | 10.44x |    76.2 | YA/no           | MFI+SENYAP
+24 Oct 18:45 | TREEUSDT    | +18.29% |  2.12x |    89.2 | no/no           | MFI+SENYAP
+24 Oct 23:15 | ANIMEUSDT   | +17.19% |  6.67x |    77.1 | YA/no           | MFI+SENYAP
+25 Oct 08:30 | STEEMUSDT   | +17.06% | 16.79x |    96.2 | no/no           | MFI+SENYAP
+25 Oct 09:00 | STEEMUSDT   | +15.50% |  7.58x |    99.7 | no/no           | MFI+SENYAP
+24 Oct 04:30 | ERAUSDT     | +14.76% |  8.94x |    36.7 | YA/no           | MFI+SENYAP
+17 Aug 00:30 | VANRYUSDT   | +14.64% |  7.64x |    24.8 | no/no           | SENYAP
+25 Oct 08:45 | ARKUSDT     | +14.59% | 10.81x |    41.7 | no/no           | MFI+SENYAP
+24 Oct 17:45 | TREEUSDT    | +14.48% |  3.63x |    90.1 | no/no           | MFI+SENYAP
+17 Aug 02:15 | HFTUSDT     | +13.55% |  9.37x |    83.6 | no/no           | MFI+SENYAP
+09 Jul 00:15 | NFPUSDT     | +13.24% |  7.60x |    73.9 | YA/no           | MFI+SENYAP
+24 Oct 11:30 | EPICUSDT    | +13.20% | 12.51x |    55.3 | no/no           | MFI+SENYAP
+03 Sep 10:45 | SCRTUSDT    | +11.43% |  3.01x |    38.9 | no/no           | MFI+SENYAP
+09 Jul 02:30 | NFPUSDT     | +10.67% |  1.23x |    60.5 | YA/YA           | MFI+VOL
+25 Oct 08:30 | MTLUSDT     | +10.51% | 19.04x |    95.6 | YA/no           | MFI+SENYAP

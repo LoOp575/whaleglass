@@ -1,0 +1,34 @@
+
+===== SOLVUSDT (futures vault, 2026-10-23+2026-10-24+2026-10-25) =====
+  [peringatan] 2026-10-25: HTTP Error 404: Not Found
+  candle terakhir file: 25 Oct 07:45 WIB (close 25 Oct 08:00)
+  TRIGGER PENUH ditemukan: 0
+  detail candle bakar chg>=1.5% (futures) — wib | chg | volx | MFI i-1 | senyap i-2/i-1 | trigger:
+    24 Oct 07:30 | + 1.68% |  0.93x |  51.1 | YA/no | gagal
+    24 Oct 12:15 | + 2.11% | 11.31x |  54.1 | YA/YA | gagal
+    24 Oct 12:45 | + 1.63% |  1.36x |  79.2 | no/YA | gagal
+
+===== ATUSDT (futures vault, 2026-10-23+2026-10-24+2026-10-25) =====
+  [peringatan] 2026-10-25: HTTP Error 404: Not Found
+  candle terakhir file: 25 Oct 07:45 WIB (close 25 Oct 08:00)
+  TRIGGER PENUH ditemukan: 0
+  detail candle bakar chg>=1.5% (futures) — wib | chg | volx | MFI i-1 | senyap i-2/i-1 | trigger:
+    23 Oct 18:45 | + 2.22% | 11.65x |  34.6 | no/no | gagal
+    24 Oct 22:30 | + 5.08% | 10.92x |  42.3 | no/no | gagal
+
+===== ERAUSDT (futures vault, 2026-10-24+2026-10-25) =====
+  [peringatan] 2026-10-25: HTTP Error 404: Not Found
+  candle terakhir file: 25 Oct 07:45 WIB (close 25 Oct 08:00)
+  TRIGGER PENUH ditemukan: 0
+  detail candle bakar chg>=1.5% (futures) — wib | chg | volx | MFI i-1 | senyap i-2/i-1 | trigger:
+    24 Oct 13:15 | + 2.77% |  1.18x |  43.9 | no/YA | gagal
+    24 Oct 14:00 | + 2.45% |  0.99x |  64.4 | no/no | gagal
+    24 Oct 15:45 | + 1.74% |  0.60x |  67.7 | YA/YA | gagal
+    24 Oct 16:45 | + 4.01% |  0.73x |  54.1 | no/YA | gagal
+    24 Oct 19:45 | + 1.59% |  0.93x |  28.4 | YA/YA | gagal
+    24 Oct 20:00 | + 2.34% |  2.06x |  39.8 | YA/no | gagal
+    24 Oct 20:15 | + 1.99% |  1.40x |  52.3 | no/no | gagal
+    24 Oct 21:15 | + 2.84% |  1.29x |  58.0 | no/YA | gagal
+    24 Oct 21:30 | + 5.13% |  2.93x |  65.7 | YA/no | gagal
+    25 Oct 02:00 | + 1.58% |  0.26x |  28.6 | YA/YA | gagal
+    25 Oct 03:15 | + 1.70% |  0.56x |  48.9 | YA/YA | gagal
