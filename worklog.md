@@ -1044,3 +1044,22 @@ Stage Summary:
 - 4 lapis jawaban lengkap: (1) rumus memang buang 98.5% pump (desain); (2) pump spot ≠ trigger futures (engine baca futures); (3) window bug SUDAH difix+live; (4) FATAL: jantung sweep (cron eksternal) mati → engine tidur kecuali ada trafik — AT trigger valid hangus di window 90 mnt
 - Proposal menunggu ijin: [A] nol-kode: user nyalakan lagi cron eksternal 1-2 mnt ke /api/cron; [B] patch kecil: tick self-chaining (after() berantai bounded) biar 1 request bikin ronde jalan sendiri beberapa menit; [C] vercel.json cron native (cek dulu plan: Hobby=1x/hari, Pro=per-menit)
 - Tidak ada kode diubah (aturan ijin user)
+
+---
+Task ID: 38
+Agent: Arena (main)
+Task: Analisis repo + buat bisa berjalan dari fresh clone/jaringan terbatas, lalu deploy Vercel ("Jalankan d vercel")
+
+Work Log:
+- Audit fresh-clone: 5 penghambat jalan — (1) next/font/google fetch saat build (gagal offline); (2) prisma generate download binaries.prisma.sh; (3) tak ada .env/DB + contoh DATABASE_URL salah lokasi (relatif folder prisma/ vs root); (4) script start wajib bun; (5) partial unique index episode TIDAK ada di schema.prisma (cuma manual di Turso)
+- Fix commit c6c1466 (branch arena, author loop575): font system stack; engine Prisma WASM opt-in WG_PRISMA_WASM=1 di db.ts (default mati = prod tak berubah, terbukti insert+episode+P2002 guard jalan lokal); scripts/init-local-db.mjs (DDL lokal + unique index episode); start pakai node; klarifikasi .env.example; README baru
+- Verifikasi sandbox offline: tsc 0 error, build lolos, dev+standalone prod: / & 7 endpoint API 200 (board kosong krn fapi terblokir egress sandbox — fallback SEED sesuai desain)
+- Deploy: Vercel auto-deploy GitHub TIDAK jalan (semua dpl historis source=cli; PR tak memicu preview) → PR #1 squash-merge ke main (180abf60) → create_deployment API dari SHA main → dpl_6pCWcWZKUKSzHQGxqzn78j6fXqgA READY PROMOTED 47 dtk, alias whaleglass.vercel.app; author LoOp575 lolos (tidak BLOCKED); 7 env prod utuh
+- Verifikasi produksi: / 200; /api/cron ok:true chained banned:false; /api/pump?source=rate windowMin=90 watchlist=523; DB Turso terbaca build baru (duel catcher 60/72/115, gate 85/71/140)
+- TEMUAN 1: Pump Rate menangkap trigger PERTAMA — GRVTUSDT (ts 1792995300, alive, peak +0.75%, pnl -1.76% saat cek, struk running) = bukti end-to-end lintasan rate yang ditunggu sejak Task 35
+- TEMUAN 2 (perlu perhatian): cron-sweep GitHub Actions schedule */2 BELUM PERNAH jalan otomatis (total runs=1, workflow_dispatch manual; workflow active sejak 04:16 UTC) — jantung sweep saat ini bergantung trafik/dispatch; token sandbox tak bisa dispatch (403). Rekomendasi menunggu ijin: pantau Actions; bila tetap nol, ubah jadwal ke */5 (interval realistis GitHub) atau tambah pinger eksternal
+
+Stage Summary:
+- Task 38 LIVE di produksi (font system stack jadi satu-satunya perubahan visual; engine nol perubahan perilaku)
+- GRVTUSDT = tangkapan Pump Rate pertama dalam sejarah — radar, bukan auto-buy (peak baru +0.75%)
+- Jadwal heartbeat GH Actions belum terbukti menembak sendiri — risiko sweep tidur berulang (pelajaran Task 36) sampai ada run schedule pertama
