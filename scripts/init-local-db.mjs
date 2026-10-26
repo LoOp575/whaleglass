@@ -103,6 +103,24 @@ const DDL = [
   )`,
   `CREATE INDEX IF NOT EXISTS "Alert_ts_idx" ON "Alert"("ts")`,
   `CREATE INDEX IF NOT EXISTS "Alert_dedupe_idx" ON "Alert"("dedupe")`,
+
+  `CREATE TABLE IF NOT EXISTS "PaymentIntent" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "plan" TEXT NOT NULL,
+    "priceUsd" REAL NOT NULL,
+    "solUsdRate" REAL NOT NULL,
+    "amountSol" REAL NOT NULL,
+    "amountLamports" TEXT NOT NULL,
+    "address" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'pending',
+    "signature" TEXT NOT NULL DEFAULT '',
+    "expiresTs" INTEGER NOT NULL,
+    "paidTs" INTEGER,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE INDEX IF NOT EXISTS "PaymentIntent_status_idx" ON "PaymentIntent"("status")`,
+  `CREATE INDEX IF NOT EXISTS "PaymentIntent_signature_idx" ON "PaymentIntent"("signature")`,
+  `CREATE INDEX IF NOT EXISTS "PaymentIntent_amountLamports_idx" ON "PaymentIntent"("amountLamports")`,
 ];
 
 for (const sql of DDL) await c.execute(sql);

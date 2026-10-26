@@ -1,22 +1,24 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { ADMIN_PLAN, PRO_COOKIE, paymentInfo, verifyProCookie } from "@/lib/market/pro";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Mirror of PumpGlass /pro/me: {"enabled": true, "signed_in": false}
- * Full shape: {enabled, signed_in, pro, pro_until}
- * Pro state lives in the wg_pro cookie (like their session cookie).
+ * Status Pro browser ini + konfigurasi pembayaran efektif untuk UI.
+ * Cookie wg_pro wajib bertanda tangan HMAC; cookie polos format lama
+ * (timestamp mentah) dianggap tidak sah.
  */
 export async function GET() {
   const jar = await cookies();
-  const raw = jar.get("wg_pro")?.value;
-  const until = raw ? parseInt(raw, 10) : 0;
-  const pro = until > Math.floor(Date.now() / 1000);
+  const claims = verifyProCookie(jar.get(PRO_COOKIE)?.value);
   return NextResponse.json({
     enabled: true,
     signed_in: true,
-    pro,
-    pro_until: pro ? until : null,
+    pro: !!claims,
+    pro_until: claims?.until ?? null,
+    plan: claims?.plan ?? null,
+    admin: claims?.plan === ADMIN_PLAN,
+    payment: paymentInfo(),
   });
 }

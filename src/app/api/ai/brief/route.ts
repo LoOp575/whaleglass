@@ -21,6 +21,7 @@ import {
   getWhaleRatio,
 } from "@/lib/market/binance";
 import { aiChat, aiConfigured, AI_MODEL } from "@/lib/ai";
+import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // LLM free + retry backoff butuh anggaran waktu luas
@@ -88,8 +89,7 @@ export async function GET(req: NextRequest) {
 
   // Gate Pro — sama seperti data terkunci di /api/token.
   const jar = await cookies();
-  const until = parseInt(jar.get("wg_pro")?.value ?? "0", 10);
-  const pro = until > Math.floor(Date.now() / 1000);
+  const pro = !!verifyProCookie(jar.get(PRO_COOKIE)?.value);
   if (!pro) return NextResponse.json({ ok: false, locked: true });
 
   if (!aiConfigured()) {

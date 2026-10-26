@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -9,13 +9,49 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { track } from "./usePro";
+import { PLAN_DEFAULTS, planById } from "@/lib/market/plans";
+import { track, type PaymentState } from "./usePro";
 
-const PLANS = [
-  { id: "trial_1h", label: "1 JAM", price: "GRATIS", note: "coba mekanismenya", hot: false },
-  { id: "pro_1d", label: "1 HARI", price: "SIMULASI", note: "uji coba penuh", hot: true },
-  { id: "pro_3d", label: "3 HARI", price: "SIMULASI", note: "paling lama", hot: false },
-];
+interface PendingOrder {
+  orderId: string;
+  plan: string;
+  amountLabel: string;
+  address: string;
+  expiresTs: number;
+}
+
+const ORDER_STORAGE_KEY = "wg_pending_order_v1";
+
+function readStoredOrder(): PendingOrder | null {
+  try {
+    const raw = window.localStorage.getItem(ORDER_STORAGE_KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw) as Partial<PendingOrder>;
+    if (
+      typeof o.orderId === "string" &&
+      typeof o.plan === "string" &&
+      typeof o.amountLabel === "string" &&
+      typeof o.address === "string" &&
+      typeof o.expiresTs === "number" &&
+      o.expiresTs > Math.floor(Date.now() / 1000)
+    ) {
+      return o as PendingOrder;
+    }
+  } catch {
+    /* storage tidak tersedia / JSON rusak */
+  }
+  return null;
+}
+
+function formatPrice(usd: number): string {
+  return usd.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
+function formatCountdown(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
 
 export default function ProModal({
   open,
@@ -26,78 +62,518 @@ export default function ProModal({
   onOpenChange: (v: boolean) => void;
   onPaid: () => void;
 }) {
-  const [plan, setPlan] = useState("pro_1d");
+  const [planId, setPlanId] = useState("pro_1d");
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [infoLoading, setInfoLoading] = useState(true);
+  const [payment, setPayment] = useState<PaymentState | null>(null);
+  const [phase, setPhase] = useState<"plans" | "order" | "admin" | "success">("plans");
+  const [order, setOrder] = useState<PendingOrder | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [adminCode, setAdminCode] = useState("");
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
-  const pay = async () => {
-    setBusy(true);
-    track("plan_select", plan);
+  const plans = payment?.plans?.length ? payment.plans : PLAN_DEFAULTS;
+  const mode = payment?.mode ?? "demo";
+  const configured = payment?.configured ?? true;
+  const adminConfigured = payment?.adminConfigured ?? false;
+  const selected = planById(plans, planId);
+  const remaining = order ? Math.max(0, order.expiresTs - nowSec) : 0;
+
+  const handleOpenChange = useCallback(
+    (v: boolean) => {
+      if (!v) {
+        setBusy(false);
+        setChecking(false);
+        setAdminBusy(false);
+        setAdminCode("");
+        setError(null);
+        setPhase("plans");
+      }
+      onOpenChange(v);
+    },
+    [onOpenChange]
+  );
+
+  // Muat mode pembayaran efektif + pulihkan order yang belum selesai
+  // (mis. modal sempat tertutup saat user membuka aplikasi wallet).
+  // State dipulihkan dari callback fetch agar effect tidak memicu render berantai.
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+
+    const restore = () => {
+      const stored = readStoredOrder();
+      if (stored) {
+        setOrder(stored);
+        setPlanId(stored.plan);
+        setPhase("order");
+        setNowSec(Math.floor(Date.now() / 1000));
+      } else {
+        setOrder(null);
+        setPhase("plans");
+      }
+    };
+
+    fetch("/api/pro/me", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (alive) setPayment((d.payment as PaymentState | null) ?? null);
+      })
+      .catch(() => {
+        if (alive) setPayment({ mode: "demo", configured: true, plans: PLAN_DEFAULTS });
+      })
+      .finally(() => {
+        if (alive) {
+          restore();
+          setInfoLoading(false);
+        }
+      });
+
+    return () => {
+      alive = false;
+    };
+  }, [open]);
+
+  const checkOrder = useCallback(async () => {
+    if (!order) return;
+    setChecking(true);
     try {
-      await fetch("/api/pro/activate", {
+      const r = await fetch(`/api/pro/order/${order.orderId}`, { cache: "no-store" });
+      const d = await r.json().catch(() => ({}));
+
+      if (d.status === "paid") {
+        if (d.pro_until) {
+          try {
+            window.localStorage.removeItem(ORDER_STORAGE_KEY);
+          } catch {
+            /* abaikan */
+          }
+          setPhase("success");
+          setError(null);
+          onPaid();
+          window.setTimeout(() => handleOpenChange(false), 1500);
+        } else {
+          setError(
+            "Pembayaran terdeteksi, tetapi aktivasi Pro gagal di server. Jangan kirim ulang — simpan signature transfermu dan hubungi admin."
+          );
+        }
+        return;
+      }
+
+      if (d.status === "expired") {
+        try {
+          window.localStorage.removeItem(ORDER_STORAGE_KEY);
+        } catch {
+          /* abaikan */
+        }
+        setOrder(null);
+        setPhase("plans");
+        setError("Order kedaluwarsa. Buat order baru agar mendapat jumlah unik baru.");
+        return;
+      }
+
+      if (!r.ok) {
+        setError("Status pembayaran belum bisa diperiksa. Sistem akan mencoba lagi otomatis.");
+      }
+    } catch {
+      setError("Koneksi pemeriksaan terputus. Sistem akan mencoba lagi otomatis.");
+    } finally {
+      setChecking(false);
+    }
+  }, [handleOpenChange, onPaid, order]);
+
+  // Polling status order + jam hitung mundur.
+  useEffect(() => {
+    if (!open || phase !== "order" || !order) return;
+    const sync = window.setTimeout(
+      () => setNowSec(Math.floor(Date.now() / 1000)),
+      0
+    );
+    const first = window.setTimeout(() => void checkOrder(), 1500);
+    const poll = window.setInterval(() => void checkOrder(), 8000);
+    const tick = window.setInterval(
+      () => setNowSec(Math.floor(Date.now() / 1000)),
+      1000
+    );
+    return () => {
+      window.clearTimeout(sync);
+      window.clearTimeout(first);
+      window.clearInterval(poll);
+      window.clearInterval(tick);
+    };
+  }, [checkOrder, open, order, phase]);
+
+  const succeedInstantly = useCallback(() => {
+    setPhase("success");
+    onPaid();
+    window.setTimeout(() => handleOpenChange(false), 1200);
+  }, [handleOpenChange, onPaid]);
+
+  const submitAdmin = async () => {
+    const code = adminCode.trim();
+    if (adminBusy || !code) return;
+    setAdminBusy(true);
+    setError(null);
+    try {
+      const r = await fetch("/api/pro/admin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ code }),
       });
-      onPaid();
-      onOpenChange(false);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) {
+        setError(
+          d.error === "invalid-admin-code"
+            ? "Kode admin tidak cocok."
+            : d.error === "rate-limited"
+              ? "Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi."
+              : d.error === "admin-not-configured"
+                ? "Login admin belum dikonfigurasi di server."
+                : "Login admin gagal. Coba lagi sebentar lagi."
+        );
+        return;
+      }
+      setAdminCode("");
+      succeedInstantly();
+    } catch {
+      setError("Koneksi ke server gagal. Periksa jaringanmu lalu coba lagi.");
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const pay = async () => {
+    if (busy || infoLoading) return;
+    setBusy(true);
+    setError(null);
+    track("plan_select", selected.id);
+
+    try {
+      // Trial gratis & mode demo: aktivasi langsung (cookie kini bertanda tangan).
+      if (selected.usd <= 0 || mode === "demo") {
+        const r = await fetch("/api/pro/activate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plan: selected.id }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) {
+          setError(
+            d.error === "pro-secret-not-configured"
+              ? "Server belum dikonfigurasi untuk menerbitkan Pro."
+              : "Aktivasi gagal. Coba lagi sebentar lagi."
+          );
+          return;
+        }
+        succeedInstantly();
+        return;
+      }
+
+      if (!configured) {
+        setError("Pembayaran SOL belum dikonfigurasi di server.");
+        return;
+      }
+
+      const r = await fetch("/api/pro/order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan: selected.id }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) {
+        setError(
+          d.error === "rate-limited"
+            ? "Terlalu banyak order dibuat. Tunggu beberapa menit lalu coba lagi."
+            : d.error === "payment-not-configured"
+              ? "Pembayaran SOL belum dikonfigurasi di server."
+              : d.error === "price-unavailable"
+                ? "Harga SOL sedang tidak tersedia. Coba lagi sebentar lagi."
+                : "Order gagal dibuat. Coba lagi sebentar lagi."
+        );
+        return;
+      }
+
+      const next: PendingOrder = {
+        orderId: String(d.orderId),
+        plan: String(d.plan ?? selected.id),
+        amountLabel: String(d.amountLabel ?? d.amountSol ?? ""),
+        address: String(d.address),
+        expiresTs: Number(d.expiresTs),
+      };
+      try {
+        window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        /* order tetap jalan dari state selama modal terbuka */
+      }
+      setOrder(next);
+      setNowSec(Math.floor(Date.now() / 1000));
+      setPhase("order");
+    } catch {
+      setError("Koneksi ke server gagal. Periksa jaringanmu lalu coba lagi.");
     } finally {
       setBusy(false);
     }
   };
 
+  const copy = async (text: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+      window.setTimeout(() => setCopied((c) => (c === key ? null : c)), 1600);
+    } catch {
+      setError("Gagal menyalin otomatis — salin teksnya secara manual.");
+    }
+  };
+
+  const priceLabel = (usd: number) =>
+    usd <= 0 ? "GRATIS" : mode === "demo" ? "SIMULASI" : `$${formatPrice(usd)}`;
+
+  const ctaDisabled =
+    busy || infoLoading || (mode === "sol" && !configured && selected.usd > 0);
+  const ctaLabel = infoLoading
+    ? "MEMUAT METODE PEMBAYARAN…"
+    : busy
+      ? "MEMPROSES…"
+      : selected.usd <= 0
+        ? "AKTIFKAN TRIAL GRATIS"
+        : mode === "demo"
+          ? `BAYAR DENGAN SOL (SIMULASI) — ${selected.label}`
+          : `BAYAR $${formatPrice(selected.usd)} DENGAN SOL — ${selected.label}`;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-[#0E110E] border-[#2A302A] text-[#F2F5F2] max-w-md">
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="bg-[#0E110E] border-[#2A302A] text-[#F2F5F2] max-w-md max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <span className="text-[#96E75B]">⚡</span> WhaleGlass Pro
           </DialogTitle>
           <DialogDescription className="text-[#8A928A] text-sm">
-            Mekanisme persis PumpGlass: tanpa akun, bayar → Pro terbuka otomatis di browser ini
-            (cookie), tanpa auto-renewal. Di tahap uji coba, &quot;pembayaran&quot; disimulasikan —
-            tidak ada USDT sungguhan.
+            {phase === "admin"
+              ? "Akses admin tidak memerlukan pembayaran. Masukkan kode admin server untuk membuka Pro di browser ini."
+              : phase === "order"
+                ? "Selesaikan transfer SOL di bawah ini. Pro terbuka otomatis di browser ini begitu transfer terkonfirmasi — tanpa akun, tanpa auto-renewal."
+                : mode === "sol"
+                  ? "Tanpa akun: buat order, harga USD dikonversi ke SOL, lalu kirim jumlah unik yang ditampilkan. Pro terbuka otomatis di browser ini. Tanpa auto-renewal."
+                  : "Mekanisme persis PumpGlass: tanpa akun, bayar → Pro terbuka otomatis di browser ini (cookie bertanda tangan), tanpa auto-renewal. Mode ini simulasi — tidak ada SOL sungguhan."}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2 py-1">
-          {PLANS.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => setPlan(p.id)}
-              className={`w-full flex items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors ${
-                plan === p.id
-                  ? "border-[#96E75B]/60 bg-[#96E75B]/10"
-                  : "border-[#2A302A] hover:border-[#3A423A]"
-              }`}
+        {error && (
+          <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+            {error}
+          </div>
+        )}
+
+        {phase === "success" && (
+          <div className="py-10 text-center">
+            <div className="text-5xl text-[#96E75B]">✓</div>
+            <div className="mt-3 font-mono font-bold text-lg">PRO AKTIF</div>
+            <p className="mt-1 text-xs text-[#8A928A]">
+              Semua data whale sekarang terbuka di browser ini.
+            </p>
+          </div>
+        )}
+
+        {phase === "plans" && (
+          <>
+            <div className="space-y-2 py-1">
+              {plans.map((p) => (
+                <button
+                  type="button"
+                  key={p.id}
+                  onClick={() => setPlanId(p.id)}
+                  className={`w-full flex items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors ${
+                    selected.id === p.id
+                      ? "border-[#96E75B]/60 bg-[#96E75B]/10"
+                      : "border-[#2A302A] hover:border-[#3A423A]"
+                  }`}
+                >
+                  <span
+                    className={`w-4 h-4 rounded-full border-2 flex-none ${
+                      selected.id === p.id
+                        ? "border-[#96E75B] bg-[#96E75B]/40"
+                        : "border-[#4A5048]"
+                    }`}
+                  />
+                  <span className="font-mono font-bold text-sm text-[#F2F5F2]">{p.label}</span>
+                  <span className="ml-auto text-xs text-[#96E75B] font-semibold">
+                    {priceLabel(p.usd)}
+                  </span>
+                  <span className="text-[10px] text-[#6A726A]">{p.note}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="text-[11px] text-[#6A726A] space-y-1">
+              <div>✓ Whale entries &amp; net position terbuka</div>
+              <div>✓ Sinyal Pump Catcher real-time</div>
+              <div>✓ Data whale berhenti di server untuk mode tamu — bukan sekadar disembunyikan</div>
+              {mode === "sol" && selected.usd > 0 && (
+                <div>✓ Konversi SOL live saat order dibuat + kode unik &lt; 0.0001 SOL agar terdeteksi otomatis</div>
+              )}
+            </div>
+
+            <Button
+              type="button"
+              onClick={pay}
+              disabled={ctaDisabled}
+              className="w-full h-11 bg-[#E2E5E0] text-[#070807] hover:bg-white font-bold font-mono tracking-wide disabled:opacity-60"
             >
-              <span
-                className={`w-4 h-4 rounded-full border-2 flex-none ${
-                  plan === p.id ? "border-[#96E75B] bg-[#96E75B]/40" : "border-[#4A5048]"
-                }`}
+              {ctaLabel}
+            </Button>
+            <p className="text-center text-[10px] text-[#5A625A]">
+              {mode === "sol"
+                ? "Solana mainnet · Pro menempel pada cookie browser ini · Tidak ada perpanjangan otomatis"
+                : "Simulasi lokal: aktivasi langsung tanpa transaksi Solana nyata."}
+            </p>
+            {adminConfigured && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setPhase("admin");
+                }}
+                className="mx-auto block text-[11px] text-[#6A726A] underline decoration-dotted underline-offset-4 transition-colors hover:text-[#96E75B]"
+              >
+                Admin? Masuk dengan kode
+              </button>
+            )}
+          </>
+        )}
+
+        {phase === "admin" && (
+          <div className="space-y-3">
+            <div className="rounded-lg border border-[#2A302A] bg-[#070807] px-4 py-3">
+              <label
+                htmlFor="wg-admin-code"
+                className="text-[10px] tracking-widest text-[#8A928A]"
+              >
+                KODE ADMIN
+              </label>
+              <input
+                id="wg-admin-code"
+                type="password"
+                value={adminCode}
+                onChange={(e) => setAdminCode(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void submitAdmin();
+                }}
+                autoComplete="current-password"
+                autoFocus
+                placeholder="Masukkan kode admin"
+                className="mt-2 w-full rounded-md border border-[#2A302A] bg-[#0E110E] px-3 py-2 font-mono text-sm text-[#F2F5F2] outline-none transition-colors placeholder:text-[#5A625A] focus:border-[#96E75B]/70"
               />
-              <span className="font-mono font-bold text-sm text-[#F2F5F2]">{p.label}</span>
-              <span className="ml-auto text-xs text-[#96E75B] font-semibold">{p.price}</span>
-              <span className="text-[10px] text-[#6A726A]">{p.note}</span>
-            </button>
-          ))}
-        </div>
+            </div>
+            <p className="text-[11px] leading-relaxed text-[#8A928A]">
+              Admin tidak membayar. Kode yang benar menerbitkan akses Pro jangka
+              panjang khusus untuk browser ini.
+            </p>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                onClick={() => void submitAdmin()}
+                disabled={adminBusy || !adminCode.trim()}
+                className="flex-1 bg-[#E2E5E0] text-[#070807] hover:bg-white font-bold font-mono disabled:opacity-60"
+              >
+                {adminBusy ? "MEMERIKSA…" : "MASUK ADMIN"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setError(null);
+                  setAdminCode("");
+                  setPhase("plans");
+                }}
+                className="border-[#2A302A] bg-transparent text-[#C8D0C8] hover:bg-[#1A1E1A] font-mono"
+              >
+                KEMBALI
+              </Button>
+            </div>
+          </div>
+        )}
 
-        <div className="text-[11px] text-[#6A726A] space-y-1">
-          <div>✓ Whale entries &amp; net position terbuka</div>
-          <div>✓ Sinyal Pump Catcher real-time</div>
-          <div>✓ Data whale berhenti di server untuk mode tamu — bukan sekadar disembunyikan</div>
-        </div>
+        {phase === "order" && order && (
+          <div className="space-y-3">
+            <div className="rounded-lg border border-[#2A302A] bg-[#070807] px-4 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[10px] tracking-widest text-[#8A928A]">KIRIM TEPAT</span>
+                <span className="font-mono text-xs text-[#F2C94C]">
+                  ⏱ {formatCountdown(remaining)}
+                </span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <span className="font-mono text-2xl font-extrabold text-[#96E75B]">
+                  {order.amountLabel} SOL
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void copy(order.amountLabel, "amount")}
+                  className="rounded border border-[#2A302A] px-2 py-1 text-[10px] font-mono text-[#C8D0C8] hover:border-[#96E75B]/60"
+                >
+                  {copied === "amount" ? "TERSALIN ✓" : "SALIN JUMLAH"}
+                </button>
+              </div>
+            </div>
 
-        <Button
-          onClick={pay}
-          disabled={busy}
-          className="w-full h-11 bg-[#E2E5E0] text-[#070807] hover:bg-white font-bold font-mono tracking-wide"
-        >
-          {busy ? "MENGONFIRMASI TX…" : `BAYAR DENGAN USDT (SIMULASI) — ${plan.toUpperCase()}`}
-        </Button>
-        <p className="text-center text-[10px] text-[#5A625A]">
-          Simulasi: TRON TX dikonfirmasi → Pro terbuka. Tidak ada transaksi nyata.
-        </p>
+            <div className="rounded-lg border border-[#2A302A] bg-[#070807] px-4 py-3">
+              <div className="text-[10px] tracking-widest text-[#8A928A]">KE ALAMAT SOLANA</div>
+              <div className="mt-1 break-all font-mono text-xs leading-relaxed text-[#F2F5F2]">
+                {order.address}
+              </div>
+              <button
+                type="button"
+                onClick={() => void copy(order.address, "address")}
+                className="mt-2 rounded border border-[#2A302A] px-2 py-1 text-[10px] font-mono text-[#C8D0C8] hover:border-[#96E75B]/60"
+              >
+                {copied === "address" ? "TERSALIN ✓" : "SALIN ALAMAT"}
+              </button>
+            </div>
+
+            <div className="space-y-1 text-[11px] leading-relaxed text-[#8A928A]">
+              <div>• Hanya <b className="text-[#F2F5F2]">SOL native di Solana mainnet</b>.</div>
+              <div>• Jumlah yang <b className="text-[#F2F5F2]">diterima alamat</b> harus persis {order.amountLabel} SOL — perhatikan fee penarikan dari exchange.</div>
+              <div>• Biarkan halaman ini terbuka; status diperiksa otomatis tiap 8 detik.</div>
+            </div>
+
+            <div className="flex items-center gap-2 rounded-lg bg-[#96E75B]/10 px-3 py-2 text-xs text-[#C8D0C8]">
+              <span className={checking ? "animate-pulse" : ""}>◌</span>
+              <span>
+                {remaining <= 0
+                  ? "Waktu order habis — memeriksa status akhir…"
+                  : checking
+                    ? "Memeriksa blockchain Solana…"
+                    : "Menunggu transfer masuk dan terkonfirmasi…"}
+              </span>
+            </div>
+
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                onClick={() => void checkOrder()}
+                disabled={checking}
+                className="flex-1 bg-[#E2E5E0] text-[#070807] hover:bg-white font-bold font-mono disabled:opacity-60"
+              >
+                {checking ? "MEMERIKSA…" : "SAYA SUDAH TRANSFER — CEK"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPhase("plans")}
+                className="border-[#2A302A] bg-transparent text-[#C8D0C8] hover:bg-[#1A1E1A] font-mono"
+              >
+                GANTI PAKET
+              </Button>
+            </div>
+            <p className="text-center text-[10px] text-[#5A625A]">
+              Order tersimpan di browser ini sampai timer habis, jadi modal boleh ditutup
+              saat membuka wallet — buka lagi untuk melanjutkan pengecekan.
+            </p>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

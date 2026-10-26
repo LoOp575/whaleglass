@@ -1,13 +1,47 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { PlanDef } from "@/lib/market/plans";
+
+export interface PaymentState {
+  mode: "sol" | "demo";
+  configured: boolean;
+  adminConfigured?: boolean;
+  plans: PlanDef[];
+}
 
 export interface ProState {
   enabled: boolean;
   signed_in: boolean;
   pro: boolean;
   pro_until: number | null;
+  plan: string | null;
+  admin: boolean;
+  payment: PaymentState | null;
   loading: boolean;
+}
+
+interface MeResponse {
+  enabled?: boolean;
+  signed_in?: boolean;
+  pro?: boolean;
+  pro_until?: number | null;
+  plan?: string | null;
+  admin?: boolean;
+  payment?: PaymentState | null;
+}
+
+function applyMe(d: MeResponse): ProState {
+  return {
+    enabled: !!d.enabled,
+    signed_in: !!d.signed_in,
+    pro: !!d.pro,
+    pro_until: d.pro_until ?? null,
+    plan: d.plan ?? null,
+    admin: !!d.admin,
+    payment: d.payment ?? null,
+    loading: false,
+  };
 }
 
 /** Mirror of PumpGlass pg-account.js: render from cache, confirm with /pro/me. */
@@ -17,20 +51,17 @@ export function usePro() {
     signed_in: true,
     pro: false,
     pro_until: null,
+    plan: null,
+    admin: false,
+    payment: null,
     loading: true,
   });
 
   const refresh = useCallback(async () => {
     try {
       const r = await fetch("/api/pro/me", { cache: "no-store" });
-      const d = await r.json();
-      setState({
-        enabled: !!d.enabled,
-        signed_in: !!d.signed_in,
-        pro: !!d.pro,
-        pro_until: d.pro_until ?? null,
-        loading: false,
-      });
+      const d = (await r.json()) as MeResponse;
+      setState(applyMe(d));
     } catch {
       setState((s) => ({ ...s, loading: false }));
     }
@@ -40,17 +71,12 @@ export function usePro() {
     let alive = true;
     fetch("/api/pro/me", { cache: "no-store" })
       .then((r) => r.json())
-      .then((d) => {
-        if (!alive) return;
-        setState({
-          enabled: !!d.enabled,
-          signed_in: !!d.signed_in,
-          pro: !!d.pro,
-          pro_until: d.pro_until ?? null,
-          loading: false,
-        });
+      .then((d: MeResponse) => {
+        if (alive) setState(applyMe(d));
       })
-      .catch(() => {});
+      .catch(() => {
+        if (alive) setState((s) => ({ ...s, loading: false }));
+      });
     return () => {
       alive = false;
     };

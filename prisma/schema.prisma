@@ -8,6 +8,30 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// Order pembayaran Pro SOL (Solana native): harga USD dikonversi ke lamports
+// pada rate SOL/USD saat order dibuat, lalu ditambah kode unik acak dalam
+// lamports sebagai sidik jari. Status pending -> paid saat signature dengan
+// delta saldo penerima PERSIS amountLamports terverifikasi via Solana RPC
+// (src/lib/market/solana.ts). Satu signature tidak bisa membuka dua order.
+model PaymentIntent {
+  id             String   @id @default(cuid())
+  plan           String // trial_1h | pro_1d | pro_3d (plans.ts)
+  priceUsd       Float // harga paket USD saat order dibuat
+  solUsdRate     Float // rate SOL/USD yang dipakai mengonversi order ini
+  amountSol      Float // tampilan saja — amountLamports yang otoritatif
+  amountLamports String // jumlah persis (integer string) yang harus diterima alamat
+  address        String // alamat Solana penerima saat order dibuat
+  status         String   @default("pending") // pending | paid | expired
+  signature      String   @default("")
+  expiresTs      Int
+  paidTs         Int?
+  createdAt      DateTime @default(now())
+
+  @@index([status])
+  @@index([signature])
+  @@index([amountLamports])
+}
+
 // Snapshot board per scan cycle (mirror of PumpGlass scan pipeline)
 model Snapshot {
   id       String   @id @default(cuid())

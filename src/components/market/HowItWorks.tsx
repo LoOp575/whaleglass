@@ -40,7 +40,7 @@ const STEPS = [
     n: "06",
     title: "Paywall server-side + fake blur",
     body:
-      "Endpoint /api/token menahan data whale entry untuk tamu (locked:true) — data tidak pernah dikirim. Klien menampilkan bar palsu dari formula sinus fakeLocked asli: 0.55+0.25·sin(i/9)+0.12·sin(i/3.7) dengan blur. Membayar (simulasi USDT) → cookie wg_pro → server langsung mengirim data nyata.",
+      "Endpoint /api/token menahan data whale entry untuk tamu (locked:true) — data tidak pernah dikirim. Klien menampilkan bar palsu dari formula sinus fakeLocked asli: 0.55+0.25·sin(i/9)+0.12·sin(i/3.7) dengan blur. Membayar SOL dengan jumlah lamports unik → server memverifikasi signature & delta saldo via Solana RPC → cookie wg_pro bertanda tangan HMAC → server langsung mengirim data nyata.",
     tag: "token/route.ts",
   },
   {
