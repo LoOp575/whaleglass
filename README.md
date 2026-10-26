@@ -40,6 +40,39 @@ bun run dev                 # http://localhost:3000
 Produksi lokal: `bun run build && bun run start` (standalone server, jalan
 juga dengan `node`).
 
+## Monetisasi Pro (USDT-TRC20)
+
+Alurnya meniru PumpGlass: tanpa akun, user membuat order, mengirim jumlah
+**persis** (harga paket + kode unik acak di bawah $0,10) ke satu alamat
+TRC20, lalu server mencocokkan transfer terkonfirmasi via TronGrid. Sekali
+cocok, txid dikunci di `PaymentIntent` dan browser menerima cookie
+`wg_pro` bertanda tangan HMAC. Paket trial 1 jam tetap gratis.
+
+Default harga ada di `src/lib/market/plans.ts` (1 hari $2, 3 hari $5) dan
+bisa dioverride dengan `WG_PRICE_PRO_1D` / `WG_PRICE_PRO_3D`.
+
+### Aktivasi produksi
+
+1. Buat tabel order di Turso produksi:
+   `node scripts/turso_create_payment.mjs`
+2. Di Vercel (Production), set sebelum deploy versi pembayaran:
+   - `WG_PRO_SECRET` — secret acak kuat (menandatangani cookie Pro; jangan
+     diganti setelah live atau semua sesi Pro aktif gugur)
+   - `WG_PAYMENT_MODE=usdt`
+   - `WG_TRC20_ADDRESS` — alamat penerima USDT-TRC20 milikmu
+   - `TRONGRID_API_KEY` — opsional, untuk limit TronGrid lebih longgar
+3. Deploy seperti biasa. Verifikasi: `GET /api/pro/me` harus menunjukkan
+   `payment.mode: "usdt"` dan `payment.configured: true`.
+
+Tanpa alamat, produksi Vercel **fail-closed**: paket berbayar menjawab 503,
+bukan jatuh ke mode demo. Di luar Vercel, default-nya `demo` supaya dev
+lokal bisa mengaktifkan Pro dengan sekali klik. Paksa mode dengan
+`WG_PAYMENT_MODE=demo|usdt`.
+
+Catatan withdraw dari exchange: jumlah yang **diterima alamat** harus sama
+persis dengan instruksi order (3 desimal), jadi fee penarikan harus sudah
+diperhitungkan pengirim.
+
 ## Mode offline / jaringan terbatas
 
 Untuk sandbox yang memblokir `binaries.prisma.sh` & Google Fonts:

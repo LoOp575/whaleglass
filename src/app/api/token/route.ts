@@ -9,6 +9,7 @@ import {
   type Kline,
 } from "@/lib/market/binance";
 import { kickScanner } from "@/lib/market/scanner";
+import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 import { store } from "@/lib/market/store";
 import { db } from "@/lib/db";
 
@@ -109,9 +110,7 @@ export async function GET(req: NextRequest) {
   kickScanner();
   const sym = (req.nextUrl.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
   const jar = await cookies();
-  const raw = jar.get("wg_pro")?.value;
-  const until = raw ? parseInt(raw, 10) : 0;
-  const isPro = until > Math.floor(Date.now() / 1000);
+  const isPro = !!verifyProCookie(jar.get(PRO_COOKIE)?.value);
 
   const [tk, wrH0, crH0, oiH0, klRes] = await Promise.all([
     getTicker(sym).catch(() => null),
