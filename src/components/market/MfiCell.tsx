@@ -16,7 +16,7 @@ export default function MfiCell({
   if (mfi === null || !isFinite(mfi)) {
     return (
       <span
-        className="text-[10px] text-[#5A625A]"
+        className="text-[10px] text-[#7E887E]"
         title="MFI belum terhitung — koin baru (warm-up 15m), data kurang, atau belum giliran refresh"
       >
         n/a
@@ -25,11 +25,13 @@ export default function MfiCell({
   }
 
   const tier =
+    // Warna sengaja netral: level MFI adalah deskripsi arus uang, bukan
+    // penilaian baik/buruk (MFI tinggi tak terbukti berarti sinyal lebih baik).
     mfi >= 55
-      ? { t: "TINGGI", c: "text-[#96E75B]" }
+      ? { t: "TINGGI", c: "text-[#C9CEC6]" }
       : mfi >= 45
-        ? { t: "NETRAL", c: "text-[#E7C75B]" }
-        : { t: "RENDAH", c: "text-[#F2555A]" };
+        ? { t: "NETRAL", c: "text-[#C9CEC6]" }
+        : { t: "RENDAH", c: "text-[#C9CEC6]" };
 
   return (
     <span
@@ -37,7 +39,7 @@ export default function MfiCell({
       title={`💵 Money Flow Index 15m: ${tier.t.toLowerCase()} (${mfi.toFixed(0)}) — deskriptif/pengamat, bukan sinyal${born != null ? ` · saat lahir: ${born.toFixed(0)}` : ""}`}
     >
       {mfi.toFixed(0)}{" "}
-      <span className="text-[9px] font-semibold opacity-80">{tier.t}</span>
+      <span className="text-[10px] font-semibold opacity-80">{tier.t}</span>
     </span>
   );
 }

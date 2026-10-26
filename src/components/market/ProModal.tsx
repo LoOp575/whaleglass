@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { PLAN_DEFAULTS, planById } from "@/lib/market/plans";
 import { track, type PaymentState } from "./usePro";
+import { fmtDate } from "@/lib/market/format";
 
 interface PendingOrder {
   orderId: string;
@@ -77,6 +78,8 @@ export default function ProModal({
   const [adminCode, setAdminCode] = useState("");
   const [adminBusy, setAdminBusy] = useState(false);
   const [txSignature, setTxSignature] = useState("");
+  const [successUntil, setSuccessUntil] = useState<number | null>(null);
+  const [lastChecked, setLastChecked] = useState<number | null>(null);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
   const plans = payment?.plans?.length ? payment.plans : PLAN_DEFAULTS;
@@ -85,6 +88,7 @@ export default function ProModal({
   const adminConfigured = payment?.adminConfigured ?? false;
   const selected = planById(plans, planId);
   const remaining = order ? Math.max(0, order.expiresTs - nowSec) : 0;
+  const orderExpired = order !== null && remaining <= 0;
 
   const handleOpenChange = useCallback(
     (v: boolean) => {
@@ -95,6 +99,8 @@ export default function ProModal({
         setAdminCode("");
         setError(null);
         setPhase("plans");
+        setSuccessUntil(null);
+        setLastChecked(null);
       }
       onOpenChange(v);
     },
@@ -158,10 +164,11 @@ export default function ProModal({
           } catch {
             /* abaikan */
           }
+          setSuccessUntil(typeof d.pro_until === "number" ? d.pro_until : null);
           setPhase("success");
           setError(null);
           onPaid();
-          window.setTimeout(() => handleOpenChange(false), 1500);
+          window.setTimeout(() => handleOpenChange(false), 3000);
         } else {
           setError(
             d.claimable === false
@@ -212,6 +219,7 @@ export default function ProModal({
       setError("Koneksi pemeriksaan terputus. Sistem akan mencoba lagi otomatis.");
     } finally {
       setChecking(false);
+      setLastChecked(Math.floor(Date.now() / 1000));
     }
   }, [handleOpenChange, onPaid, order]);
 
@@ -237,6 +245,7 @@ export default function ProModal({
   }, [checkOrder, open, order, phase]);
 
   const succeedInstantly = useCallback(() => {
+    setSuccessUntil(null);
     setPhase("success");
     onPaid();
     window.setTimeout(() => handleOpenChange(false), 1200);
@@ -403,7 +412,9 @@ export default function ProModal({
             {phase === "admin"
               ? "Akses admin tidak memerlukan pembayaran. Masukkan kode admin server untuk membuka Pro di browser ini."
               : phase === "order"
-                ? "Selesaikan transfer SOL di bawah ini. Pro terbuka otomatis di browser ini begitu transfer terkonfirmasi — tanpa akun, tanpa auto-renewal."
+                ? orderExpired
+                  ? "Order ini sudah kedaluwarsa. Jangan transfer lagi ke alamat di bawah — verifikasi signature bila transfer sempat dilakukan sebelum deadline, atau buat order baru."
+                  : "Selesaikan transfer SOL di bawah ini. Pro terbuka otomatis di browser ini begitu transfer terkonfirmasi — tanpa akun, tanpa auto-renewal."
                 : mode === "sol"
                   ? "Tanpa akun: buat order, harga USD dikonversi ke SOL, lalu kirim jumlah unik yang ditampilkan. Pro terbuka otomatis di browser ini. Tanpa auto-renewal."
                   : "Mekanisme persis PumpGlass: tanpa akun, bayar → Pro terbuka otomatis di browser ini (cookie bertanda tangan), tanpa auto-renewal. Mode ini simulasi — tidak ada SOL sungguhan."}
@@ -411,8 +422,11 @@ export default function ProModal({
         </DialogHeader>
 
         {error && (
-          <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+          <div role="alert" className="sticky top-0 z-10 rounded-lg border border-red-500/40 bg-[#2A1215] px-3 py-2 text-xs text-red-200">
             {error}
+            {order && phase === "order" && (
+              <div className="mt-1 font-mono text-[10px] text-red-200/70">ID order: {order.orderId}</div>
+            )}
           </div>
         )}
 
@@ -422,17 +436,20 @@ export default function ProModal({
             <div className="mt-3 font-mono font-bold text-lg">PRO AKTIF</div>
             <p className="mt-1 text-xs text-[#8A928A]">
               Semua data whale sekarang terbuka di browser ini.
+              {successUntil ? ` Aktif hingga ${fmtDate(successUntil)}.` : ""}
             </p>
           </div>
         )}
 
         {phase === "plans" && (
           <>
-            <div className="space-y-2 py-1">
+            <div className="space-y-2 py-1" role="radiogroup" aria-label="Pilih paket Pro">
               {plans.map((p) => (
                 <button
                   type="button"
                   key={p.id}
+                  role="radio"
+                  aria-checked={selected.id === p.id}
                   onClick={() => setPlanId(p.id)}
                   className={`w-full flex items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors ${
                     selected.id === p.id
@@ -451,15 +468,16 @@ export default function ProModal({
                   <span className="ml-auto text-xs text-[#96E75B] font-semibold">
                     {priceLabel(p.usd)}
                   </span>
-                  <span className="text-[10px] text-[#6A726A]">{p.note}</span>
+                  <span className="text-[10px] text-[#7E887E]">{p.note}</span>
                 </button>
               ))}
             </div>
 
-            <div className="text-[11px] text-[#6A726A] space-y-1">
-              <div>✓ Whale entries &amp; net position terbuka</div>
-              <div>✓ Sinyal Pump Catcher real-time</div>
-              <div>✓ Data whale berhenti di server untuk mode tamu — bukan sekadar disembunyikan</div>
+            <div className="text-[11px] text-[#7E887E] space-y-1">
+              <div>✓ Net taker flow &amp; nominal alert terbuka</div>
+              <div>✓ Sinyal pump terbaru dapat langsung dibuka (tanpa menunggu 24 jam)</div>
+              <div>✓ Bedah AI per token</div>
+              <div>✓ Data khusus Pro ditahan di server untuk mode tamu — bukan sekadar disembunyikan</div>
               {mode === "sol" && selected.usd > 0 && (
                 <div>✓ Konversi SOL live saat order dibuat + kode unik &lt; 0.0001 SOL agar terdeteksi otomatis</div>
               )}
@@ -473,7 +491,7 @@ export default function ProModal({
             >
               {ctaLabel}
             </Button>
-            <p className="text-center text-[10px] text-[#5A625A]">
+            <p className="text-center text-[10px] text-[#7E887E]">
               {mode === "sol"
                 ? "Solana mainnet · Pro menempel pada cookie browser ini · Tidak ada perpanjangan otomatis"
                 : "Simulasi lokal: aktivasi langsung tanpa transaksi Solana nyata."}
@@ -485,7 +503,7 @@ export default function ProModal({
                   setError(null);
                   setPhase("admin");
                 }}
-                className="mx-auto block text-[11px] text-[#6A726A] underline decoration-dotted underline-offset-4 transition-colors hover:text-[#96E75B]"
+                className="mx-auto block text-[11px] text-[#7E887E] underline decoration-dotted underline-offset-4 transition-colors hover:text-[#96E75B]"
               >
                 Admin? Masuk dengan kode
               </button>
@@ -513,7 +531,7 @@ export default function ProModal({
                 autoComplete="current-password"
                 autoFocus
                 placeholder="Masukkan kode admin"
-                className="mt-2 w-full rounded-md border border-[#2A302A] bg-[#0E110E] px-3 py-2 font-mono text-sm text-[#F2F5F2] outline-none transition-colors placeholder:text-[#5A625A] focus:border-[#96E75B]/70"
+                className="mt-2 w-full rounded-md border border-[#2A302A] bg-[#0E110E] px-3 py-2 font-mono text-sm text-[#F2F5F2] outline-none transition-colors placeholder:text-[#7E887E] focus:border-[#96E75B]/70"
               />
             </div>
             <p className="text-[11px] leading-relaxed text-[#8A928A]">
@@ -547,10 +565,18 @@ export default function ProModal({
 
         {phase === "order" && order && (
           <div className="space-y-3">
-            <div className="rounded-lg border border-[#2A302A] bg-[#070807] px-4 py-3">
+            {orderExpired && (
+              <div className="rounded-lg border border-[#F2555A]/50 bg-[#F2555A]/10 px-4 py-3 text-xs font-bold text-[#F2555A]" role="alert">
+                ⛔ ORDER KEDALUWARSA — JANGAN TRANSFER KE ALAMAT INI.
+                <span className="mt-0.5 block font-normal text-red-200/80">
+                  Instruksi salin dinonaktifkan. Bila transfer dilakukan sebelum deadline, verifikasi signature-nya di bawah.
+                </span>
+              </div>
+            )}
+            <div className={`rounded-lg border border-[#2A302A] bg-[#070807] px-4 py-3${orderExpired ? " opacity-50" : ""}`}>
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[10px] tracking-widest text-[#8A928A]">KIRIM TEPAT</span>
-                <span className="font-mono text-xs text-[#F2C94C]">
+                <span className="text-[10px] tracking-widest text-[#8A928A]">{orderExpired ? "JUMLAH ORDER (KEDALUWARSA)" : "KIRIM TEPAT"}</span>
+                <span className={`font-mono text-xs ${orderExpired || remaining < 60 ? "text-[#F2555A]" : "text-[#F2C94C]"}`}>
                   ⏱ {formatCountdown(remaining)}
                 </span>
               </div>
@@ -561,34 +587,59 @@ export default function ProModal({
                 <button
                   type="button"
                   onClick={() => void copy(order.amountLabel, "amount")}
-                  className="rounded border border-[#2A302A] px-2 py-1 text-[10px] font-mono text-[#C8D0C8] hover:border-[#96E75B]/60"
+                  disabled={orderExpired}
+                  className="rounded border border-[#2A302A] px-2 py-2 text-[10px] font-mono text-[#C8D0C8] hover:border-[#96E75B]/60 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {copied === "amount" ? "TERSALIN ✓" : "SALIN JUMLAH"}
                 </button>
               </div>
             </div>
 
-            <div className="rounded-lg border border-[#2A302A] bg-[#070807] px-4 py-3">
+            <div className={`rounded-lg border border-[#2A302A] bg-[#070807] px-4 py-3${orderExpired ? " opacity-50" : ""}`}>
               <div className="text-[10px] tracking-widest text-[#8A928A]">KE ALAMAT SOLANA</div>
               <div className="mt-1 break-all font-mono text-xs leading-relaxed text-[#F2F5F2]">
                 {order.address}
               </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void copy(order.address, "address")}
+                  disabled={orderExpired}
+                  className="rounded border border-[#2A302A] px-2 py-2 text-[10px] font-mono text-[#C8D0C8] hover:border-[#96E75B]/60 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {copied === "address" ? "TERSALIN ✓" : "SALIN ALAMAT"}
+                </button>
+                {!orderExpired && (
+                  <a
+                    href={`solana:${order.address}?amount=${encodeURIComponent(order.amountLabel)}&label=${encodeURIComponent("WhaleGlass Pro")}&message=${encodeURIComponent(`WhaleGlass Pro order ${order.orderId}`)}`}
+                    className="rounded border border-[#96E75B]/50 px-2 py-2 text-[10px] font-mono text-[#96E75B] hover:bg-[#96E75B]/10"
+                  >
+                    BUKA DI WALLET ↗
+                  </a>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-[10px] text-[#8A928A]">
+              <span className="tracking-widest">ID ORDER</span>
+              <span className="break-all font-mono text-[#C8D0C8]">{order.orderId}</span>
               <button
                 type="button"
-                onClick={() => void copy(order.address, "address")}
-                className="mt-2 rounded border border-[#2A302A] px-2 py-1 text-[10px] font-mono text-[#C8D0C8] hover:border-[#96E75B]/60"
+                onClick={() => void copy(order.orderId, "orderid")}
+                className="rounded border border-[#2A302A] px-2 py-1.5 font-mono text-[#C8D0C8] hover:border-[#96E75B]/60"
               >
-                {copied === "address" ? "TERSALIN ✓" : "SALIN ALAMAT"}
+                {copied === "orderid" ? "TERSALIN ✓" : "SALIN"}
               </button>
+              <span className="basis-full">Simpan ID ini bila perlu menghubungi admin soal pembayaran.</span>
             </div>
 
             <div className="space-y-1 text-[11px] leading-relaxed text-[#8A928A]">
               <div>• Hanya <b className="text-[#F2F5F2]">SOL native di Solana mainnet</b>.</div>
               <div>• Jumlah yang <b className="text-[#F2F5F2]">diterima alamat</b> harus persis {order.amountLabel} SOL — perhatikan fee penarikan dari exchange.</div>
-              <div>• Biarkan halaman ini terbuka; status diperiksa otomatis tiap 8 detik.</div>
+              <div>• Status diperiksa otomatis tiap 8 detik selama modal terbuka. Modal boleh ditutup untuk membuka wallet — order tersimpan di browser ini dan pengecekan lanjut saat modal dibuka lagi.</div>
             </div>
 
-            <div className="flex items-center gap-2 rounded-lg bg-[#96E75B]/10 px-3 py-2 text-xs text-[#C8D0C8]">
+            <div className="flex items-center gap-2 rounded-lg bg-[#96E75B]/10 px-3 py-2 text-xs text-[#C8D0C8]" aria-live="polite">
               <span className={checking ? "animate-pulse" : ""}>◌</span>
               <span>
                 {remaining <= 0
@@ -596,6 +647,9 @@ export default function ProModal({
                   : checking
                     ? "Memeriksa blockchain Solana…"
                     : "Menunggu transfer masuk dan terkonfirmasi…"}
+                {lastChecked != null && !checking && (
+                  <span className="text-[#8A928A]"> · terakhir dicek {new Date(lastChecked * 1000).toLocaleTimeString("id-ID")}</span>
+                )}
               </span>
             </div>
 
@@ -611,7 +665,7 @@ export default function ProModal({
                   placeholder="Tempel signature transaksi Solana"
                   autoComplete="off"
                   spellCheck={false}
-                  className="min-w-0 flex-1 rounded-md border border-[#2A302A] bg-[#0E110E] px-2 py-2 font-mono text-[11px] text-[#F2F5F2] outline-none placeholder:text-[#5A625A] focus:border-[#96E75B]/70"
+                  className="min-w-0 flex-1 rounded-md border border-[#2A302A] bg-[#0E110E] px-2 py-2 font-mono text-[11px] text-[#F2F5F2] outline-none placeholder:text-[#7E887E] focus:border-[#96E75B]/70"
                 />
                 <Button
                   type="button"
@@ -622,7 +676,7 @@ export default function ProModal({
                   VERIFIKASI
                 </Button>
               </div>
-              <p className="mt-1 text-[10px] text-[#5A625A]">
+              <p className="mt-1 text-[10px] text-[#7E887E]">
                 Signature dapat disalin dari riwayat wallet atau Solana explorer.
               </p>
             </div>
@@ -645,7 +699,7 @@ export default function ProModal({
                 GANTI PAKET
               </Button>
             </div>
-            <p className="text-center text-[10px] text-[#5A625A]">
+            <p className="text-center text-[10px] text-[#7E887E]">
               Order tersimpan di browser ini (termasuk jendela pemeriksaan ulang setelah
               deadline), jadi modal boleh ditutup saat membuka wallet — buka lagi untuk
               melanjutkan pengecekan. Jangan transfer setelah timer habis.

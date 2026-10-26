@@ -72,33 +72,35 @@ function DuelCard({
   s: EpStats;
   note: string;
 }) {
-  const total = s.alive + s.survived + s.eliminated;
-  const rate = total ? Math.round((s.survived / total) * 100) : null;
+  // Survival rate hanya dari episode yang SUDAH resolved — episode yang
+  // masih hidup belum punya hasil dan tidak boleh masuk penyebut.
+  const resolved = s.survived + s.eliminated;
+  const rate = resolved ? Math.round((s.survived / resolved) * 100) : null;
   return (
     <div className="rounded-lg border border-[#2A302A] bg-[#0B0D0B] p-3">
       <div className="flex items-center gap-2">
         <span className="text-[10px] font-bold tracking-[0.14em]" style={{ color: accent }}>
           {label}
         </span>
-        <span className="ml-auto text-[9px] text-[#5A625A]">{note}</span>
+        <span className="ml-auto text-[10px] text-[#7E887E]">{note}</span>
       </div>
       <div className="mt-2 flex items-end gap-1.5">
         <span className="text-2xl font-bold tabular-nums leading-none" style={{ color: accent }}>
           {rate === null ? "—" : `${rate}%`}
         </span>
-        <span className="pb-0.5 text-[9px] text-[#8A928A]">survived 48j</span>
+        <span className="pb-0.5 text-[10px] text-[#8A928A]">survived · dari {resolved} resolved (48j)</span>
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-1.5 text-center text-[9px]">
+      <div className="mt-2 grid grid-cols-3 gap-1.5 text-center text-[10px]">
         <div className="rounded border border-[#1E231E] px-1 py-1">
-          <div className="text-[#5A625A]">hidup</div>
+          <div className="text-[#7E887E]">hidup</div>
           <div className="font-bold tabular-nums text-[#C9CEC6]">{s.alive}</div>
         </div>
         <div className="rounded border border-[#1E231E] px-1 py-1">
-          <div className="text-[#5A625A]">survived</div>
+          <div className="text-[#7E887E]">survived</div>
           <div className="font-bold tabular-nums text-[#E7C75B]">{s.survived}</div>
         </div>
         <div className="rounded border border-[#1E231E] px-1 py-1">
-          <div className="text-[#5A625A]">eliminasi</div>
+          <div className="text-[#7E887E]">eliminasi</div>
           <div className="font-bold tabular-nums text-[#F2555A]">{s.eliminated}</div>
         </div>
       </div>
@@ -109,13 +111,17 @@ function DuelCard({
 export default function PumpGate({
   onOpen,
   onUnlockPro,
+  pro,
 }: {
   onOpen: (sym: string) => void;
   onUnlockPro: () => void;
+  pro: boolean;
 }) {
   const [rows, setRows] = useState<PumpRow[]>([]);
   const [meta, setMeta] = useState<PumpMeta | null>(null);
   const [struk, setStruk] = useState<string | null>(null);
+  const [loadState, setLoadState] = useState<"loading" | "ok" | "error">("loading");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -126,7 +132,10 @@ export default function PumpGate({
         if (!alive) return;
         setRows(d.rows || []);
         setMeta(d.meta || null);
-      } catch { /* ignore */ }
+        setLoadState("ok");
+      } catch {
+        if (alive) setLoadState((prev) => (prev === "ok" ? prev : "error"));
+      }
     };
     track("pricing_view", "pump-gate");
     load();
@@ -135,7 +144,7 @@ export default function PumpGate({
       alive = false;
       clearInterval(t);
     };
-  }, []);
+  }, [reloadKey]);
 
   const duel = meta?.duel;
 
@@ -149,18 +158,23 @@ export default function PumpGate({
           </Badge>
           <span className="text-sm font-bold text-[#F2F5F2]">Pump Gate</span>
         </div>
-        <p className="mt-2 text-sm text-[#C9CEC6] leading-relaxed">
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs font-semibold text-[#8A928A]">Cara membaca &amp; hipotesis eksperimen ini</summary>
+          <p className="mt-2 font-sans text-sm text-[#C9CEC6] leading-relaxed">
           Eksperimen: bel pump diturunkan ke <b className="text-[#96E75B]">≥ {meta?.threshold ?? 2}% dari low
           24 jam</b> (lebih awal dari Pump Catcher yang 3%) — tapi hanya boleh berbunyi di koin yang lolos{" "}
           <b className="text-[#E7C75B]">gate kualitas</b>: volume 24 jam ≥{" "}
           <b>{fmtUsd(meta?.gate?.minVolUsd ?? 1_000_000)}</b> dan umur koin ≥{" "}
           <b>{meta?.gate?.minAgeDays ?? 10} hari</b> sejak onboard Binance. Koin sepi dan koin baru-listing
-          (sumber utama sinyal palsu) tidak pernah dapat bel — jadi sensitivitas naik tanpa menaikkan noise.
+          (diduga sumber utama sinyal palsu) tidak pernah dapat bel. Hipotesis yang sedang diuji:
+          sensitivitas bisa naik tanpa menaikkan noise — buktinya dibaca dari duel episode di bawah,
+          dan sampai sekarang belum terbukti lebih baik dari Pump Catcher.
           Aturan episode sama persis dengan Pump Catcher (kematian tunggal: close 1m −5% di bawah
           alert, badge 🛡 SURVIVED 24 jam, re-entry instan + cooldown 60 menit) — jadi duel-nya adil:
           yang dibandingkan cuma pintu + threshold.
         </p>
-        <div className="mt-2 text-[11px] text-[#6A726A]">
+        </details>
+        <div className="mt-2 text-[11px] text-[#7E887E]">
           Watchlist {meta?.watchlist ?? "…"} token ·{" "}
           {meta?.gateWatch
             ? `${meta.gateWatch.passed} lolos gate sekarang (${Math.round(
@@ -192,8 +206,8 @@ export default function PumpGate({
       )}
 
       <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] overflow-hidden">
-        <div className="max-h-[480px] overflow-y-auto wg-scroll">
-          <table className="w-full text-sm">
+        <div className="max-h-[480px] overflow-y-auto overflow-x-auto wg-scroll">
+          <table className="w-full min-w-[880px] text-sm">
             <thead className="sticky top-0 bg-[#0B0D0B] z-10">
               <tr className="text-left text-[10px] tracking-[0.12em] text-[#8A928A]">
                 <th className="py-2.5 px-3 font-medium">TOKEN</th>
@@ -209,7 +223,24 @@ export default function PumpGate({
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 && (
+              {rows.length === 0 && loadState === "loading" && (
+                <tr>
+                  <td colSpan={10} className="py-10 text-center text-[#8A928A] text-sm">
+                    Memuat sinyal…
+                  </td>
+                </tr>
+              )}
+              {rows.length === 0 && loadState === "error" && (
+                <tr>
+                  <td colSpan={10} className="py-10 text-center text-[#8A928A] text-sm">
+                    Gagal memuat sinyal.{" "}
+                    <button type="button" onClick={() => { setLoadState("loading"); setReloadKey((k) => k + 1); }} className="underline text-[#96E75B] underline-offset-4">
+                      Coba lagi
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {rows.length === 0 && loadState === "ok" && (
                 <tr>
                   <td colSpan={10} className="py-10 text-center text-[#8A928A] text-sm">
                     Belum ada alert lolos gate. Koin berkualitas yang naik ≥ {meta?.threshold ?? 2}% dari low
@@ -225,7 +256,7 @@ export default function PumpGate({
                 <tr
                   key={key}
                   onClick={() => {
-                    if (r.fresh) {
+                    if (r.fresh && !pro) {
                       track("unlock_click", "pg-row@pump-gate");
                       onUnlockPro();
                     } else {
@@ -235,7 +266,22 @@ export default function PumpGate({
                   className="border-t border-[#1A1E1A] hover:bg-[#141814] cursor-pointer transition-colors"
                 >
                   <td className="py-2.5 px-3 font-semibold font-mono text-[#F2F5F2]">
-                    {r.symbol}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (r.fresh && !pro) {
+                          track("unlock_click", "pg-row@pump-gate");
+                          onUnlockPro();
+                        } else {
+                          onOpen(r.symbol);
+                        }
+                      }}
+                      className="font-semibold text-[#F2F5F2] underline-offset-4 hover:text-[#96E75B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#96E75B]"
+                      aria-label={r.fresh && !pro ? `Sinyal ${r.symbol} khusus Pro — buka penawaran Pro` : `Buka token ${r.symbol}`}
+                    >
+                      {r.symbol}
+                    </button>
                     {r.state === "survived" && (
                       <Badge
                         className="ml-2 border border-[#E7C75B]/60 bg-transparent text-[#E7C75B] hover:bg-[#E7C75B]/10 font-bold text-[10px]"
@@ -246,7 +292,7 @@ export default function PumpGate({
                     )}
                     {r.fresh && (
                       <Badge className="ml-2 bg-[#96E75B] text-[#070807] hover:bg-[#96E75B] font-bold text-[10px]">
-                        PRO · BARU
+                        {pro ? "BARU" : "PRO · BARU"}
                       </Badge>
                     )}
                   </td>
@@ -255,7 +301,7 @@ export default function PumpGate({
                   </td>
                   <td className="py-2 px-3 text-right tabular-nums">
                     {r.sincePct === null || r.sincePct === undefined ? (
-                      <span className="text-[11px] text-[#6A726A] font-normal">—</span>
+                      <span className="text-[11px] text-[#7E887E] font-normal">—</span>
                     ) : (
                       <>
                         <div
@@ -267,7 +313,7 @@ export default function PumpGate({
                           {r.sincePct.toFixed(2)}%
                         </div>
                         <div
-                          className="text-[9px] leading-tight"
+                          className="text-[10px] leading-tight"
                           title={`alert ${fmtPrice(r.price)} → sekarang ${
                             r.nowPrice != null ? fmtPrice(r.nowPrice) : "?"
                           }`}
@@ -275,7 +321,7 @@ export default function PumpGate({
                           {r.nowPrice != null ? (
                             <>
                               <span className="text-[#E7C75B]">{fmtPrice(r.price)}</span>
-                              <span className="text-[#6A726A]"> → </span>
+                              <span className="text-[#7E887E]"> → </span>
                               <span className="text-[#C9CEC6]">{fmtPrice(r.nowPrice)}</span>
                             </>
                           ) : (
@@ -312,7 +358,7 @@ export default function PumpGate({
                   >
                     {r.ageDays != null ? fmtAge(r.ageDays) : "—"}
                   </td>
-                  <td className="py-2.5 px-3 text-right text-[11px] text-[#6A726A]">
+                  <td className="py-2.5 px-3 text-right text-[11px] text-[#7E887E]">
                     {r.fresh ? timeAgo(r.ts).replace(" lalu", "") : timeAgo(r.ts)}
                   </td>
                   <td className="py-2.5 px-3 text-right">
@@ -322,12 +368,12 @@ export default function PumpGate({
                         setStruk(open ? null : key);
                         if (!open) track("receipt_open", `gate@${r.symbol}`);
                       }}
-                      className={`rounded border px-1.5 py-0.5 text-[10px] transition-colors ${
+                      className={`rounded border px-2.5 py-1.5 text-[11px] transition-colors ${
                         open
                           ? "border-[#E7C75B]/60 bg-[#E7C75B]/10 text-[#E7C75B]"
                           : "border-[#2A302A] text-[#8A928A] hover:border-[#E7C75B]/50 hover:text-[#E7C75B]"
                       }`}
-                      title="Struk: harga sejak sinyal, puncak, WIN/MISS"
+                      title="Struk: harga sejak sinyal, puncak searah, dan status target"
                     >
                       🧾
                     </button>
@@ -338,7 +384,7 @@ export default function PumpGate({
                     <td colSpan={10} className="px-3 py-2">
                       <div className="mb-1.5 text-[10px] text-[#8A928A]">
                         💵 Money Flow saat lahir:{" "}
-                        <b className={r.mfiBorn != null ? (r.mfiBorn >= 55 ? "text-[#96E75B]" : r.mfiBorn >= 45 ? "text-[#E7C75B]" : "text-[#F2555A]") : "text-[#5A625A]"}>
+                        <b className={r.mfiBorn != null ? "text-[#C9CEC6]" : "text-[#7E887E]"}>
                           {r.mfiBorn != null ? `${r.mfiBorn.toFixed(0)} (${r.mfiBorn >= 55 ? "TINGGI" : r.mfiBorn >= 45 ? "NETRAL" : "RENDAH"})` : "n/a"}
                         </b>
                         {" · "}sekarang: {r.mfi != null ? r.mfi.toFixed(0) : "n/a"} — pengamat, belum jadi hakim

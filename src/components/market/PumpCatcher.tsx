@@ -36,13 +36,17 @@ interface PumpMeta {
 export default function PumpCatcher({
   onOpen,
   onUnlockPro,
+  pro,
 }: {
   onOpen: (sym: string) => void;
   onUnlockPro: () => void;
+  pro: boolean;
 }) {
   const [rows, setRows] = useState<PumpRow[]>([]);
   const [meta, setMeta] = useState<PumpMeta | null>(null);
   const [struk, setStruk] = useState<string | null>(null); // key symbol:ts dgn struk terbuka
+  const [loadState, setLoadState] = useState<"loading" | "ok" | "error">("loading");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -53,7 +57,10 @@ export default function PumpCatcher({
         if (!alive) return;
         setRows(d.rows || []);
         setMeta(d.meta || null);
-      } catch { /* ignore */ }
+        setLoadState("ok");
+      } catch {
+        if (alive) setLoadState((prev) => (prev === "ok" ? prev : "error"));
+      }
     };
     track("pricing_view", "pump-catcher");
     load();
@@ -62,13 +69,17 @@ export default function PumpCatcher({
       alive = false;
       clearInterval(t);
     };
-  }, []);
+  }, [reloadKey]);
 
   return (
     <div className="space-y-4">
       <WhatsNew />
       <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-4">
-        <p className="text-sm text-[#C9CEC6] leading-relaxed">
+        <details>
+          <summary className="cursor-pointer text-sm font-bold text-[#F2F5F2]">
+            Pump Catcher — kenaikan ≥3% dari low 24 jam <span className="ml-1 text-[11px] font-normal text-[#8A928A]">(cara membaca feed ini)</span>
+          </summary>
+          <p className="mt-2 font-sans text-sm text-[#C9CEC6] leading-relaxed">
           Scanner memantau setiap token USDT perpetual dan menandai momen harga naik{" "}
           <b className="text-[#96E75B]">≥ {meta?.threshold ?? 3}% dari low 24 jam berjalan</b> — definisi
           &quot;pump awal&quot; yang sama dengan Pump Catcher. Setiap baris memuat dua harga:
@@ -86,7 +97,8 @@ export default function PumpCatcher({
           belum cukup data. Sinyal <b>baru (&lt;24 jam)</b> diberi badge PRO:
           di sistem aslinya, sinyal real-time berbayar, sinyal lama gratis.
         </p>
-        <div className="mt-2 text-[11px] text-[#6A726A]">
+        </details>
+        <div className="mt-2 text-[11px] text-[#7E887E]">
           Watchlist {meta?.watchlist ?? "…"} token · {meta?.scanned ?? 0} sudah terscan ·{" "}
           {meta?.episodes
             ? `${meta.episodes.alive} episode hidup · ${meta.episodes.survived} survived · ${meta.episodes.eliminated} dieliminasi (2 hari terakhir) · `
@@ -96,8 +108,8 @@ export default function PumpCatcher({
       </div>
 
       <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] overflow-hidden">
-        <div className="max-h-[480px] overflow-y-auto wg-scroll">
-          <table className="w-full text-sm">
+        <div className="max-h-[480px] overflow-y-auto overflow-x-auto wg-scroll">
+          <table className="w-full min-w-[720px] text-sm">
             <thead className="sticky top-0 bg-[#0B0D0B] z-10">
               <tr className="text-left text-[10px] tracking-[0.12em] text-[#8A928A]">
                 <th className="py-2.5 px-3 font-medium">TOKEN</th>
@@ -111,7 +123,24 @@ export default function PumpCatcher({
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 && (
+              {rows.length === 0 && loadState === "loading" && (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-[#8A928A] text-sm">
+                    Memuat sinyal…
+                  </td>
+                </tr>
+              )}
+              {rows.length === 0 && loadState === "error" && (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-[#8A928A] text-sm">
+                    Gagal memuat sinyal.{" "}
+                    <button type="button" onClick={() => { setLoadState("loading"); setReloadKey((k) => k + 1); }} className="underline text-[#96E75B] underline-offset-4">
+                      Coba lagi
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {rows.length === 0 && loadState === "ok" && (
                 <tr>
                   <td colSpan={8} className="py-10 text-center text-[#8A928A] text-sm">
                     Belum ada pump tertangkap. Scanner baru menyala — pantau terus.
@@ -126,7 +155,7 @@ export default function PumpCatcher({
                 <tr
                   key={key}
                   onClick={() => {
-                    if (r.fresh) {
+                    if (r.fresh && !pro) {
                       track("unlock_click", "pc-row@pump-catcher");
                       onUnlockPro();
                     } else {
@@ -136,7 +165,22 @@ export default function PumpCatcher({
                   className="border-t border-[#1A1E1A] hover:bg-[#141814] cursor-pointer transition-colors"
                 >
                   <td className="py-2.5 px-3 font-semibold font-mono text-[#F2F5F2]">
-                    {r.symbol}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (r.fresh && !pro) {
+                          track("unlock_click", "pc-row@pump-catcher");
+                          onUnlockPro();
+                        } else {
+                          onOpen(r.symbol);
+                        }
+                      }}
+                      className="font-semibold text-[#F2F5F2] underline-offset-4 hover:text-[#96E75B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#96E75B]"
+                      aria-label={r.fresh && !pro ? `Sinyal ${r.symbol} khusus Pro — buka penawaran Pro` : `Buka token ${r.symbol}`}
+                    >
+                      {r.symbol}
+                    </button>
                     {r.state === "survived" && (
                       <Badge
                         className="ml-2 border border-[#E7C75B]/60 bg-transparent text-[#E7C75B] hover:bg-[#E7C75B]/10 font-bold text-[10px]"
@@ -147,7 +191,7 @@ export default function PumpCatcher({
                     )}
                     {r.fresh && (
                       <Badge className="ml-2 bg-[#96E75B] text-[#070807] hover:bg-[#96E75B] font-bold text-[10px]">
-                        PRO · BARU
+                        {pro ? "BARU" : "PRO · BARU"}
                       </Badge>
                     )}
                   </td>
@@ -156,7 +200,7 @@ export default function PumpCatcher({
                   </td>
                   <td className="py-2 px-3 text-right tabular-nums">
                     {r.sincePct === null || r.sincePct === undefined ? (
-                      <span className="text-[11px] text-[#6A726A] font-normal">—</span>
+                      <span className="text-[11px] text-[#7E887E] font-normal">—</span>
                     ) : (
                       <>
                         <div
@@ -168,7 +212,7 @@ export default function PumpCatcher({
                           {r.sincePct.toFixed(2)}%
                         </div>
                         <div
-                          className="text-[9px] leading-tight"
+                          className="text-[10px] leading-tight"
                           title={`alert ${fmtPrice(r.price)} → sekarang ${
                             r.nowPrice != null ? fmtPrice(r.nowPrice) : "?"
                           }`}
@@ -176,7 +220,7 @@ export default function PumpCatcher({
                           {r.nowPrice != null ? (
                             <>
                               <span className="text-[#E7C75B]">{fmtPrice(r.price)}</span>
-                              <span className="text-[#6A726A]"> → </span>
+                              <span className="text-[#7E887E]"> → </span>
                               <span className="text-[#C9CEC6]">{fmtPrice(r.nowPrice)}</span>
                             </>
                           ) : (
@@ -198,7 +242,7 @@ export default function PumpCatcher({
                   <td className="py-2.5 px-3 text-right tabular-nums text-[#8A928A] hidden md:table-cell">
                     {fmtPrice(r.low24)}
                   </td>
-                  <td className="py-2.5 px-3 text-right text-[11px] text-[#6A726A]">
+                  <td className="py-2.5 px-3 text-right text-[11px] text-[#7E887E]">
                     {r.fresh ? timeAgo(r.ts).replace(" lalu", "") : timeAgo(r.ts)}
                   </td>
                   <td className="py-2.5 px-3 text-right">
@@ -208,12 +252,12 @@ export default function PumpCatcher({
                         setStruk(open ? null : key);
                         if (!open) track("receipt_open", `pump@${r.symbol}`);
                       }}
-                      className={`rounded border px-1.5 py-0.5 text-[10px] transition-colors ${
+                      className={`rounded border px-2.5 py-1.5 text-[11px] transition-colors ${
                         open
                           ? "border-[#E7C75B]/60 bg-[#E7C75B]/10 text-[#E7C75B]"
                           : "border-[#2A302A] text-[#8A928A] hover:border-[#E7C75B]/50 hover:text-[#E7C75B]"
                       }`}
-                      title="Struk: harga sejak sinyal, puncak, WIN/MISS"
+                      title="Struk: harga sejak sinyal, puncak searah, dan status target"
                     >
                       🧾
                     </button>
@@ -224,7 +268,7 @@ export default function PumpCatcher({
                     <td colSpan={8} className="px-3 py-2">
                       <div className="mb-1.5 text-[10px] text-[#8A928A]">
                         💵 Money Flow saat lahir:{" "}
-                        <b className={r.mfiBorn != null ? (r.mfiBorn >= 55 ? "text-[#96E75B]" : r.mfiBorn >= 45 ? "text-[#E7C75B]" : "text-[#F2555A]") : "text-[#5A625A]"}>
+                        <b className={r.mfiBorn != null ? "text-[#C9CEC6]" : "text-[#7E887E]"}>
                           {r.mfiBorn != null ? `${r.mfiBorn.toFixed(0)} (${r.mfiBorn >= 55 ? "TINGGI" : r.mfiBorn >= 45 ? "NETRAL" : "RENDAH"})` : "n/a"}
                         </b>
                         {" · "}sekarang: {r.mfi != null ? r.mfi.toFixed(0) : "n/a"} — pengamat, belum jadi hakim

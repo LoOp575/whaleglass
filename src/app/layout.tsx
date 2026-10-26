@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 
@@ -7,13 +7,32 @@ import { Toaster } from "@/components/ui/toaster";
 // Google saat build, jadi build gagal total di jaringan terbatas/offline.
 // Nuansa terminal tetap sama (ui-monospace dkk.), build jadi network-free.
 
+const SITE_TITLE = "WhaleGlass | Smart Money Tracker Binance Futures";
+const SITE_DESC =
+  "Posisi whale vs crowd di Binance USDT perpetual, deteksi pump (Pump Catcher, Pump Gate, Pump Rate), dan struk publik untuk setiap sinyal. Data langsung dari Binance.";
+
 export const metadata: Metadata = {
-  title: "WhaleGlass | Uji Coba Smart Money Tracker Binance Futures",
-  description:
-    "PoC ala PumpGlass: posisi whale vs crowd di Binance USDT perpetual, deteksi pump, dan demo paywall server-side. Data langsung dari Binance.",
+  title: SITE_TITLE,
+  description: SITE_DESC,
   icons: {
-    icon: "https://z-cdn.chatglm.cn/z-ai/static/logo.svg",
+    icon: "/favicon.svg",
   },
+  openGraph: {
+    title: SITE_TITLE,
+    description: SITE_DESC,
+    type: "website",
+    locale: "id_ID",
+    siteName: "WhaleGlass",
+  },
+  twitter: {
+    card: "summary",
+    title: SITE_TITLE,
+    description: SITE_DESC,
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#070807",
 };
 
 export default function RootLayout({

@@ -27,6 +27,8 @@ export interface BoardMeta {
   whaleMajorityLong: number;
   pumpThreshold: number;
   cooldownUntil: number | null;
+  /** Timestamp snapshot scanner terbaru (detik) — dasar status LIVE/STALE. */
+  newestTs: number | null;
 }
 
 interface Tape {
@@ -66,7 +68,7 @@ function SideBar({ pct, tone }: { pct: number; tone: "long" | "short" }) {
   );
 }
 
-function GapBadge({ gap }: { gap: number }) {
+function GapBadge({ gap, signed }: { gap: number; signed: number }) {
   const tone =
     gap >= 30
       ? "bg-[#F2555A]/15 text-[#F2555A] border-[#F2555A]/40"
@@ -76,7 +78,11 @@ function GapBadge({ gap }: { gap: number }) {
           ? "bg-[#96E75B]/10 text-[#96E75B] border-[#96E75B]/30"
           : "bg-[#1A1E1A] text-[#8A928A] border-[#2A302A]";
   return (
-    <span className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${tone}`}>
+    <span
+      className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${tone}`}
+      title={`Selisih whale − crowd: ${signed >= 0 ? "+" : "−"}${gap.toFixed(1)} poin persen (${signed >= 0 ? "whale lebih long" : "crowd lebih long"})`}
+    >
+      {signed >= 0 ? "+" : "−"}
       {gap.toFixed(1)}
     </span>
   );
@@ -89,19 +95,23 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortKey>("gap");
   const [updated, setUpdated] = useState<number>(0);
+  const [loadState, setLoadState] = useState<"loading" | "ok" | "error">("loading");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
     const load = async () => {
       try {
         const r = await fetch("/api/board", { cache: "no-store" });
+        if (!r.ok) throw new Error(`board ${r.status}`);
         const d = await r.json();
         if (!alive) return;
         setRows(d.rows || []);
         setMeta(d.meta || null);
         setUpdated(Date.now());
+        setLoadState("ok");
       } catch {
-        /* ignore */
+        if (alive) setLoadState((prev) => (prev === "ok" ? prev : "error"));
       }
     };
     const loadTape = async () => {
@@ -123,7 +133,7 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
       clearInterval(t);
       clearInterval(tt);
     };
-  }, []);
+  }, [reloadKey]);
 
   const view = useMemo(() => {
     const f = rows.filter((r) => r.s.toLowerCase().includes(q.trim().toLowerCase()));
@@ -137,6 +147,19 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
     };
     return [...f].sort(cmp[sort]).slice(0, 60);
   }, [rows, q, sort]);
+
+  // Kesegaran diukur dari timestamp snapshot scanner (bukan waktu unduh
+  // browser): snapshot >15 menit tidak boleh lagi berlabel LIVE.
+  const dataAgeSec =
+    meta?.newestTs != null ? Math.max(0, Math.floor(Date.now() / 1000) - meta.newestTs) : null;
+  const freshness =
+    dataAgeSec == null
+      ? { label: "Memanaskan scanner…", dot: "bg-[#5A625A]", pulse: false }
+      : dataAgeSec <= 300
+        ? { label: "LIVE", dot: "bg-[#96E75B]", pulse: true }
+        : dataAgeSec <= 900
+          ? { label: `TERLAMBAT · data ${timeAgo(meta!.newestTs!)}`, dot: "bg-[#E0A23A]", pulse: false }
+          : { label: `STALE · data ${timeAgo(meta!.newestTs!)}`, dot: "bg-[#F2555A]", pulse: false };
 
   return (
     <div className="space-y-4">
@@ -161,7 +184,7 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
               }
             : { label: "WHALE TAPE 30M", val: "…", sub: "websocket Binance" },
           { label: "WHALE MAJORITAS LONG", val: meta ? `${meta.whaleMajorityLong}` : "…", sub: `dari ${meta?.scanned ?? 0} token` },
-          { label: "UPDATE TERAKHIR", val: updated ? timeAgo(Math.floor(updated / 1000)).replace(" lalu", "") : "…", sub: "auto-refresh 15 dtk" },
+          { label: "DATA TERBARU", val: meta?.newestTs ? timeAgo(meta.newestTs).replace(" lalu", "") : "…", sub: updated ? `snapshot scanner · dicek ${timeAgo(Math.floor(updated / 1000)).replace(" lalu", "")}` : "snapshot scanner" },
         ].map((c) => (
           <div key={c.label} className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-3">
             <div className="text-[10px] tracking-[0.14em] text-[#8A928A]">{c.label}</div>
@@ -176,7 +199,7 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
             >
               {c.val}
             </div>
-            <div className="text-[10px] text-[#6A726A]">{c.sub}</div>
+            <div className="text-[10px] text-[#7E887E]">{c.sub}</div>
           </div>
         ))}
       </div>
@@ -187,7 +210,8 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Cari token… (BTC, SOL, …)"
-          className="w-56 bg-[#0E110E] border-[#2A302A] text-[#F2F5F2] placeholder:text-[#5A625A] font-mono text-sm"
+          aria-label="Cari token"
+          className="w-56 bg-[#0E110E] border-[#2A302A] text-[#F2F5F2] placeholder:text-[#7E887E] font-mono text-sm"
         />
         <div className="flex items-center gap-1 text-[11px] text-[#8A928A]">
           URUT:
@@ -195,7 +219,8 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
             <button
               key={k}
               onClick={() => setSort(k)}
-              className={`rounded px-2 py-1 border transition-colors ${
+              aria-pressed={sort === k}
+              className={`rounded px-2 py-2 border transition-colors ${
                 sort === k
                   ? "border-[#96E75B]/50 text-[#96E75B] bg-[#96E75B]/10"
                   : "border-[#2A302A] text-[#8A928A] hover:text-[#C9CEC6]"
@@ -205,16 +230,16 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
             </button>
           ))}
         </div>
-        <span className="ml-auto flex items-center gap-1.5 text-[11px] text-[#8A928A]">
-          <span className="wg-live-dot inline-block w-1.5 h-1.5 rounded-full bg-[#96E75B]" />
-          {meta?.scanned ? "LIVE" : "Memanaskan scanner…"}
+        <span className="ml-auto flex items-center gap-1.5 text-[11px] text-[#8A928A]" role="status">
+          <span className={`${freshness.pulse ? "wg-live-dot " : ""}inline-block w-1.5 h-1.5 rounded-full ${freshness.dot}`} />
+          {freshness.label}
         </span>
       </div>
 
       {/* table */}
       <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] overflow-hidden">
-        <div className="max-h-[540px] overflow-y-auto wg-scroll">
-          <table className="w-full text-sm">
+        <div className="max-h-[540px] overflow-y-auto overflow-x-auto wg-scroll">
+          <table className="w-full min-w-[860px] text-sm">
             <thead className="sticky top-0 bg-[#0B0D0B] z-10">
               <tr className="text-left text-[10px] tracking-[0.12em] text-[#8A928A]">
                 <th className="py-2.5 px-3 font-medium">TOKEN</th>
@@ -222,7 +247,7 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
                 <th className="py-2.5 px-3 font-medium text-right">24J</th>
                 <th className="py-2.5 px-3 font-medium">WHALE LONG</th>
                 <th className="py-2.5 px-3 font-medium">CROWD LONG</th>
-                <th className="py-2.5 px-3 font-medium">GAP</th>
+                <th className="py-2.5 px-3 font-medium">GAP (PP)</th>
                 <th className="py-2.5 px-3 font-medium text-right hidden md:table-cell">OI Δ</th>
                 <th className="py-2.5 px-3 font-medium text-right hidden lg:table-cell">SCAN</th>
               </tr>
@@ -231,9 +256,27 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
               {view.length === 0 && (
                 <tr>
                   <td colSpan={8} className="py-10 text-center text-[#8A928A] text-sm">
-                    {rows.length === 0
-                      ? "Scanner sedang menyapu pasar pertama kali… (±2 menit)"
-                      : "Tidak ada token yang cocok."}
+                    {loadState === "error" && rows.length === 0 ? (
+                      <>
+                        Gagal memuat board.{" "}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLoadState("loading");
+                            setReloadKey((k) => k + 1);
+                          }}
+                          className="underline text-[#96E75B] underline-offset-4"
+                        >
+                          Coba lagi
+                        </button>
+                      </>
+                    ) : loadState === "loading" && rows.length === 0 ? (
+                      "Memuat board…"
+                    ) : rows.length === 0 ? (
+                      "Scanner sedang menyapu pasar pertama kali… (±2 menit)"
+                    ) : (
+                      "Tidak ada token yang cocok."
+                    )}
                   </td>
                 </tr>
               )}
@@ -243,7 +286,19 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
                   onClick={() => onOpen(r.s)}
                   className="border-t border-[#1A1E1A] hover:bg-[#141814] cursor-pointer transition-colors"
                 >
-                  <td className="py-2.5 px-3 font-semibold text-[#F2F5F2] font-mono">{r.s}</td>
+                  <td className="py-2.5 px-3 font-semibold text-[#F2F5F2] font-mono">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpen(r.s);
+                      }}
+                      className="font-semibold underline-offset-4 hover:text-[#96E75B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#96E75B]"
+                      aria-label={`Buka token ${r.s}`}
+                    >
+                      {r.s}
+                    </button>
+                  </td>
                   <td className="py-2.5 px-3 text-right tabular-nums text-[#C9CEC6]">{fmtPrice(r.p)}</td>
                   <td className={`py-2.5 px-3 text-right tabular-nums ${r.ch >= 0 ? "text-[#96E75B]" : "text-[#F2555A]"}`}>
                     {r.ch >= 0 ? "+" : ""}
@@ -251,12 +306,12 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
                   </td>
                   <td className="py-2.5 px-3"><SideBar pct={r.wl} tone={r.wl >= 50 ? "long" : "short"} /></td>
                   <td className="py-2.5 px-3"><SideBar pct={r.cr} tone={r.cr >= 50 ? "long" : "short"} /></td>
-                  <td className="py-2.5 px-3"><GapBadge gap={r.gap} /></td>
+                  <td className="py-2.5 px-3"><GapBadge gap={r.gap} signed={r.wl - r.cr} /></td>
                   <td className={`py-2.5 px-3 text-right tabular-nums hidden md:table-cell ${r.oiChg >= 0 ? "text-[#96E75B]" : "text-[#F2555A]"}`}>
                     {r.oiChg >= 0 ? "+" : ""}
                     {r.oiChg.toFixed(2)}%
                   </td>
-                  <td className="py-2.5 px-3 text-right text-[11px] text-[#6A726A] hidden lg:table-cell">
+                  <td className="py-2.5 px-3 text-right text-[11px] text-[#7E887E] hidden lg:table-cell">
                     {timeAgo(r.ts).replace(" lalu", "")}
                   </td>
                 </tr>
@@ -266,10 +321,10 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 text-[11px] text-[#6A726A]">
+      <div className="flex flex-wrap gap-2 text-[11px] text-[#7E887E]">
         <Badge variant="outline" className="border-[#2A302A] text-[#8A928A]">Whale = posisi top-trader (proxy publik Binance)</Badge>
         <Badge variant="outline" className="border-[#2A302A] text-[#8A928A]">Crowd = seluruh akun</Badge>
-        <Badge variant="outline" className="border-[#2A302A] text-[#8A928A]">Gap = |whale − crowd|</Badge>
+        <Badge variant="outline" className="border-[#2A302A] text-[#8A928A]">Gap = whale − crowd (poin persen, + = whale lebih long)</Badge>
         <Badge variant="outline" className="border-[#2A302A] text-[#8A928A]">Data edukasi, bukan saran finansial</Badge>
       </div>
     </div>

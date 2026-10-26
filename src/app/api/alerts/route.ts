@@ -1,9 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { kickScanner } from "@/lib/market/scanner";
 import { pushAlert, store, type AlertItem } from "@/lib/market/store";
+import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
+
+type PublicAlert = AlertItem & { usdLocked?: boolean };
+
+async function requesterIsPro(): Promise<boolean> {
+  try {
+    const jar = await cookies();
+    return !!verifyProCookie(jar.get(PRO_COOKIE)?.value);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Paywall server-side untuk nominal USD: tamu tidak boleh menerima nilai
+ * presisi — baik lewat field `usd` maupun lewat teks alert (teks cetakan &
+ * likuidasi memuat nominal, mis. "Cetakan whale BELI $1.42M …"). Nominal
+ * diganti penanda terkunci; UI hanya menampilkan tombol Pro.
+ */
+function sanitizeForGuest(rows: AlertItem[]): PublicAlert[] {
+  return rows.map((r) => {
+    if (r.usd == null) return r;
+    return {
+      ...r,
+      usd: null,
+      usdLocked: true,
+      text: r.text.replace(/\$[0-9][0-9.,]*\s*[KMB]?/gi, "$•••"),
+    };
+  });
+}
 
 const gDemo = globalThis as unknown as { __wg_demoAlertRate?: Map<string, number> };
 
@@ -56,7 +87,11 @@ export async function GET() {
   const rows = [...byId.values()]
     .sort((a, b) => b.ts - a.ts || b.id.localeCompare(a.id))
     .slice(0, 100);
-  return NextResponse.json({ rows, ts: Math.floor(Date.now() / 1000) });
+  const isPro = await requesterIsPro();
+  return NextResponse.json({
+    rows: isPro ? rows : sanitizeForGuest(rows),
+    ts: Math.floor(Date.now() / 1000),
+  });
 }
 
 /**
@@ -129,5 +164,7 @@ export async function POST(req: NextRequest) {
   for (const d of demos) {
     pushAlert({ ...d, id: `demo-${d.symbol}-${d.ts}` });
   }
-  return NextResponse.json({ ok: true, rows: store().alerts.slice(0, 20) });
+  const isPro = await requesterIsPro();
+  const rows = store().alerts.slice(0, 20);
+  return NextResponse.json({ ok: true, rows: isPro ? rows : sanitizeForGuest(rows) });
 }

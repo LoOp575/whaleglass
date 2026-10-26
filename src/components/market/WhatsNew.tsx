@@ -46,7 +46,7 @@ export default function WhatsNew() {
             BARU
           </span>
           <span className="text-sm font-bold text-[#F2F5F2]">Mesin Alert v2 aktif</span>
-          <span className="text-[11px] text-[#6A726A]">rilis 20 Okt 2026</span>
+          <span className="text-[11px] text-[#7E887E]">rilis 20 Okt 2026</span>
         </div>
         <button
           onClick={dismiss}
@@ -72,7 +72,7 @@ export default function WhatsNew() {
         </li>
         <li>
           💵 <b className="text-[#F2F5F2]">Money Flow (MFI 14) ikut sebagai pengamat.</b> Kolom 💵 MFI di
-          feed web (live, cache 10 mnt) + tag 💵 KUAT/NETRAL/LEMES di alert Telegram baru; nilainya
+          feed web (live, cache 10 mnt) dengan label deskriptif TINGGI/NETRAL/RENDAH; nilainya
           dicatat tiap fase episode buat mesin prediksi berikutnya. Belum jadi hakim — nol keputusan.
         </li>
       </ul>

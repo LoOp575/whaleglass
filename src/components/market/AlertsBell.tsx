@@ -37,6 +37,8 @@ export interface AlertRow {
   text: string;
   side: "long" | "short" | "";
   usd: number | null;
+  /** true bila server menahan nominal presisi untuk tamu (paywall). */
+  usdLocked?: boolean;
   price: number;
   ts: number;
 }
@@ -68,9 +70,14 @@ function styleOf(r: AlertRow) {
 export default function AlertsBell({
   onOpenToken,
   pro,
+  onUnlockPro,
+  demoAllowed = false,
 }: {
   onOpenToken: (s: string) => void;
   pro: boolean;
+  onUnlockPro: () => void;
+  /** Tombol alert demo hanya tampil di mode pembayaran demo/lokal. */
+  demoAllowed?: boolean;
 }) {
   const [rows, setRows] = useState<AlertRow[]>([]);
   const [open, setOpen] = useState(false);
@@ -184,7 +191,7 @@ export default function AlertsBell({
         >
           🔔
           {unread > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#96E75B] px-1 text-[9px] font-bold text-[#070807]">
+            <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#96E75B] px-1 text-[10px] font-bold text-[#070807]">
               {unread > 99 ? "99+" : unread}
             </span>
           )}
@@ -197,10 +204,10 @@ export default function AlertsBell({
         <SheetHeader className="border-b border-[#1E231E] px-4 py-3">
           <SheetTitle className="text-sm font-bold flex items-center gap-2">
             🔔 Alert Whale
-            <span className="text-[10px] font-normal text-[#5A625A]">· auto-refresh 15 dtk</span>
+            <span className="text-[10px] font-normal text-[#7E887E]">· auto-refresh 15 dtk</span>
           </SheetTitle>
           <SheetDescription className="text-[11px] text-[#8A928A]">
-            Flip posisi · gerak tajam · net taker flow (nominal USD). Persis timeline PumpGlass, versi app-wide.
+            Flip posisi · gerak tajam · net taker flow (nominal USD khusus Pro).
           </SheetDescription>
         </SheetHeader>
 
@@ -215,27 +222,31 @@ export default function AlertsBell({
           ) : (
             <span className="text-[11px] text-[#96E75B]">● Notifikasi browser aktif</span>
           )}
-          <button
-            onClick={sendDemo}
-            disabled={sending}
-            className="ml-auto rounded border border-[#2A302A] px-2.5 py-1 text-[11px] text-[#8A928A] hover:text-[#F2F5F2] hover:border-[#E7C75B]/50 transition-colors disabled:opacity-50"
-          >
-            {sending ? "mengirim…" : "kirim alert uji (demo)"}
-          </button>
+          {demoAllowed && (
+            <button
+              onClick={sendDemo}
+              disabled={sending}
+              className="ml-auto rounded border border-[#2A302A] px-2.5 py-1 text-[11px] text-[#8A928A] hover:text-[#F2F5F2] hover:border-[#E7C75B]/50 transition-colors disabled:opacity-50"
+            >
+              {sending ? "mengirim…" : "kirim alert uji (demo)"}
+            </button>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto wg-scroll px-3 py-2">
           {rows.length === 0 && (
-            <div className="py-10 text-center text-[11px] text-[#5A625A]">
+            <div className="py-10 text-center text-[11px] text-[#7E887E]">
               Belum ada alert.
               <br />
-              Scanner menunggu pemulihan rate-limit Binance — atau coba tombol demo di atas.
+              {demoAllowed
+                ? "Scanner menunggu pemulihan rate-limit Binance — atau coba tombol demo di atas."
+                : "Alert baru akan muncul di sini begitu scanner mendeteksi pergerakan whale."}
             </div>
           )}
           {rows.map((r) => {
             const st = styleOf(r);
             const isNew = r.ts > seenTs;
-            const isUsd = r.usd != null && (r.type === "whale_entry" || r.type === "whale_print" || r.type === "whale_liq");
+            const isUsd = (r.usd != null || r.usdLocked) && (r.type === "whale_entry" || r.type === "whale_print" || r.type === "whale_liq");
             return (
               <div
                 key={r.id}
@@ -256,7 +267,7 @@ export default function AlertsBell({
                   >
                     {r.symbol}
                   </button>
-                  <span className="ml-auto text-[10px] text-[#5A625A]">{timeAgo(r.ts)}</span>
+                  <span className="ml-auto text-[10px] text-[#7E887E]">{timeAgo(r.ts)}</span>
                 </div>
                 <div className="mt-1 text-[11px] leading-relaxed text-[#C9CFC9]">
                   {r.text.startsWith("DEMO") ? (
@@ -265,7 +276,7 @@ export default function AlertsBell({
                     r.text
                   )}
                 </div>
-                <div className="mt-1 flex items-center gap-3 text-[10px] text-[#5A625A]">
+                <div className="mt-1 flex items-center gap-3 text-[10px] text-[#7E887E]">
                   {r.price > 0 && <span>harga {fmtPrice(r.price)}</span>}
                   {r.price > 0 && r.type !== "whale_liq" && (
                     <button
@@ -283,17 +294,21 @@ export default function AlertsBell({
                       🧾 struk
                     </button>
                   )}
-                  {isUsd && r.usd != null && (
+                  {isUsd && (
                     <span className="ml-auto">
-                      {pro ? (
+                      {pro && r.usd != null ? (
                         <span className="font-bold text-[#96E75B]">{fmtUsd(r.usd)}</span>
                       ) : (
                         <button
-                          onClick={() => track("unlock_click", `alert_entry@${r.symbol}`)}
-                          className="font-bold text-[#8A928A] blur-[3px] hover:blur-none transition-all select-none"
-                          title="Aktifkan Pro untuk melihat nominal"
+                          onClick={() => {
+                            track("unlock_click", `alert_entry@${r.symbol}`);
+                            setOpen(false);
+                            onUnlockPro();
+                          }}
+                          className="rounded border border-[#2A302A] px-2 py-1 font-bold text-[#8A928A] transition-colors hover:border-[#96E75B]/60 hover:text-[#96E75B]"
+                          title="Nominal presisi khusus Pro — klik untuk membuka"
                         >
-                          {fmtUsd(r.usd)} 🔒
+                          $••• 🔒 PRO
                         </button>
                       )}
                     </span>
@@ -309,7 +324,7 @@ export default function AlertsBell({
           })}
         </div>
 
-        <div className="border-t border-[#1E231E] px-4 py-2 text-[10px] text-[#5A625A]">
+        <div className="border-t border-[#1E231E] px-4 py-2 text-[10px] text-[#7E887E]">
           Alert dihitung server-side dari scan berkelanjutan · demo tidak masuk basis data
         </div>
       </SheetContent>

@@ -83,7 +83,7 @@ function baseOptions(width: number, height: number) {
     layout: {
       background: { type: ColorType.Solid, color: C.bg },
       textColor: C.text,
-      fontFamily: "var(--font-mono), monospace",
+      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
       fontSize: 10,
     },
     grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } },
@@ -110,6 +110,7 @@ export default function TokenView({
   pro,
   proKey = 0,
   onBack,
+  backLabel = "Papan",
   onUnlockPro,
   onProChanged,
 }: {
@@ -117,14 +118,21 @@ export default function TokenView({
   pro: boolean;
   proKey?: number;
   onBack: () => void;
+  backLabel?: string;
   onUnlockPro: () => void;
   onProChanged: () => void;
 }) {
   const [data, setData] = useState<TokenData | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [live, setLive] = useState<{ price: number; ch: number } | null>(null);
   const [wsOk, setWsOk] = useState<"connecting" | "live" | "poll">("connecting");
   const priceRef = useRef<number | null>(null);
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const whaleRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const crowdRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const midRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const oiRef = useRef<ISeriesApi<"Area"> | null>(null);
+  const hasDataRef = useRef(false);
 
   const priceEl = useRef<HTMLDivElement>(null);
   const ratioEl = useRef<HTMLDivElement>(null);
@@ -132,8 +140,14 @@ export default function TokenView({
   const chartsRef = useRef<IChartApi[]>([]);
 
   const load = useCallback(async () => {
-    const r = await fetch(`/api/token?symbol=${encodeURIComponent(symbol)}`, { cache: "no-store" });
-    if (r.ok) setData(await r.json());
+    try {
+      const r = await fetch(`/api/token?symbol=${encodeURIComponent(symbol)}`, { cache: "no-store" });
+      if (!r.ok) throw new Error(`token ${r.status}`);
+      setData(await r.json());
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
   }, [symbol]);
 
   useEffect(() => {
@@ -203,58 +217,39 @@ export default function TokenView({
     };
   }, [symbol]);
 
-  // ---- charts ----
+  // ---- charts: dibuat SEKALI saat mount; data diperbarui in-place ----
+  // (Sebelumnya chart dibuat ulang setiap refresh 30 dtk sehingga zoom/pan
+  // pengguna ter-reset. Sekarang rentang waktu yang sedang dilihat disimpan
+  // dan dipulihkan setelah setData.)
   useEffect(() => {
-    if (!data || !priceEl.current || !ratioEl.current || !oiEl.current) return;
-    const w = priceEl.current.clientWidth;
-    const charts: IChartApi[] = [];
+    if (!priceEl.current || !ratioEl.current || !oiEl.current) return;
+    const w = priceEl.current.clientWidth || priceEl.current.parentElement?.clientWidth || 600;
 
     const c1 = createChart(priceEl.current, baseOptions(w, 280));
-    const pf = pricePrecision(data.price);
     const candles = c1.addCandlestickSeries({
       upColor: C.up,
       downColor: C.down,
       borderVisible: false,
       wickUpColor: C.up,
       wickDownColor: C.down,
-      priceFormat: { type: "price", precision: pf.precision, minMove: pf.minMove },
     });
-    candles.setData(
-      data.klines.map((k) => ({
-        time: k.time as UTCTimestamp,
-        open: k.open,
-        high: k.high,
-        low: k.low,
-        close: k.close,
-      }))
-    );
-    candleRef.current = candles;
-    if (data.pro && data.entries) {
-      candles.setMarkers(
-        data.entries.map((e) => ({
-          time: e.t as UTCTimestamp,
-          position: e.side === "long" ? "belowBar" : "aboveBar",
-          color: e.side === "long" ? C.up : C.down,
-          shape: e.side === "long" ? "arrowUp" : "arrowDown",
-          text: fmtUsd(e.usd),
-        }))
-      );
-    }
 
     const c2 = createChart(ratioEl.current, baseOptions(w, 130));
-    const whaleLine = c2.addLineSeries({ color: C.whale, lineWidth: 2, priceLineVisible: false });
-    const crowdLine = c2.addLineSeries({ color: C.crowd, lineWidth: 1, priceLineVisible: false });
-    whaleLine.setData(data.whaleHist.map((p) => ({ time: p.ts as UTCTimestamp, value: p.longPct })));
-    crowdLine.setData(data.crowdHist.map((p) => ({ time: p.ts as UTCTimestamp, value: p.longPct })));
-    c2.addLineSeries({
+    // Skala rasio dikunci 0–100% agar perubahan kecil (mis. 49→51%) tidak
+    // terlihat dramatis gara-gara auto-scale.
+    const ratioScale = {
+      autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
+    };
+    const whaleLine = c2.addLineSeries({ color: C.whale, lineWidth: 2, priceLineVisible: false, ...ratioScale });
+    const crowdLine = c2.addLineSeries({ color: C.crowd, lineWidth: 1, priceLineVisible: false, ...ratioScale });
+    const midLine = c2.addLineSeries({
       color: "#3A423A",
       lineWidth: 1,
       lineStyle: 2,
       priceLineVisible: false,
       lastValueVisible: false,
-    }).setData(
-      data.whaleHist.map((p) => ({ time: p.ts as UTCTimestamp, value: 50 }))
-    );
+      ...ratioScale,
+    });
 
     const c3 = createChart(oiEl.current, baseOptions(w, 110));
     const oi = c3.addAreaSeries({
@@ -264,19 +259,30 @@ export default function TokenView({
       lineWidth: 2,
       priceLineVisible: false,
     });
-    oi.setData(data.oiHist.map((p) => ({ time: p.ts as UTCTimestamp, value: p.notional })));
 
-    charts.push(c1, c2, c3);
+    candleRef.current = candles;
+    whaleRef.current = whaleLine;
+    crowdRef.current = crowdLine;
+    midRef.current = midLine;
+    oiRef.current = oi;
+    const charts = [c1, c2, c3];
     chartsRef.current = charts;
 
-    // sync panes
+    // Sinkronisasi pane menurut RENTANG WAKTU. Pane harga (15m) dan pane
+    // rasio/OI (1j) punya jumlah bar berbeda, jadi indeks logis tidak sejajar.
     let syncing = false;
     charts.forEach((ch) => {
-      ch.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      ch.timeScale().subscribeVisibleTimeRangeChange((range) => {
         if (syncing || !range) return;
         syncing = true;
         charts.forEach((o) => {
-          if (o !== ch) o.timeScale().setVisibleLogicalRange(range);
+          if (o !== ch) {
+            try {
+              o.timeScale().setVisibleRange(range);
+            } catch {
+              /* rentang di luar data pane lain */
+            }
+          }
         });
         syncing = false;
       });
@@ -293,7 +299,77 @@ export default function TokenView({
       charts.forEach((ch) => ch.remove());
       chartsRef.current = [];
       candleRef.current = null;
+      whaleRef.current = null;
+      crowdRef.current = null;
+      midRef.current = null;
+      oiRef.current = null;
+      hasDataRef.current = false;
     };
+  }, []);
+
+  // Data baru -> update series yang ada, pertahankan rentang waktu terlihat.
+  useEffect(() => {
+    const candles = candleRef.current;
+    const whaleLine = whaleRef.current;
+    const crowdLine = crowdRef.current;
+    const midLine = midRef.current;
+    const oi = oiRef.current;
+    if (!data || !candles || !whaleLine || !crowdLine || !midLine || !oi) return;
+
+    const charts = chartsRef.current;
+    // Cukup simpan rentang pane harga — sinkronisasi waktu akan meneruskannya
+    // ke pane lain. Memulihkan tiga rentang berbeda hanya akan saling menimpa.
+    let saved: ReturnType<IChartApi["timeScale"]>["getVisibleRange"] extends () => infer R ? R : null = null;
+    if (hasDataRef.current && charts[0]) {
+      try {
+        saved = charts[0].timeScale().getVisibleRange();
+      } catch {
+        saved = null;
+      }
+    }
+
+    const pf = pricePrecision(data.price);
+    candles.applyOptions({
+      priceFormat: { type: "price", precision: pf.precision, minMove: pf.minMove },
+    });
+    candles.setData(
+      data.klines.map((k) => ({
+        time: k.time as UTCTimestamp,
+        open: k.open,
+        high: k.high,
+        low: k.low,
+        close: k.close,
+      }))
+    );
+    candles.setMarkers(
+      data.pro && data.entries
+        ? data.entries.map((e) => ({
+            time: e.t as UTCTimestamp,
+            position: e.side === "long" ? ("belowBar" as const) : ("aboveBar" as const),
+            color: e.side === "long" ? C.up : C.down,
+            shape: e.side === "long" ? ("arrowUp" as const) : ("arrowDown" as const),
+            text: fmtUsd(e.usd),
+          }))
+        : []
+    );
+
+    whaleLine.setData(data.whaleHist.map((pt) => ({ time: pt.ts as UTCTimestamp, value: pt.longPct })));
+    crowdLine.setData(data.crowdHist.map((pt) => ({ time: pt.ts as UTCTimestamp, value: pt.longPct })));
+    midLine.setData(data.whaleHist.map((pt) => ({ time: pt.ts as UTCTimestamp, value: 50 })));
+    oi.setData(data.oiHist.map((pt) => ({ time: pt.ts as UTCTimestamp, value: pt.notional })));
+
+    // Pulihkan rentang hanya bila pengguna sedang menelusuri riwayat. Bila
+    // tepi kanan rentang sudah mencapai candle terakhir, pengguna sedang
+    // mengikuti harga live — biarkan chart bergeser ke data terbaru.
+    const lastT = data.klines[data.klines.length - 1]?.time ?? 0;
+    if (hasDataRef.current && saved && Number(saved.to) < lastT && charts[0]) {
+      try {
+        charts[0].timeScale().setVisibleRange(saved);
+      } catch {
+        /* rentang lama di luar data baru */
+      }
+    }
+    hasDataRef.current = true;
   }, [data]);
 
   // live price -> header + last candle close (only when chart is fresh)
@@ -303,13 +379,26 @@ export default function TokenView({
     const candles = candleRef.current;
     if (candles && data && data.klines.length && !data.klinesStale) {
       const last = data.klines[data.klines.length - 1];
-      candles.update({
-        time: last.time as UTCTimestamp,
-        open: last.open,
-        high: Math.max(last.high, live.price),
-        low: Math.min(last.low, live.price),
-        close: live.price,
-      });
+      const curBar = Math.floor(Date.now() / 1000 / 900) * 900;
+      if (curBar > last.time) {
+        // Sudah masuk candle 15m baru — jangan timpa candle lama dengan
+        // harga periode berikutnya; mulai bar baru dari close terakhir.
+        candles.update({
+          time: curBar as UTCTimestamp,
+          open: last.close,
+          high: Math.max(last.close, live.price),
+          low: Math.min(last.close, live.price),
+          close: live.price,
+        });
+      } else {
+        candles.update({
+          time: last.time as UTCTimestamp,
+          open: last.open,
+          high: Math.max(last.high, live.price),
+          low: Math.min(last.low, live.price),
+          close: live.price,
+        });
+      }
     }
   }, [live, data]);
 
@@ -327,7 +416,7 @@ export default function TokenView({
           onClick={onBack}
           className="border-[#2A302A] text-[#C9CEC6] hover:bg-[#1A1E1A] hover:text-[#F2F5F2]"
         >
-          ← Papan
+          ← {backLabel}
         </Button>
         <h2 className="text-xl font-bold text-[#F2F5F2] font-mono tracking-tight">{symbol}</h2>
         <span className="text-2xl font-bold tabular-nums text-[#F2F5F2]">
@@ -357,7 +446,7 @@ export default function TokenView({
         {[
           { label: "WHALE LONG", val: data?.wl != null ? `${data.wl.toFixed(1)}%` : "…", cls: (data?.wl ?? 50) >= 50 ? "text-[#96E75B]" : "text-[#F2555A]" },
           { label: "CROWD LONG", val: data?.cr != null ? `${data.cr.toFixed(1)}%` : "…", cls: (data?.cr ?? 50) >= 50 ? "text-[#96E75B]" : "text-[#F2555A]" },
-          { label: "GAP", val: data?.gap != null ? data.gap.toFixed(1) : "…", cls: "text-[#F2F5F2]" },
+          { label: "GAP (PP)", val: data?.wl != null && data?.cr != null ? `${data.wl - data.cr >= 0 ? "+" : "−"}${Math.abs(data.wl - data.cr).toFixed(1)}` : data?.gap != null ? data.gap.toFixed(1) : "…", cls: "text-[#F2F5F2]" },
           { label: "VOL 24J", val: data ? fmtUsd(data.quoteVol) : "…", cls: "text-[#C9CEC6]" },
         ].map((s) => (
           <div key={s.label} className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-3">
@@ -368,7 +457,20 @@ export default function TokenView({
       </div>
 
       {/* AI Analis — bedah koin (Pro) */}
-      <AiBrief symbol={symbol} />
+      <AiBrief symbol={symbol} onUnlockPro={onUnlockPro} />
+
+      {loadError && !data && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[#F2555A]/40 bg-[#F2555A]/10 p-3 text-xs text-[#F2555A]" role="alert">
+          <span>Gagal memuat data {symbol}. Periksa koneksi lalu coba lagi.</span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="rounded border border-[#F2555A]/50 px-2.5 py-1.5 font-bold text-[#F2555A] transition-colors hover:bg-[#F2555A]/15"
+          >
+            COBA LAGI
+          </button>
+        </div>
+      )}
 
       {/* degraded / stale notices */}
       {data?.degraded && (
@@ -387,13 +489,13 @@ export default function TokenView({
       {/* chart */}
       <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-3 space-y-1">
         <div className="text-[10px] tracking-[0.14em] text-[#8A928A] px-1">HARGA · 15 MENIT</div>
-        <div ref={priceEl} className="w-full" />
+        <div ref={priceEl} className="w-full" role="img" aria-label={`Chart harga ${symbol} timeframe 15 menit`} />
         <div className="text-[10px] tracking-[0.14em] text-[#8A928A] px-1 pt-2">
           <span className="text-[#96E75B]">■</span> WHALE LONG % · <span className="text-[#C9CEC6]">■</span> CROWD LONG % · 1 JAM
         </div>
-        <div ref={ratioEl} className="w-full" />
+        <div ref={ratioEl} className="w-full" role="img" aria-label="Chart persen long whale vs crowd (skala 0–100%)" />
         <div className="text-[10px] tracking-[0.14em] text-[#8A928A] px-1 pt-2">OPEN INTEREST · NOTIONAL USD</div>
-        <div ref={oiEl} className="w-full" />
+        <div ref={oiEl} className="w-full" role="img" aria-label="Chart open interest dalam notional USD" />
       </div>
 
       {/* whale entries + paywall demo */}
@@ -405,7 +507,7 @@ export default function TokenView({
               <Badge className="bg-[#96E75B] text-[#070807] hover:bg-[#96E75B] font-bold">PRO</Badge>
             )}
           </div>
-          <div className={data?.locked ? "wg-fake" : ""}>
+          <div className={data?.locked ? "wg-fake" : ""} aria-hidden={data?.locked || undefined}>
             <div className="space-y-1.5">
               {shownEntries.slice(0, 8).map((e, i) => (
                 <div key={i} className="flex items-center justify-between text-xs">
@@ -413,11 +515,11 @@ export default function TokenView({
                     {e.side === "long" ? "▲ BELI AGRESIF" : "▼ JUAL AGRESIF"}
                   </span>
                   <span className="tabular-nums text-[#C9CEC6]">{fmtUsd(e.usd)}</span>
-                  <span className="text-[#6A726A] tabular-nums">{timeAgo(e.t).replace(" lalu", "")}</span>
+                  <span className="text-[#7E887E] tabular-nums">{timeAgo(e.t).replace(" lalu", "")}</span>
                 </div>
               ))}
               {shownEntries.length === 0 && (
-                <div className="text-xs text-[#6A726A] py-6 text-center">Belum ada outlier net taker flow pada candle tertutup terakhir.</div>
+                <div className="text-xs text-[#7E887E] py-6 text-center">Belum ada outlier net taker flow pada candle tertutup terakhir.</div>
               )}
             </div>
           </div>
@@ -435,7 +537,7 @@ export default function TokenView({
                 }}
                 className="bg-[#96E75B] text-[#070807] hover:bg-[#B4F57E] font-bold"
               >
-                BUKA PRO (SIMULASI)
+                BUKA PRO
               </Button>
             </div>
           )}
@@ -449,13 +551,13 @@ export default function TokenView({
               <div key={i} className="flex items-start gap-2 text-xs">
                 <span className={`mt-1 inline-block w-1.5 h-1.5 rounded-full flex-none ${e.text.includes("short") ? "bg-[#F2555A]" : "bg-[#96E75B]"}`} />
                 <span className="text-[#C9CEC6]">{e.text}</span>
-                <span className="ml-auto text-[#6A726A] flex-none">{timeAgo(e.t)}</span>
+                <span className="ml-auto text-[#7E887E] flex-none">{timeAgo(e.t)}</span>
               </div>
             ))}
             {data && data.timeline.length === 0 && (
-              <div className="text-xs text-[#6A726A] py-6 text-center">Belum ada perputaran posisi signifikan 48 jam terakhir.</div>
+              <div className="text-xs text-[#7E887E] py-6 text-center">Belum ada perputaran posisi signifikan 48 jam terakhir.</div>
             )}
-            {!data && <div className="text-xs text-[#6A726A] py-6 text-center">Memuat…</div>}
+            {!data && <div className="text-xs text-[#7E887E] py-6 text-center">Memuat…</div>}
           </div>
         </div>
       </div>
@@ -467,6 +569,7 @@ export default function TokenView({
           <button
             className="underline hover:text-[#C9CEC6]"
             onClick={async () => {
+              if (!window.confirm("Keluar dari Pro di browser ini dan kembali ke mode tamu?")) return;
               await fetch("/api/pro/reset", { method: "POST" });
               onProChanged();
             }}
