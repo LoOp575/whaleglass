@@ -49,6 +49,18 @@ function deriveEntries(klines: Kline[]): Entry[] {
   return out.sort((a, b) => b.usd - a.usd).slice(0, 24).sort((a, b) => a.t - b.t);
 }
 
+function dedupeByTs<T extends { ts: number }>(rows: T[]): T[] {
+  const byTs = new Map<number, T>();
+  for (const row of rows) {
+    if (Number.isFinite(row.ts) && row.ts > 0) byTs.set(row.ts, row);
+  }
+  return [...byTs.values()].sort((a, b) => a.ts - b.ts);
+}
+
+function latestTs(rows: { ts: number }[]): number | null {
+  return rows.length ? rows[rows.length - 1].ts : null;
+}
+
 /** Timeline events like "Crowd turned long" from ratio-history crossings. */
 function buildTimeline(
   whale: { ts: number; longPct: number }[],
@@ -78,10 +90,14 @@ function buildTimeline(
 async function dbHistories(sym: string) {
   const cut = Math.floor(Date.now() / 1000) - 48 * 3600;
   try {
-    const rows = await db.snapshot.findMany({
+    const rawRows = await db.snapshot.findMany({
       where: { symbol: sym, ts: { gte: cut } },
       orderBy: { ts: "asc" },
+      select: { ts: true, wl: true, cr: true, oi: true, price: true },
     });
+    // Snapshot lama dapat berisi timestamp sama dari instance berbeda.
+    // Baris terakhir untuk timestamp itu menang sebelum downsample.
+    const rows = dedupeByTs(rawRows);
     if (!rows.length) return { whale: [], crowd: [], oi: [] };
     const step = Math.max(1, Math.ceil(rows.length / 400));
     const picked = rows.filter((_, i) => i % step === 0 || i === rows.length - 1);
@@ -123,17 +139,47 @@ export async function GET(req: NextRequest) {
     getKlines(sym, "15m", 96).catch(() => null),
   ]);
   // live ratio endpoints rate-limited? fall back to persisted snapshots
-  let wrH = wrH0;
-  let crH = crH0;
-  let oiH = oiH0;
+  let wrH = dedupeByTs(wrH0);
+  let crH = dedupeByTs(crH0);
+  let oiH = dedupeByTs(oiH0);
+  const histSource = {
+    whale: wrH.length ? "binance" : "none",
+    crowd: crH.length ? "binance" : "none",
+    oi: oiH.length ? "binance" : "none",
+  } as const;
+  let whaleSource: string = histSource.whale;
+  let crowdSource: string = histSource.crowd;
+  let oiSource: string = histSource.oi;
   if (!wrH.length || !crH.length || !oiH.length) {
     const dbh = await dbHistories(sym);
-    if (!wrH.length) wrH = dbh.whale;
-    if (!crH.length) crH = dbh.crowd;
-    if (!oiH.length) oiH = dbh.oi;
+    if (!wrH.length && dbh.whale.length) {
+      wrH = dedupeByTs(dbh.whale);
+      whaleSource = "scanner-db";
+    }
+    if (!crH.length && dbh.crowd.length) {
+      crH = dedupeByTs(dbh.crowd);
+      crowdSource = "scanner-db";
+    }
+    if (!oiH.length && dbh.oi.length) {
+      oiH = dedupeByTs(dbh.oi);
+      oiSource = "scanner-db";
+    }
   }
-  const klines = klRes?.klines ?? [];
+  const klinesByTime = new Map<number, Kline>();
+  for (const k of klRes?.klines ?? []) klinesByTime.set(k.time, k);
+  const klines = [...klinesByTime.values()].sort((a, b) => a.time - b.time);
   const klinesStale = klRes?.stale ?? true;
+  const now = Math.floor(Date.now() / 1000);
+  const histLatestTs = {
+    whale: latestTs(wrH),
+    crowd: latestTs(crH),
+    oi: latestTs(oiH),
+  };
+  const histStale = {
+    whale: histLatestTs.whale == null || now - histLatestTs.whale > 2 * 3600,
+    crowd: histLatestTs.crowd == null || now - histLatestTs.crowd > 2 * 3600,
+    oi: histLatestTs.oi == null || now - histLatestTs.oi > 2 * 3600,
+  };
 
   const st = store();
   const snap = st.snaps.get(sym);
@@ -152,6 +198,11 @@ export async function GET(req: NextRequest) {
     low24: tk?.low24 ?? 0,
     quoteVol: tk?.quoteVol ?? 0,
     degraded: !tk,
+    priceSource: tk ? "binance" : snap ? "scanner-memory" : "none",
+    priceTs: tk ? now : snap?.ts ?? null,
+    histSource: { whale: whaleSource, crowd: crowdSource, oi: oiSource },
+    histLatestTs,
+    histStale,
     klinesStale,
     wl: wlNow == null ? null : Math.round(wlNow * 10) / 10,
     cr: crNow == null ? null : Math.round(crNow * 10) / 10,

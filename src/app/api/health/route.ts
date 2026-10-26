@@ -39,8 +39,36 @@ export async function GET() {
 
     const latestSnapshotAgeSec = latestSnap ? Math.max(0, now - latestSnap.ts) : null;
     const heartbeatAgeSec = heartbeat ? Math.max(0, now - heartbeat.ts) : null;
+
+    let heartbeatSymbols = 0;
+    if (heartbeat?.meta) {
+      try {
+        const parsed = JSON.parse(heartbeat.meta) as { symbols?: unknown };
+        if (typeof parsed.symbols === "number" && parsed.symbols > 0) {
+          heartbeatSymbols = Math.floor(parsed.symbols);
+        }
+      } catch {
+        /* meta lama/rusak — denominator dari instance saja */
+      }
+    }
+    const totalSymbols = Math.max(st.symbols.length, heartbeatSymbols);
+    const coveragePct = (count: number) =>
+      totalSymbols > 0 ? Math.round((count / totalSymbols) * 1000) / 10 : null;
+    const coverage15mPct = coveragePct(symbols15m.length);
+    const coverage60mPct = coveragePct(symbols60m.length);
+
+    // Satu snapshot yang sangat baru tidak cukup untuk menyatakan scanner
+    // sehat. Status ok juga mensyaratkan cakupan minimum: >=5% watchlist
+    // dalam 15 menit dan >=50% dalam 60 menit. Tanpa denominator yang
+    // diketahui, status terbaik adalah degraded, bukan klaim ok.
+    const enoughCoverage =
+      totalSymbols >= 50 &&
+      coverage15mPct !== null &&
+      coverage60mPct !== null &&
+      coverage15mPct >= 5 &&
+      coverage60mPct >= 50;
     const status =
-      latestSnapshotAgeSec !== null && latestSnapshotAgeSec <= 10 * 60
+      latestSnapshotAgeSec !== null && latestSnapshotAgeSec <= 10 * 60 && enoughCoverage
         ? "ok"
         : latestSnapshotAgeSec !== null && latestSnapshotAgeSec <= 30 * 60
           ? "degraded"
@@ -58,6 +86,9 @@ export async function GET() {
           latestSymbol: latestSnap?.symbol ?? null,
           symbolsScanned15m: symbols15m.length,
           symbolsScanned60m: symbols60m.length,
+          totalSymbols: totalSymbols || null,
+          coverage15mPct,
+          coverage60mPct,
           heartbeatTs: heartbeat?.ts ?? null,
           heartbeatAgeSec,
           aliveEpisodes,

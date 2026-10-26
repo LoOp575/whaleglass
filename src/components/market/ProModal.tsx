@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { PLAN_DEFAULTS, planById } from "@/lib/market/plans";
 import { track, type PaymentState } from "./usePro";
+import { usePolling } from "./usePolling";
 import { fmtDate } from "@/lib/market/format";
 
 interface PendingOrder {
@@ -71,6 +72,9 @@ export default function ProModal({
   const [checking, setChecking] = useState(false);
   const [infoLoading, setInfoLoading] = useState(true);
   const [payment, setPayment] = useState<PaymentState | null>(null);
+  const [paymentError, setPaymentError] = useState(false);
+  const [paymentReloadKey, setPaymentReloadKey] = useState(0);
+  const checkInFlightRef = useRef(false);
   const [phase, setPhase] = useState<"plans" | "order" | "admin" | "success">("plans");
   const [order, setOrder] = useState<PendingOrder | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,6 +89,7 @@ export default function ProModal({
   const plans = payment?.plans?.length ? payment.plans : PLAN_DEFAULTS;
   const mode = payment?.mode ?? "demo";
   const configured = payment?.configured ?? true;
+  const paymentKnown = payment !== null && !paymentError;
   const adminConfigured = payment?.adminConfigured ?? false;
   const selected = planById(plans, planId);
   const remaining = order ? Math.max(0, order.expiresTs - nowSec) : 0;
@@ -98,6 +103,9 @@ export default function ProModal({
         setAdminBusy(false);
         setAdminCode("");
         setError(null);
+        setInfoLoading(true);
+        setPayment(null);
+        setPaymentError(false);
         setPhase("plans");
         setSuccessUntil(null);
         setLastChecked(null);
@@ -127,34 +135,62 @@ export default function ProModal({
       }
     };
 
-    fetch("/api/pro/me", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => {
-        if (alive) setPayment((d.payment as PaymentState | null) ?? null);
-      })
-      .catch(() => {
-        if (alive) setPayment({ mode: "demo", configured: true, plans: PLAN_DEFAULTS });
-      })
-      .finally(() => {
-        if (alive) {
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const r = await fetch("/api/pro/me", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!r.ok) throw new Error(`pro/me ${r.status}`);
+        const d = (await r.json()) as { payment?: PaymentState | null };
+        const nextPayment = d.payment ?? null;
+        if (
+          !nextPayment ||
+          (nextPayment.mode !== "sol" && nextPayment.mode !== "demo") ||
+          typeof nextPayment.configured !== "boolean" ||
+          !Array.isArray(nextPayment.plans)
+        ) {
+          throw new Error("payment-info-invalid");
+        }
+        if (!alive) return;
+        setPayment(nextPayment);
+        setPaymentError(false);
+      } catch {
+        if (!alive || controller.signal.aborted) return;
+        // Fail closed: kegagalan info pembayaran tidak boleh diterjemahkan
+        // menjadi mode demo/simulasi yang dapat mengaktifkan Pro.
+        setPayment(null);
+        setPaymentError(true);
+        setError(
+          "Info pembayaran gagal dimuat. Pembayaran ditutup sementara sampai server dapat diverifikasi."
+        );
+      } finally {
+        if (alive && !controller.signal.aborted) {
           restore();
           setInfoLoading(false);
         }
-      });
+      }
+    })();
 
     return () => {
       alive = false;
+      controller.abort();
     };
-  }, [open]);
+  }, [open, paymentReloadKey]);
 
-  const checkOrder = useCallback(async (signature?: string) => {
-    if (!order) return;
+  const checkOrder = useCallback(async (signature?: string, signal?: AbortSignal) => {
+    if (!order || checkInFlightRef.current) return;
+    checkInFlightRef.current = true;
     setChecking(true);
     try {
       const query = signature?.trim()
         ? `?signature=${encodeURIComponent(signature.trim())}`
         : "";
-      const r = await fetch(`/api/pro/order/${order.orderId}${query}`, { cache: "no-store" });
+      const r = await fetch(`/api/pro/order/${order.orderId}${query}`, {
+        cache: "no-store",
+        signal,
+      });
       const d = await r.json().catch(() => ({}));
 
       if (d.status === "paid") {
@@ -216,33 +252,39 @@ export default function ProModal({
         setError("Status pembayaran belum bisa diperiksa. Sistem akan mencoba lagi otomatis.");
       }
     } catch {
-      setError("Koneksi pemeriksaan terputus. Sistem akan mencoba lagi otomatis.");
+      if (!signal?.aborted) {
+        setError("Koneksi pemeriksaan terputus. Sistem akan mencoba lagi otomatis.");
+      }
     } finally {
+      checkInFlightRef.current = false;
       setChecking(false);
-      setLastChecked(Math.floor(Date.now() / 1000));
+      if (!signal?.aborted) setLastChecked(Math.floor(Date.now() / 1000));
     }
   }, [handleOpenChange, onPaid, order]);
 
-  // Polling status order + jam hitung mundur.
+  // Jam hitung mundur lokal (bukan polling jaringan).
   useEffect(() => {
     if (!open || phase !== "order" || !order) return;
     const sync = window.setTimeout(
       () => setNowSec(Math.floor(Date.now() / 1000)),
       0
     );
-    const first = window.setTimeout(() => void checkOrder(), 1500);
-    const poll = window.setInterval(() => void checkOrder(), 8000);
     const tick = window.setInterval(
       () => setNowSec(Math.floor(Date.now() / 1000)),
       1000
     );
     return () => {
       window.clearTimeout(sync);
-      window.clearTimeout(first);
-      window.clearInterval(poll);
       window.clearInterval(tick);
     };
-  }, [checkOrder, open, order, phase]);
+  }, [open, order, phase]);
+
+  usePolling(
+    (signal) => checkOrder(undefined, signal),
+    8000,
+    [checkOrder, open, order?.orderId, phase],
+    open && phase === "order" && !!order
+  );
 
   const succeedInstantly = useCallback(() => {
     setSuccessUntil(null);
@@ -303,6 +345,12 @@ export default function ProModal({
 
   const pay = async () => {
     if (busy || infoLoading) return;
+    if (!paymentKnown) {
+      setError(
+        "Info pembayaran belum terverifikasi dari server. Muat ulang info pembayaran sebelum melanjutkan."
+      );
+      return;
+    }
     setBusy(true);
     setError(null);
     track("plan_select", selected.id);
@@ -387,13 +435,22 @@ export default function ProModal({
   };
 
   const priceLabel = (usd: number) =>
-    usd <= 0 ? "GRATIS" : mode === "demo" ? "SIMULASI" : `$${formatPrice(usd)}`;
+    usd <= 0
+      ? "GRATIS"
+      : paymentKnown && mode === "demo"
+        ? "SIMULASI"
+        : `$${formatPrice(usd)}`;
 
   const ctaDisabled =
-    busy || infoLoading || (mode === "sol" && !configured && selected.usd > 0);
+    busy ||
+    infoLoading ||
+    !paymentKnown ||
+    (mode === "sol" && !configured && selected.usd > 0);
   const ctaLabel = infoLoading
     ? "MEMUAT METODE PEMBAYARAN…"
-    : busy
+    : paymentError
+      ? "METODE PEMBAYARAN TIDAK TERSEDIA"
+      : busy
       ? "MEMPROSES…"
       : selected.usd <= 0
         ? "AKTIFKAN TRIAL GRATIS"
@@ -415,9 +472,13 @@ export default function ProModal({
                 ? orderExpired
                   ? "Order ini sudah kedaluwarsa. Jangan transfer lagi ke alamat di bawah — verifikasi signature bila transfer sempat dilakukan sebelum deadline, atau buat order baru."
                   : "Selesaikan transfer SOL di bawah ini. Pro terbuka otomatis di browser ini begitu transfer terkonfirmasi — tanpa akun, tanpa auto-renewal."
-                : mode === "sol"
-                  ? "Tanpa akun: buat order, harga USD dikonversi ke SOL, lalu kirim jumlah unik yang ditampilkan. Pro terbuka otomatis di browser ini. Tanpa auto-renewal."
-                  : "Mekanisme persis PumpGlass: tanpa akun, bayar → Pro terbuka otomatis di browser ini (cookie bertanda tangan), tanpa auto-renewal. Mode ini simulasi — tidak ada SOL sungguhan."}
+                : !paymentKnown
+                  ? paymentError
+                    ? "Metode pembayaran tidak dapat diverifikasi dari server. Pembayaran ditutup sementara; muat ulang info pembayaran untuk mencoba lagi."
+                    : "Memeriksa metode pembayaran server…"
+                  : mode === "sol"
+                    ? "Tanpa akun: buat order, harga USD dikonversi ke SOL, lalu kirim jumlah unik yang ditampilkan. Pro terbuka otomatis di browser ini. Tanpa auto-renewal."
+                    : "Mekanisme persis PumpGlass: tanpa akun, bayar → Pro terbuka otomatis di browser ini (cookie bertanda tangan), tanpa auto-renewal. Mode ini simulasi — tidak ada SOL sungguhan."}
           </DialogDescription>
         </DialogHeader>
 
@@ -492,10 +553,27 @@ export default function ProModal({
               {ctaLabel}
             </Button>
             <p className="text-center text-[10px] text-[#7E887E]">
-              {mode === "sol"
-                ? "Solana mainnet · Pro menempel pada cookie browser ini · Tidak ada perpanjangan otomatis"
-                : "Simulasi lokal: aktivasi langsung tanpa transaksi Solana nyata."}
+              {!paymentKnown
+                ? "Metode pembayaran harus terverifikasi dari server sebelum pembayaran dibuka."
+                : mode === "sol"
+                  ? "Solana mainnet · Pro menempel pada cookie browser ini · Tidak ada perpanjangan otomatis"
+                  : "Simulasi lokal: aktivasi langsung tanpa transaksi Solana nyata."}
             </p>
+            {paymentError && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setInfoLoading(true);
+                  setPaymentError(false);
+                  setPayment(null);
+                  setPaymentReloadKey((k) => k + 1);
+                }}
+                className="mx-auto block text-[11px] font-semibold text-[#96E75B] underline decoration-dotted underline-offset-4 transition-colors hover:text-[#B4F57E]"
+              >
+                Muat ulang info pembayaran
+              </button>
+            )}
             {adminConfigured && (
               <button
                 type="button"

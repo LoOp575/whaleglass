@@ -15,6 +15,7 @@ import WhatsNew from "./WhatsNew";
 import MfiCell from "./MfiCell";
 import { fmtPrice, fmtUsd, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
+import { usePolling } from "./usePolling";
 
 interface PumpRow {
   id: string;
@@ -48,7 +49,10 @@ interface PumpMeta {
   threshold: number;
   gate: { minVolUsd: number; minAgeDays: number };
   scanned: number;
+  scannedWindowSec?: number;
   watchlist: number;
+  updated?: number | null;
+  newestTs?: number | null;
   gateWatch?: { passed: number; total: number };
   episodes?: EpStats;
   hidden?: number;
@@ -124,27 +128,28 @@ export default function PumpGate({
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    let alive = true;
-    const load = async () => {
+    track("pricing_view", "pump-gate");
+  }, []);
+
+  usePolling(
+    async (signal) => {
       try {
-        const r = await fetch("/api/pump?source=gate", { cache: "no-store" });
+        const r = await fetch("/api/pump?source=gate", { cache: "no-store", signal });
+        if (!r.ok) throw new Error(`pump ${r.status}`);
         const d = await r.json();
-        if (!alive) return;
+        if (signal.aborted) return;
         setRows(d.rows || []);
         setMeta(d.meta || null);
         setLoadState("ok");
       } catch {
-        if (alive) setLoadState((prev) => (prev === "ok" ? prev : "error"));
+        if (!signal.aborted) {
+          setLoadState((prev) => (prev === "ok" ? prev : "error"));
+        }
       }
-    };
-    track("pricing_view", "pump-gate");
-    load();
-    const t = setInterval(load, 20_000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [reloadKey]);
+    },
+    20_000,
+    [reloadKey]
+  );
 
   const duel = meta?.duel;
 
@@ -181,6 +186,7 @@ export default function PumpGate({
                 (meta.gateWatch.passed / Math.max(1, meta.gateWatch.total)) * 100
               )}%) · `
             : ""}
+          {meta ? `${meta.scanned}/${meta.watchlist} snapshot ≤60 mnt · scan terakhir ${meta.newestTs ? timeAgo(meta.newestTs) : "…"} · ` : ""}
           {meta?.episodes
             ? `${meta.episodes.alive} episode hidup · ${meta.episodes.survived} survived · ${meta.episodes.eliminated} dieliminasi (48j) · `
             : ""}

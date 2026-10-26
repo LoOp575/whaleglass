@@ -67,6 +67,7 @@ const DDL = [
     "state" TEXT NOT NULL DEFAULT 'alive',
     "bornTs" INTEGER NOT NULL,
     "endTs" INTEGER,
+    "verifiedThroughTs" INTEGER,
     "signalId" TEXT NOT NULL DEFAULT '',
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
@@ -77,6 +78,13 @@ const DDL = [
   // mengandalkan unique-violation dari index ini untuk anti-race.
   `CREATE UNIQUE INDEX IF NOT EXISTS "PumpEpisode_symbol_source_alive_uniq"
      ON "PumpEpisode"("symbol", "source") WHERE "state" = 'alive'`,
+
+  `CREATE TABLE IF NOT EXISTS "ScannerLease" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "owner" TEXT NOT NULL,
+    "expiresTs" INTEGER NOT NULL,
+    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
 
   `CREATE TABLE IF NOT EXISTS "TrackEvent" (
     "id" TEXT NOT NULL PRIMARY KEY,
@@ -134,6 +142,13 @@ const DDL = [
 ];
 
 for (const sql of DDL) await c.execute(sql);
+
+// DB lokal yang dibuat sebelum checkpoint episode persisten ditambahkan:
+// CREATE TABLE IF NOT EXISTS tidak menambah kolom ke tabel lama.
+const episodeColumns = await c.execute(`PRAGMA table_info("PumpEpisode")`);
+if (!episodeColumns.rows.some((r) => r.name === "verifiedThroughTs")) {
+  await c.execute(`ALTER TABLE "PumpEpisode" ADD COLUMN "verifiedThroughTs" INTEGER`);
+}
 
 const tables = await c.execute(
   `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`

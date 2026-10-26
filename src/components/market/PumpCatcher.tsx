@@ -7,6 +7,7 @@ import WhatsNew from "./WhatsNew";
 import MfiCell from "./MfiCell";
 import { fmtPrice, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
+import { usePolling } from "./usePolling";
 
 interface PumpRow {
   id: string;
@@ -28,7 +29,10 @@ interface PumpRow {
 interface PumpMeta {
   threshold: number;
   scanned: number;
+  scannedWindowSec?: number;
   watchlist: number;
+  updated?: number | null;
+  newestTs?: number | null;
   episodes?: { alive: number; eliminated: number; survived: number };
   hidden?: number;
 }
@@ -49,27 +53,28 @@ export default function PumpCatcher({
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    let alive = true;
-    const load = async () => {
+    track("pricing_view", "pump-catcher");
+  }, []);
+
+  usePolling(
+    async (signal) => {
       try {
-        const r = await fetch("/api/pump", { cache: "no-store" });
+        const r = await fetch("/api/pump", { cache: "no-store", signal });
+        if (!r.ok) throw new Error(`pump ${r.status}`);
         const d = await r.json();
-        if (!alive) return;
+        if (signal.aborted) return;
         setRows(d.rows || []);
         setMeta(d.meta || null);
         setLoadState("ok");
       } catch {
-        if (alive) setLoadState((prev) => (prev === "ok" ? prev : "error"));
+        if (!signal.aborted) {
+          setLoadState((prev) => (prev === "ok" ? prev : "error"));
+        }
       }
-    };
-    track("pricing_view", "pump-catcher");
-    load();
-    const t = setInterval(load, 20_000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [reloadKey]);
+    },
+    20_000,
+    [reloadKey]
+  );
 
   return (
     <div className="space-y-4">
@@ -99,7 +104,7 @@ export default function PumpCatcher({
         </p>
         </details>
         <div className="mt-2 text-[11px] text-[#7E887E]">
-          Watchlist {meta?.watchlist ?? "…"} token · {meta?.scanned ?? 0} sudah terscan ·{" "}
+          Watchlist {meta?.watchlist ?? "…"} token · {meta?.scanned ?? 0}/{meta?.watchlist ?? "…"} snapshot ≤60 mnt · scan terakhir {meta?.newestTs ? timeAgo(meta.newestTs) : "…"} ·{" "}
           {meta?.episodes
             ? `${meta.episodes.alive} episode hidup · ${meta.episodes.survived} survived · ${meta.episodes.eliminated} dieliminasi (2 hari terakhir) · `
             : ""}

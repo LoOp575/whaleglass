@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { kickScanner } from "@/lib/market/scanner";
 import { pushAlert, store, type AlertItem } from "@/lib/market/store";
-import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
+import { PRO_COOKIE, demoToolsAllowed, verifyProCookie } from "@/lib/market/pro";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -55,16 +55,34 @@ function allowDemo(req: NextRequest): boolean {
 
 /**
  * Alert feed (app-wide "timeline"): whale flips, sharp position moves,
- * whale entries with USD size. Memory first, DB fallback after restarts.
+ * whale entries with USD size. DB adalah sumber global; memory hanya
+ * fallback DB-down/DB-kosong atau pelengkap demo/alert yang sangat baru.
  */
 export async function GET() {
   kickScanner();
   const byId = new Map<string, AlertItem>();
+  const now = Math.floor(Date.now() / 1000);
+  let dbOk = false;
+  let dbCount = 0;
 
-  // DB adalah sumber global lintas instance; memory hanya melengkapi
-  // alert yang sangat baru/demo dan menjadi fallback saat DB tak tersedia.
   try {
-    const dbRows = await db.alert.findMany({ orderBy: { ts: "desc" }, take: 100 });
+    const dbRows = await db.alert.findMany({
+      orderBy: { ts: "desc" },
+      take: 100,
+      // Outcome struk tidak dipakai feed ini dan dapat sangat besar.
+      select: {
+        id: true,
+        symbol: true,
+        type: true,
+        text: true,
+        side: true,
+        usd: true,
+        price: true,
+        ts: true,
+      },
+    });
+    dbOk = true;
+    dbCount = dbRows.length;
     for (const r of dbRows) {
       byId.set(r.id, {
         id: r.id,
@@ -80,17 +98,37 @@ export async function GET() {
   } catch {
     /* fallback memory di bawah */
   }
+
+  let memorySupplement = 0;
   for (const row of store().alerts) {
-    if (!byId.has(row.id)) byId.set(row.id, row);
+    if (byId.has(row.id)) continue;
+    const maySupplement =
+      !dbOk ||
+      dbCount === 0 ||
+      row.id.startsWith("demo-") ||
+      row.ts >= now - 5 * 60;
+    if (!maySupplement) continue;
+    byId.set(row.id, row);
+    memorySupplement += 1;
   }
 
+  const seenSemantic = new Set<string>();
   const rows = [...byId.values()]
     .sort((a, b) => b.ts - a.ts || b.id.localeCompare(a.id))
+    .filter((row) => {
+      // Jaring pengaman terhadap duplikat historis lintas instance dengan
+      // ID berbeda tetapi isi alert yang persis sama.
+      const key = [row.symbol, row.type, row.side, row.ts, row.price, row.usd, row.text].join("|");
+      if (seenSemantic.has(key)) return false;
+      seenSemantic.add(key);
+      return true;
+    })
     .slice(0, 100);
   const isPro = await requesterIsPro();
   return NextResponse.json({
     rows: isPro ? rows : sanitizeForGuest(rows),
-    ts: Math.floor(Date.now() / 1000),
+    ts: now,
+    source: dbOk ? (memorySupplement ? "db+memory" : "db") : "memory",
   });
 }
 
@@ -100,6 +138,11 @@ export async function GET() {
  * Demo items live in memory only — they never touch the database.
  */
 export async function POST(req: NextRequest) {
+  // Server adalah penjaga terakhir: menyembunyikan tombol demo di browser
+  // tidak boleh menjadi satu-satunya perlindungan feed publik.
+  if (!demoToolsAllowed()) {
+    return NextResponse.json({ error: "demo-disabled" }, { status: 404 });
+  }
   kickScanner();
   let body: { demo?: boolean } = {};
   try {

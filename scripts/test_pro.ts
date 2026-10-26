@@ -13,6 +13,8 @@ import {
   addOrderClaimCookie,
   adminConfigured,
   adminDurationDays,
+  cronSecretConfigured,
+  demoToolsAllowed,
   hasOrderClaim,
   paymentMode,
   resolvePlans,
@@ -20,6 +22,7 @@ import {
   signTrialCookie,
   solAddress,
   verifyAdminCode,
+  verifyCronSecret,
   verifyProCookie,
   verifyTrialCookie,
 } from "../src/lib/market/pro";
@@ -245,6 +248,31 @@ test("matcher membedakan transfer tepat waktu dan terlambat", () => {
     })?.signature,
     "sig-benar"
   );
+});
+
+test("alat demo publik hanya hidup pada mode demo non-Vercel", () => {
+  assert.equal(demoToolsAllowed(), false); // mode awal test = sol
+  process.env.WG_PAYMENT_MODE = "demo";
+  delete process.env.VERCEL;
+  assert.equal(demoToolsAllowed(), true);
+  process.env.VERCEL = "1";
+  assert.equal(demoToolsAllowed(), false);
+  delete process.env.VERCEL;
+  process.env.WG_PAYMENT_MODE = "sol";
+});
+
+test("secret cron bersifat transisi lalu wajib exact setelah dipasang", () => {
+  delete process.env.WG_CRON_SECRET;
+  assert.equal(cronSecretConfigured(), false);
+  assert.equal(verifyCronSecret(null), true);
+
+  process.env.WG_CRON_SECRET = "cron-secret-paling-kurang-16";
+  assert.equal(cronSecretConfigured(), true);
+  assert.equal(verifyCronSecret("cron-secret-paling-kurang-16"), true);
+  assert.equal(verifyCronSecret("Bearer cron-secret-paling-kurang-16"), true);
+  assert.equal(verifyCronSecret("Bearer cron-secret-yang-salah"), false);
+  assert.equal(verifyCronSecret(null), false);
+  delete process.env.WG_CRON_SECRET;
 });
 
 console.log(`\n${passed} test lolos`);

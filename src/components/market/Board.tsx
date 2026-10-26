@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { fmtPrice, fmtUsd, timeAgo } from "@/lib/market/format";
+import { usePolling } from "./usePolling";
 
 export interface BoardRow {
   s: string;
@@ -19,16 +20,21 @@ export interface BoardRow {
 }
 
 export interface BoardMeta {
-  updated: number;
+  updated: number | null;
   symbols: number;
   scanned: number;
+  scannedWindowSec?: number;
   scans: number;
   errs: number;
   whaleMajorityLong: number;
   pumpThreshold: number;
   cooldownUntil: number | null;
-  /** Timestamp snapshot scanner terbaru (detik) — dasar status LIVE/STALE. */
+  /** Timestamp snapshot scanner terbaru (detik). */
   newestTs: number | null;
+  /** Median timestamp baris tampil — ukuran kesegaran board yang lebih jujur. */
+  medianTs?: number | null;
+  fresh15?: number;
+  fresh60?: number;
 }
 
 interface Tape {
@@ -42,8 +48,8 @@ interface Tape {
     src: "ws" | "rest" | "off";
   };
   flow30: { buy: number; sell: number; net: number; count: number };
-  prints: { symbol: string; t: number; side: "buy" | "sell"; usd: number; price: number }[];
-  liqs: { symbol: string; t: number; side: "long" | "short"; usd: number; price: number }[];
+  prints: { symbol: string; t: number; side: "buy" | "sell"; usd: number | null; price: number }[];
+  liqs: { symbol: string; t: number; side: "long" | "short"; usd: number | null; price: number }[];
 }
 
 const SRC_LABEL: Record<string, string> = {
@@ -98,42 +104,41 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
   const [loadState, setLoadState] = useState<"loading" | "ok" | "error">("loading");
   const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
+  usePolling(
+    async (signal) => {
       try {
-        const r = await fetch("/api/board", { cache: "no-store" });
+        const r = await fetch("/api/board", { cache: "no-store", signal });
         if (!r.ok) throw new Error(`board ${r.status}`);
         const d = await r.json();
-        if (!alive) return;
+        if (signal.aborted) return;
         setRows(d.rows || []);
         setMeta(d.meta || null);
         setUpdated(Date.now());
         setLoadState("ok");
       } catch {
-        if (alive) setLoadState((prev) => (prev === "ok" ? prev : "error"));
+        if (!signal.aborted) {
+          setLoadState((prev) => (prev === "ok" ? prev : "error"));
+        }
       }
-    };
-    const loadTape = async () => {
+    },
+    15_000,
+    [reloadKey]
+  );
+
+  usePolling(
+    async (signal) => {
       try {
-        const r = await fetch("/api/tape", { cache: "no-store" });
+        const r = await fetch("/api/tape", { cache: "no-store", signal });
+        if (!r.ok) return;
         const d = (await r.json()) as Tape;
-        if (!alive) return;
-        setTape(d);
+        if (!signal.aborted) setTape(d);
       } catch {
-        /* ignore */
+        /* tape gagal sesaat tidak boleh mengosongkan board */
       }
-    };
-    load();
-    loadTape();
-    const t = setInterval(load, 15_000);
-    const tt = setInterval(loadTape, 10_000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-      clearInterval(tt);
-    };
-  }, [reloadKey]);
+    },
+    10_000,
+    [reloadKey]
+  );
 
   const view = useMemo(() => {
     const f = rows.filter((r) => r.s.toLowerCase().includes(q.trim().toLowerCase()));
@@ -142,24 +147,30 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
       wl: (a, b) => b.wl - a.wl,
       cr: (a, b) => b.cr - a.cr,
       ch: (a, b) => b.ch - a.ch,
-      oi: (a, b) => b.oi - a.oi,
+      // Sort OI harus notional USD; jumlah koin mentah tidak dapat
+      // dibandingkan lintas token dengan harga yang sangat berbeda.
+      oi: (a, b) => b.oi * b.p - a.oi * a.p,
       s: (a, b) => a.s.localeCompare(b.s),
     };
     return [...f].sort(cmp[sort]).slice(0, 60);
   }, [rows, q, sort]);
 
-  // Kesegaran diukur dari timestamp snapshot scanner (bukan waktu unduh
-  // browser): snapshot >15 menit tidak boleh lagi berlabel LIVE.
-  const dataAgeSec =
-    meta?.newestTs != null ? Math.max(0, Math.floor(Date.now() / 1000) - meta.newestTs) : null;
+  // Kesegaran board tidak boleh ditentukan satu snapshot paling baru.
+  // Status aktif mensyaratkan scan terbaru <=5 menit dan median baris
+  // tampil <=30 menit; label selalu menyebutkan umur median tersebut.
+  const nowSec = Math.floor(Date.now() / 1000);
+  const newestAgeSec =
+    meta?.newestTs != null ? Math.max(0, nowSec - meta.newestTs) : null;
+  const medianTs = meta?.medianTs ?? meta?.newestTs ?? null;
+  const medianAgeSec = medianTs != null ? Math.max(0, nowSec - medianTs) : null;
   const freshness =
-    dataAgeSec == null
+    newestAgeSec == null || medianAgeSec == null || medianTs == null
       ? { label: "Memanaskan scanner…", dot: "bg-[#5A625A]", pulse: false }
-      : dataAgeSec <= 300
-        ? { label: "LIVE", dot: "bg-[#96E75B]", pulse: true }
-        : dataAgeSec <= 900
-          ? { label: `TERLAMBAT · data ${timeAgo(meta!.newestTs!)}`, dot: "bg-[#E0A23A]", pulse: false }
-          : { label: `STALE · data ${timeAgo(meta!.newestTs!)}`, dot: "bg-[#F2555A]", pulse: false };
+      : newestAgeSec <= 300 && medianAgeSec <= 1800
+        ? { label: `AKTIF · median ${timeAgo(medianTs)}`, dot: "bg-[#96E75B]", pulse: true }
+        : newestAgeSec <= 900
+          ? { label: `TERLAMBAT · median ${timeAgo(medianTs)}`, dot: "bg-[#E0A23A]", pulse: false }
+          : { label: `STALE · median ${timeAgo(medianTs)}`, dot: "bg-[#F2555A]", pulse: false };
 
   return (
     <div className="space-y-4">
@@ -174,8 +185,8 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
       {/* meta strip */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         {[
-          { label: "TOKEN TERSCAN", val: meta ? `${meta.scanned}/${meta.symbols}` : "…", sub: "USDT perpetual" },
-          { label: "TOTAL SCAN", val: meta ? meta.scans.toLocaleString("id-ID") : "…", sub: "sejak scanner jalan" },
+          { label: "TOKEN TERSCAN", val: meta ? `${meta.scanned}/${meta.symbols}` : "…", sub: "snapshot ≤60 mnt · USDT perpetual" },
+          { label: "TOTAL SCAN", val: meta ? meta.scans.toLocaleString("id-ID") : "…", sub: "instance ini sejak jalan" },
           tape
             ? {
                 label: "WHALE TAPE 30M",
@@ -183,8 +194,8 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
                 sub: `${SRC_LABEL[tape.ws.src] ?? "…"} · ${tape.flow30.count} cetakan`,
               }
             : { label: "WHALE TAPE 30M", val: "…", sub: "websocket Binance" },
-          { label: "WHALE MAJORITAS LONG", val: meta ? `${meta.whaleMajorityLong}` : "…", sub: `dari ${meta?.scanned ?? 0} token` },
-          { label: "DATA TERBARU", val: meta?.newestTs ? timeAgo(meta.newestTs).replace(" lalu", "") : "…", sub: updated ? `snapshot scanner · dicek ${timeAgo(Math.floor(updated / 1000)).replace(" lalu", "")}` : "snapshot scanner" },
+          { label: "WHALE MAJORITAS LONG", val: meta ? `${meta.whaleMajorityLong}` : "…", sub: `dari ${rows.length} token tampil` },
+          { label: "DATA TERBARU", val: meta?.newestTs ? timeAgo(meta.newestTs).replace(" lalu", "") : "…", sub: medianTs ? `median baris ${timeAgo(medianTs)} · dicek ${updated ? timeAgo(Math.floor(updated / 1000)).replace(" lalu", "") : "…"}` : "snapshot scanner" },
         ].map((c) => (
           <div key={c.label} className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-3">
             <div className="text-[10px] tracking-[0.14em] text-[#8A928A]">{c.label}</div>
@@ -226,7 +237,7 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
                   : "border-[#2A302A] text-[#8A928A] hover:text-[#C9CEC6]"
               }`}
             >
-              {k === "gap" ? "GAP" : k === "wl" ? "WHALE" : k === "cr" ? "CROWD" : k === "ch" ? "24J" : "OI"}
+              {k === "gap" ? "GAP" : k === "wl" ? "WHALE" : k === "cr" ? "CROWD" : k === "ch" ? "24J" : "OI $"}
             </button>
           ))}
         </div>
@@ -298,6 +309,9 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
                     >
                       {r.s}
                     </button>
+                    <div className="mt-0.5 block text-[10px] font-normal text-[#7E887E] lg:hidden">
+                      scan {timeAgo(r.ts)}
+                    </div>
                   </td>
                   <td className="py-2.5 px-3 text-right tabular-nums text-[#C9CEC6]">{fmtPrice(r.p)}</td>
                   <td className={`py-2.5 px-3 text-right tabular-nums ${r.ch >= 0 ? "text-[#96E75B]" : "text-[#F2555A]"}`}>

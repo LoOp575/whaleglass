@@ -7,6 +7,7 @@ export interface PaymentState {
   mode: "sol" | "demo";
   configured: boolean;
   adminConfigured?: boolean;
+  demoTools?: boolean;
   plans: PlanDef[];
 }
 

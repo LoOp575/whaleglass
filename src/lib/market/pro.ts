@@ -259,6 +259,41 @@ export function resolvePlans(): PlanDef[] {
   });
 }
 
+/**
+ * Alat demo yang dapat mengubah feed publik (alert contoh) hanya boleh hidup
+ * pada deployment demo non-Vercel. Menyembunyikan tombol di UI tidak cukup:
+ * endpoint server harus mengambil keputusan yang sama.
+ */
+export function demoToolsAllowed(): boolean {
+  return paymentMode() === "demo" && !process.env.VERCEL;
+}
+
+// ---- Cron eksternal ----
+
+function cronSecret(): string | null {
+  const secret = envVal("WG_CRON_SECRET");
+  return secret && secret.length >= 16 ? secret : null;
+}
+
+export function cronSecretConfigured(): boolean {
+  return cronSecret() !== null;
+}
+
+/**
+ * Bila WG_CRON_SECRET belum dipasang, perilaku lama dipertahankan agar
+ * deployment yang ada tidak mendadak berhenti. Begitu secret dipasang di
+ * server, hanya pemanggil dengan header yang benar yang dapat memicu cron.
+ */
+export function verifyCronSecret(input: string | null | undefined): boolean {
+  const secret = cronSecret();
+  if (!secret) return true;
+  if (!input || input.length === 0 || input.length > 256) return false;
+  const candidate = input.startsWith("Bearer ") ? input.slice(7) : input;
+  const a = createHash("sha256").update(candidate).digest();
+  const b = createHash("sha256").update(secret).digest();
+  return timingSafeEqual(a, b);
+}
+
 /** Info pembayaran untuk klien (via /api/pro/me). */
 export function paymentInfo() {
   const mode = paymentMode();
@@ -266,6 +301,7 @@ export function paymentInfo() {
     mode,
     configured: !!proSecret() && (mode === "demo" || !!solAddress()),
     adminConfigured: adminConfigured(),
+    demoTools: demoToolsAllowed(),
     plans: resolvePlans(),
   };
 }

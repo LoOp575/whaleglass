@@ -7,6 +7,12 @@ import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 
 export const dynamic = "force-dynamic";
 
+function roundGuestUsd(value: number): number {
+  const abs = Math.abs(value);
+  const bucket = abs < 10_000 ? 1_000 : abs < 100_000 ? 5_000 : abs < 1_000_000 ? 25_000 : 100_000;
+  return Math.round(value / bucket) * bucket;
+}
+
 /**
  * Whale tape real-time (WebSocket Binance): cetakan besar per koin watchlist,
  * likuidasi terbaru, dan flow beli/jual 30 menit. Tidak terpengaruh rate-limit REST.
@@ -32,8 +38,19 @@ export async function GET() {
     isPro = false;
   }
   if (isPro) return NextResponse.json(snap);
+  const guestBuy = roundGuestUsd(snap.flow30.buy);
+  const guestSell = roundGuestUsd(snap.flow30.sell);
   return NextResponse.json({
     ...snap,
+    // Agregat tetap berguna untuk arah Tape di Board, tetapi tamu tidak
+    // menerima nominal presisi yang dapat dipakai merekonstruksi item Pro.
+    flow30: {
+      buy: guestBuy,
+      sell: guestSell,
+      net: guestBuy - guestSell,
+      count: snap.flow30.count,
+      rounded: true,
+    },
     prints: snap.prints.map((p) => ({ ...p, usd: null, usdLocked: true })),
     liqs: snap.liqs.map((l) => ({ ...l, usd: null, usdLocked: true })),
   });

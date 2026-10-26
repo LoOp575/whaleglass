@@ -14,10 +14,28 @@ const g = globalThis as unknown as {
   __wg_lastReq?: number;
   __wg_queue?: Promise<unknown>;
   __wg_bannedUntil?: number;
+  __wg_inFlight?: Map<string, Promise<unknown>>;
 };
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+/**
+ * Gabungkan panggilan identik yang sedang berjalan. Dedupe harus terjadi
+ * sebelum antrean serial: bila menunggu di dalam queued(), panggilan kedua
+ * baru mulai setelah panggilan pertama selesai dan tetap fetch ulang.
+ */
+function dedupeInFlight<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const flights = (g.__wg_inFlight ??= new Map<string, Promise<unknown>>());
+  const existing = flights.get(key);
+  if (existing) return existing as Promise<T>;
+
+  const task = (async () => fn())();
+  flights.set(key, task as Promise<unknown>);
+  return task.finally(() => {
+    if (flights.get(key) === task) flights.delete(key);
+  }) as Promise<T>;
 }
 
 async function queued<T>(fn: () => Promise<T>, ignoreBan = false): Promise<T> {
@@ -73,12 +91,13 @@ export async function probeBinance(): Promise<boolean> {
 
 function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
   const hit = memo.get(key);
-  const now = Date.now();
-  if (hit && now - hit.t < ttlMs) return Promise.resolve(hit.data as T);
-  return paced(fn).then((data) => {
-    memo.set(key, { t: now, data });
-    return data;
-  });
+  if (hit && Date.now() - hit.t < ttlMs) return Promise.resolve(hit.data as T);
+  return dedupeInFlight(`cached:${key}`, () =>
+    paced(fn).then((data) => {
+      memo.set(key, { t: Date.now(), data });
+      return data;
+    })
+  );
 }
 
 async function fapi<T>(path: string, tries = 2): Promise<T> {
@@ -181,14 +200,25 @@ async function vaultDay(symbol: string, interval: string, date: string): Promise
  * (T-2/T-3 daily files) when the REST IP pool is rate-limited.
  * Returns {klines, stale} — stale=true means vault data (no today).
  */
-export async function getKlines(
+export function getKlines(
   symbol: string,
   interval = "15m",
   limit = 96
 ): Promise<{ klines: Kline[]; stale: boolean }> {
   const key = `kl:${symbol}:${interval}:${limit}`;
   const hit = memo.get(key);
-  if (hit && Date.now() - hit.t < 60_000) return hit.data as { klines: Kline[]; stale: boolean };
+  if (hit && Date.now() - hit.t < 60_000) {
+    return Promise.resolve(hit.data as { klines: Kline[]; stale: boolean });
+  }
+  return dedupeInFlight(key, () => loadKlines(symbol, interval, limit, key));
+}
+
+async function loadKlines(
+  symbol: string,
+  interval: string,
+  limit: number,
+  key: string
+): Promise<{ klines: Kline[]; stale: boolean }> {
   try {
     const klines = await paced(() =>
       fapi<(string | number)[][]>(
@@ -232,7 +262,7 @@ export async function getKlines(
  * REST /fapi/v1/klines?startTime=... — tanpa vault fallback (vault harian
  * tidak presisi untuk window 24 jam; kalau gagal, penelepon yang menangani).
  */
-export async function getKlinesFrom(
+export function getKlinesFrom(
   symbol: string,
   interval: string,
   startTimeSec: number,
@@ -240,7 +270,17 @@ export async function getKlinesFrom(
 ): Promise<Kline[]> {
   const key = `klf:${symbol}:${interval}:${startTimeSec}:${limit}`;
   const hit = memo.get(key);
-  if (hit && Date.now() - hit.t < 60_000) return hit.data as Kline[];
+  if (hit && Date.now() - hit.t < 60_000) return Promise.resolve(hit.data as Kline[]);
+  return dedupeInFlight(key, () => loadKlinesFrom(symbol, interval, startTimeSec, limit, key));
+}
+
+async function loadKlinesFrom(
+  symbol: string,
+  interval: string,
+  startTimeSec: number,
+  limit: number,
+  key: string
+): Promise<Kline[]> {
   const klines = await paced(() =>
     fapi<(string | number)[][]>(
       `/fapi/v1/klines?symbol=${symbol}&interval=${interval}&startTime=${startTimeSec * 1000}&limit=${limit}`
@@ -303,10 +343,12 @@ const BULK_TTL_MS = 20_000;
  * global ±20 dtk sehingga banyak request halaman berbagi ≤3 fetch/menit.
  * Gagal (mis. ban) → cache lama tetap disajikan; map kosong = tidak ada data.
  */
-export async function getTickersBulk(): Promise<Map<string, BulkTicker>> {
+export function getTickersBulk(): Promise<Map<string, BulkTicker>> {
   const c = (gBulk.__wg_bulk ??= { at: 0, data: new Map() });
-  if (c.data.size && Date.now() - c.at < BULK_TTL_MS) return c.data;
-  try {
+  if (c.data.size && Date.now() - c.at < BULK_TTL_MS) return Promise.resolve(c.data);
+  return dedupeInFlight("tickers-bulk", async () => {
+    if (c.data.size && Date.now() - c.at < BULK_TTL_MS) return c.data;
+    try {
     const raw = await paced(() =>
       fapi<Record<string, string>[]>("/fapi/v1/ticker/24hr")
     );
@@ -325,10 +367,11 @@ export async function getTickersBulk(): Promise<Map<string, BulkTicker>> {
       c.data = data;
       c.at = Date.now();
     }
-  } catch {
-    /* ban / jaringan — pemanggil memakai cache lama (bisa kosong) */
-  }
-  return c.data;
+    } catch {
+      /* ban / jaringan — pemanggil memakai cache lama (bisa kosong) */
+    }
+    return c.data;
+  });
 }
 
 /** Timestamp (ms) snapshot bulk terakhir — penanda "snapshot baru" bagi heat map. */
@@ -443,11 +486,14 @@ const gMeta = globalThis as unknown as { __wg_exmeta?: ExchangeMeta };
 /** exchangeInfo (cached 6h + last-known-good): simbol aktif + tanggal onboard per simbol.
  * Sengaja DI LUAR antrean paced & gerbang ban — 1 panggilan per 6 jam, payload besar
  * (±2–3 MB), dan kegagalan tak boleh melumpuhkan boot simbol / gate kualitas. */
-export async function getExchangeMeta(): Promise<ExchangeMeta> {
+export function getExchangeMeta(): Promise<ExchangeMeta> {
   const hit = memo.get("exmeta");
-  const now = Date.now();
-  if (hit && now - hit.t < 6 * 3600_000) return hit.data as ExchangeMeta;
-  try {
+  if (hit && Date.now() - hit.t < 6 * 3600_000) {
+    return Promise.resolve(hit.data as ExchangeMeta);
+  }
+  return dedupeInFlight("exchange-meta", async () => {
+    const now = Date.now();
+    try {
     const res = await fetch(FAPI + "/fapi/v1/exchangeInfo", {
       headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
       signal: AbortSignal.timeout(25_000),
@@ -470,11 +516,12 @@ export async function getExchangeMeta(): Promise<ExchangeMeta> {
       gMeta.__wg_exmeta = meta;
     }
     return meta;
-  } catch {
-    // ban / jaringan → last-known-good (atau kosong saat proses baru)
-    if (gMeta.__wg_exmeta) return gMeta.__wg_exmeta;
-    throw new Error("exchangeInfo unavailable (no last-known-good)");
-  }
+    } catch {
+      // ban / jaringan → last-known-good (atau kosong saat proses baru)
+      if (gMeta.__wg_exmeta) return gMeta.__wg_exmeta;
+      throw new Error("exchangeInfo unavailable (no last-known-good)");
+    }
+  });
 }
 
 /** All trading USDT perpetuals (cached 6h). */
@@ -501,7 +548,7 @@ export interface AggTrade {
  * Bypass gerbang ban global: endpoint market-data ini sering tetap hidup
  * walau /futures/data dibanned; kalau benar-benar 418, pemanggil yang backoff. */
 export function getAggTrades(symbol: string, limit = 500): Promise<AggTrade[]> {
-  return queued(() =>
+  return dedupeInFlight(`agg:${symbol}:${limit}`, () => queued(() =>
     fapi<{ a: number; p: string; q: string; m: boolean; T: number }[]>(
       `/fapi/v1/aggTrades?symbol=${symbol}&limit=${limit}`
     ).then((rows) =>
@@ -513,5 +560,5 @@ export function getAggTrades(symbol: string, limit = 500): Promise<AggTrade[]> {
         t: Number(r.T),
       }))
     ), true
-  );
+  ));
 }

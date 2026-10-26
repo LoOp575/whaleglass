@@ -167,6 +167,22 @@ export function pushPump(sig: PumpSig, opts?: { force?: boolean }) {
   return true;
 }
 
+/** Cabut sinyal memory yang ternyata kalah balapan/gagal dipersist. */
+export function removePump(sig: PumpSig): boolean {
+  const st = store();
+  const idx = st.pump.findIndex(
+    (p) =>
+      p === sig ||
+      (p.symbol === sig.symbol &&
+        p.source === sig.source &&
+        p.ts === sig.ts &&
+        p.price === sig.price)
+  );
+  if (idx < 0) return false;
+  st.pump.splice(idx, 1);
+  return true;
+}
+
 export function pushEvent(e: TrackEvt) {
   const st = store();
   st.events.unshift(e);

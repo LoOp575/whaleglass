@@ -8,7 +8,7 @@
     "start": "NODE_ENV=production node .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit --skipLibCheck -p tsconfig.app.json",
-    "test:unit": "npx --yes tsx scripts/test_pro.ts && npx --yes tsx scripts/test_pumprate.ts && npx --yes tsx scripts/test_formulas.ts",
+    "test:unit": "npx --yes tsx scripts/test_pro.ts && npx --yes tsx scripts/test_pumprate.ts && npx --yes tsx scripts/test_formulas.ts && npx --yes tsx scripts/test_scanner_lease.ts && npx --yes tsx scripts/test_binance_dedupe.ts && npx --yes tsx scripts/test_receipt.ts",
     "test": "npm run test:unit",
     "postinstall": "prisma generate",
     "db:push": "prisma db push --accept-data-loss",

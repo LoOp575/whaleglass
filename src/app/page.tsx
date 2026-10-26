@@ -145,7 +145,7 @@ export default function Home() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
-            <AlertsBell onOpenToken={openToken} pro={pro.pro} onUnlockPro={() => setProOpen(true)} demoAllowed={pro.payment?.mode === "demo"} />
+            <AlertsBell onOpenToken={openToken} pro={pro.pro} onUnlockPro={() => setProOpen(true)} demoAllowed={pro.payment?.demoTools === true} />
             {pro.pro ? (
               <span className="flex items-center gap-1.5 rounded-full border border-[#96E75B]/40 bg-[#96E75B]/10 px-3 py-1.5 text-[11px] font-semibold text-[#96E75B]">
                 <span className="wg-live-dot">⚡</span> {pro.plan === "admin" ? "ADMIN" : "PRO"}

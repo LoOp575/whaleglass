@@ -20,6 +20,7 @@ import {
 import Receipt from "./Receipt";
 import { fmtPrice, fmtUsd, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
+import { usePolling } from "./usePolling";
 
 export interface AlertRow {
   id: string;
@@ -87,11 +88,16 @@ export default function AlertsBell({
   const [struk, setStruk] = useState<string | null>(null); // id alert dgn struk terbuka
   const maxTs = useRef(0);
   const primed = useRef(false);
+  const loadInFlight = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
+    if (loadInFlight.current) return;
+    loadInFlight.current = true;
     try {
-      const res = await fetch("/api/alerts", { cache: "no-store" });
+      const res = await fetch("/api/alerts", { cache: "no-store", signal });
+      if (!res.ok) return;
       const data = (await res.json()) as { rows: AlertRow[] };
+      if (signal?.aborted) return;
       setRows(data.rows ?? []);
       const top = data.rows?.[0]?.ts ?? 0;
       if (top > maxTs.current) {
@@ -109,19 +115,12 @@ export default function AlertsBell({
       primed.current = true;
     } catch {
       /* offline — coba lagi di tick berikutnya */
+    } finally {
+      loadInFlight.current = false;
     }
   }, []);
 
-  useEffect(() => {
-    // Jadwalkan sesudah commit agar fetch/hasilnya tidak memicu cascading
-    // render sinkron di badan effect.
-    const initial = window.setTimeout(load, 0);
-    const iv = setInterval(load, 15_000);
-    return () => {
-      window.clearTimeout(initial);
-      clearInterval(iv);
-    };
-  }, [load]);
+  usePolling((signal) => load(signal), 15_000, [load]);
 
   useEffect(() => {
     const hydrate = window.setTimeout(() => {
