@@ -339,7 +339,7 @@ export default function PumpGate({
                       <div className="mb-1.5 text-[10px] text-[#8A928A]">
                         💵 Money Flow saat lahir:{" "}
                         <b className={r.mfiBorn != null ? (r.mfiBorn >= 55 ? "text-[#96E75B]" : r.mfiBorn >= 45 ? "text-[#E7C75B]" : "text-[#F2555A]") : "text-[#5A625A]"}>
-                          {r.mfiBorn != null ? `${r.mfiBorn.toFixed(0)} (${r.mfiBorn >= 55 ? "KUAT" : r.mfiBorn >= 45 ? "NETRAL" : "LEMES"})` : "n/a"}
+                          {r.mfiBorn != null ? `${r.mfiBorn.toFixed(0)} (${r.mfiBorn >= 55 ? "TINGGI" : r.mfiBorn >= 45 ? "NETRAL" : "RENDAH"})` : "n/a"}
                         </b>
                         {" · "}sekarang: {r.mfi != null ? r.mfi.toFixed(0) : "n/a"} — pengamat, belum jadi hakim
                       </div>

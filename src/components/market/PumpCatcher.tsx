@@ -82,7 +82,7 @@ export default function PumpCatcher({
           <b className="text-[#E7C75B]">SURVIVED</b>. Begitu tereliminasi, koin langsung dapat tiket balik
           ke kolam scan (cooldown 60 menit) — pump lanjutan tetap tertangkap, tanpa blackout 48 jam.
           Kolom <b className="text-[#E7C75B]">💵 MFI</b> = arus duit 15 menit (Money Flow Index 14):
-          KUAT duit masuk, LEMES duit kabur — murni pengamat v2, belum jadi hakim; n/a = koin baru
+          Level MFI tinggi/netral/rendah — murni pengamat v2, bukan sinyal atau hakim; n/a = koin baru
           belum cukup data. Sinyal <b>baru (&lt;24 jam)</b> diberi badge PRO:
           di sistem aslinya, sinyal real-time berbayar, sinyal lama gratis.
         </p>
@@ -225,7 +225,7 @@ export default function PumpCatcher({
                       <div className="mb-1.5 text-[10px] text-[#8A928A]">
                         💵 Money Flow saat lahir:{" "}
                         <b className={r.mfiBorn != null ? (r.mfiBorn >= 55 ? "text-[#96E75B]" : r.mfiBorn >= 45 ? "text-[#E7C75B]" : "text-[#F2555A]") : "text-[#5A625A]"}>
-                          {r.mfiBorn != null ? `${r.mfiBorn.toFixed(0)} (${r.mfiBorn >= 55 ? "KUAT" : r.mfiBorn >= 45 ? "NETRAL" : "LEMES"})` : "n/a"}
+                          {r.mfiBorn != null ? `${r.mfiBorn.toFixed(0)} (${r.mfiBorn >= 55 ? "TINGGI" : r.mfiBorn >= 45 ? "NETRAL" : "RENDAH"})` : "n/a"}
                         </b>
                         {" · "}sekarang: {r.mfi != null ? r.mfi.toFixed(0) : "n/a"} — pengamat, belum jadi hakim
                       </div>

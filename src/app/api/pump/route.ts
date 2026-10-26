@@ -117,16 +117,31 @@ export async function GET(req: Request) {
   // 2) SAAT LAHIR: satu query mfi_shadow fase "born" dlm window 48j → dipetakan
   //    per simbol|lintasan, dipilih event dgn ts terdekat ke ts sinyal (±30 mnt).
   const bornMfi = new Map<string, { ts: number; v: number | null }[]>();
+  const bornBySignal = new Map<string, number | null>();
   try {
     const evs = await db.trackEvent.findMany({
-      where: { name: "mfi_shadow", ts: { gte: since - 600 } },
+      where: {
+        name: "mfi_shadow",
+        ts: { gte: since - 600 },
+        meta: { contains: '"p":"born"' },
+      },
+      orderBy: { ts: "desc" },
       select: { meta: true, ts: true },
-      take: 500,
+      take: 2000,
     });
     for (const e of evs) {
       try {
-        const m = JSON.parse(e.meta) as { p?: string; symbol?: string; source?: string; mfi?: number | null };
+        const m = JSON.parse(e.meta) as {
+          p?: string;
+          symbol?: string;
+          source?: string;
+          mfi?: number | null;
+          signalId?: string;
+        };
         if (m.p !== "born" || !m.symbol) continue;
+        if (m.signalId && !bornBySignal.has(m.signalId)) {
+          bornBySignal.set(m.signalId, m.mfi ?? null);
+        }
         const k = `${m.symbol}|${m.source ?? "catcher"}`;
         (bornMfi.get(k) ?? bornMfi.set(k, []).get(k)!).push({ ts: e.ts, v: m.mfi ?? null });
       } catch { /* meta rusak — lewati */ }
@@ -134,6 +149,10 @@ export async function GET(req: Request) {
   } catch { /* DB isap — born n/a semua, feed tetap hidup */ }
   for (const r of rows) {
     r.mfi = mfiDisplay(r.symbol);
+    if (r.id && bornBySignal.has(r.id)) {
+      r.mfiBorn = bornBySignal.get(r.id) ?? null;
+      continue;
+    }
     const arr = bornMfi.get(`${r.symbol}|${source}`);
     if (!arr || arr.length === 0) { r.mfiBorn = null; continue; }
     // event born terdekat ke ts sinyal (toleransi ±30 mnt — born terlog sesaat

@@ -4,7 +4,7 @@
  * Receipt — "setiap alert punya struk" 🧾
  * Sparkline harga sejak momen alert (rekonstruksi kline 5m via /api/receipt):
  * garis emas = harga alert, area = pergerakan sesudahnya, label puncak,
- * badge WIN/MISS berdasar ambang arah sinyal (pump +5%, whale +3%).
+ * badge target tersentuh/belum berdasar ambang arah sinyal (pump 5%, alert 3%).
  * Sumbu-X = window observasi penuh 24 jam → struk running terlihat
  * "berjalan" sebagian; resolved memenuhi lebar.
  */
@@ -50,13 +50,18 @@ export default function Receipt({
   side?: string;
   heightPx?: number;
 }) {
-  const [data, setData] = useState<ReceiptData | null>(null);
-  const [state, setState] = useState<"loading" | "ok" | "unavail">("loading");
+  const [result, setResult] = useState<{
+    key: string;
+    state: "ok" | "unavail";
+    data: ReceiptData | null;
+  } | null>(null);
   const [nonce, setNonce] = useState(0);
+  const requestKey = `${kind}|${id ?? ""}|${symbol}|${price}|${ts}|${side ?? ""}|${nonce}`;
+  const state = result?.key === requestKey ? result.state : "loading";
+  const data = result?.key === requestKey ? result.data : null;
 
   useEffect(() => {
     let alive = true;
-    setState("loading");
     const qs =
       id && !id.startsWith("demo")
         ? `kind=${kind}&id=${encodeURIComponent(id)}`
@@ -66,15 +71,18 @@ export default function Receipt({
       .then((d) => {
         if (!alive) return;
         if (d?.ok && d?.receipt?.series?.length) {
-          setData(d.receipt as ReceiptData);
-          setState("ok");
-        } else setState("unavail");
+          setResult({ key: requestKey, state: "ok", data: d.receipt as ReceiptData });
+        } else {
+          setResult({ key: requestKey, state: "unavail", data: null });
+        }
       })
-      .catch(() => alive && setState("unavail"));
+      .catch(() => {
+        if (alive) setResult({ key: requestKey, state: "unavail", data: null });
+      });
     return () => {
       alive = false;
     };
-  }, [kind, id, symbol, price, ts, side, nonce]);
+  }, [kind, id, symbol, price, ts, side, requestKey]);
 
   if (state === "loading") {
     return (
@@ -139,7 +147,7 @@ export default function Receipt({
             data.win ? "bg-[#96E75B]/15 text-[#96E75B]" : "bg-[#F2555A]/10 text-[#F2555A]"
           }`}
         >
-          {data.win ? `WIN +${data.threshold}% tersentuh${data.winHours != null ? ` dalam ${data.winHours}j` : ""}` : `MISS · puncak searah ${dirPct >= 0 ? "+" : ""}${dirPct.toFixed(1)}% (butuh ${data.side === "short" ? "-" : "+"}${data.threshold}%)`}
+          {data.win ? `TARGET ${data.side === "short" ? "-" : "+"}${data.threshold}% tersentuh${data.winHours != null ? ` dalam ${data.winHours}j` : ""}` : `BELUM TARGET · puncak searah ${dirPct >= 0 ? "+" : ""}${dirPct.toFixed(1)}% (butuh ${data.side === "short" ? "-" : "+"}${data.threshold}%)`}
         </span>
       </div>
 

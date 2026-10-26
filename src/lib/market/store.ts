@@ -105,12 +105,34 @@ const HIST_MAX = 400;
 
 export function pushSnap(s: Snap) {
   const st = store();
-  st.snaps.set(s.symbol, s);
+  const current = st.snaps.get(s.symbol);
+  if (!current || s.ts >= current.ts) st.snaps.set(s.symbol, s);
   const h = st.hist.get(s.symbol) ?? [];
-  h.push(s);
+  const existingIdx = h.findIndex((x) => x.ts === s.ts);
+  if (existingIdx >= 0) h[existingIdx] = s;
+  else h.push(s);
+  h.sort((a, b) => a.ts - b.ts);
   if (h.length > HIST_MAX) h.splice(0, h.length - HIST_MAX);
   st.hist.set(s.symbol, h);
   st.scans += 1;
+}
+
+/**
+ * Gabungkan snapshot historis dari DB ke memory tanpa menghitungnya sebagai
+ * scan baru. Dipakai instance dingin agar prev/z-score tidak mulai dari nol
+ * dan tidak bergantung pada instance serverless yang kebetulan menjawab.
+ */
+export function mergeSnapHistory(symbol: string, rows: Snap[]) {
+  if (!rows.length) return;
+  const st = store();
+  const byTs = new Map<number, Snap>();
+  for (const row of rows) if (row.symbol === symbol) byTs.set(row.ts, row);
+  for (const row of st.hist.get(symbol) ?? []) byTs.set(row.ts, row);
+  const merged = [...byTs.values()].sort((a, b) => a.ts - b.ts).slice(-HIST_MAX);
+  st.hist.set(symbol, merged);
+  const latest = merged[merged.length - 1];
+  const current = st.snaps.get(symbol);
+  if (latest && (!current || latest.ts > current.ts)) st.snaps.set(symbol, latest);
 }
 
 /** Snapshot closest to 24h ago (for the "24h ago" board column). */

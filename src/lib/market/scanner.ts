@@ -24,10 +24,11 @@ import {
 import { emitAlert, memCool } from "./alerts";
 import { GATE_MIN_AGE_DAYS, GATE_MIN_VOL24_USD, GATE_THRESHOLD_PCT, SEED } from "./constants";
 import { ensureWsFeed } from "./wsfeed";
-import { pushPump, pushSnap, store, type Snap } from "./store";
+import { mergeSnapHistory, pushPump, pushSnap, store, type Snap } from "./store";
 import { bornEpisode, canBorn, lifecycleStep } from "./episode";
 import { tgFlush, tgQueueBorn, tgQueueSurvived } from "./telegram";
-import { mfi15m, mfiShadowLog } from "./mfi";
+import { mfiShadowLog, moneyFlow15m } from "./mfi";
+import { analyzeTakerFlow } from "./flow";
 import { pumprateStep } from "./pumprate";
 import { after } from "next/server";
 
@@ -37,14 +38,113 @@ const g = globalThis as unknown as {
   __wg_scanner?: { started: boolean; timer?: NodeJS.Timeout };
   __wg_boot?: Promise<void>;
   __wg_ticks?: number;
+  __wg_scan_db?: {
+    lastBySymbol: Map<string, number>;
+    lastRefreshAt: number;
+    hydrated: Set<string>;
+    lastHeartbeatAt: number;
+    instanceId: string;
+  };
 };
+
+function scanDbState() {
+  return (g.__wg_scan_db ??= {
+    lastBySymbol: new Map(),
+    lastRefreshAt: 0,
+    hydrated: new Set(),
+    lastHeartbeatAt: 0,
+    instanceId: `${process.pid}-${Math.random().toString(36).slice(2, 9)}`,
+  });
+}
+
+/** Hidrasi riwayat satu simbol dari DB sekali per proses untuk prev/z-score. */
+async function hydrateSymbolHistory(symbol: string, beforeTs: number): Promise<void> {
+  const state = scanDbState();
+  if (state.hydrated.has(symbol)) return;
+  state.hydrated.add(symbol);
+  try {
+    const rows = await db.snapshot.findMany({
+      where: { symbol, ts: { lt: beforeTs } },
+      orderBy: { ts: "desc" },
+      take: 96,
+    });
+    mergeSnapHistory(
+      symbol,
+      rows.map((r) => ({
+        symbol: r.symbol,
+        price: r.price,
+        ch24: r.ch24,
+        wl: r.wl,
+        cr: r.cr,
+        gap: r.gap,
+        oi: r.oi,
+        oiChg: r.oiChg,
+        ts: r.ts,
+      }))
+    );
+  } catch {
+    state.hydrated.delete(symbol); // DB gagal sesaat: coba lagi pada kunjungan berikut
+    /* DB tak tersedia: scanner lokal tetap jalan, alert historis menunggu data */
+  }
+}
+
+/** Timestamp scan global terakhir per simbol agar cold instance tidak selalu mengulang seed. */
+async function refreshGlobalLastScans(): Promise<void> {
+  const state = scanDbState();
+  if (Date.now() - state.lastRefreshAt < 60_000) return;
+  state.lastRefreshAt = Date.now();
+  try {
+    const since = Math.floor(Date.now() / 1000) - 48 * 3600;
+    const rows = await db.snapshot.groupBy({
+      by: ["symbol"],
+      where: { ts: { gte: since } },
+      _max: { ts: true },
+    });
+    for (const r of rows) {
+      if (r._max.ts) state.lastBySymbol.set(r.symbol, r._max.ts);
+    }
+  } catch {
+    /* fallback ke urutan memory lokal */
+  }
+}
+
+async function writeScannerHeartbeat(scanned: number, batchSize: number): Promise<void> {
+  const state = scanDbState();
+  if (Date.now() - state.lastHeartbeatAt < 60_000) return;
+  state.lastHeartbeatAt = Date.now();
+  const st = store();
+  try {
+    await db.trackEvent.create({
+      data: {
+        name: "scanner_heartbeat",
+        meta: JSON.stringify({
+          instance: state.instanceId,
+          scanned,
+          batchSize,
+          symbols: st.symbols.length,
+          localScans: st.scans,
+          errs: st.errs,
+          serverless: SERVERLESS,
+        }),
+        path: "/scanner",
+        ts: Math.floor(Date.now() / 1000),
+      },
+    });
+  } catch {
+    /* snapshot DB tetap menjadi bukti heartbeat utama */
+  }
+}
 
 async function evalAlerts(snap: Snap) {
   const st = store();
-  const h = st.hist.get(snap.symbol);
-  if (h && h.length >= 2) {
-    const prev = h[h.length - 2];
-    if (prev && prev.ts !== snap.ts) {
+  const h = [...(st.hist.get(snap.symbol) ?? [])].sort((a, b) => a.ts - b.ts);
+  const bucketTs = Math.floor(snap.ts / 300) * 300;
+  if (h.length >= 2) {
+    const prev = h.filter((x) => x.ts < snap.ts).at(-1);
+    // Perbandingan antar-snapshot hanya bermakna bila snapshot sebelumnya
+    // cukup dekat. Gap berjam-jam (scanner mati/cold start) tidak boleh
+    // disajikan sebagai flip/move "baru".
+    if (prev && snap.ts - prev.ts <= 3600) {
       const flip = prev.wl < 50 && snap.wl >= 50;
       const flipS = prev.wl >= 50 && snap.wl < 50;
       if ((flip || flipS) && memCool(`${snap.symbol}:flip`)) {
@@ -60,7 +160,7 @@ async function evalAlerts(snap: Snap) {
               ? `Whale berbalik LONG — ${snap.wl}% posisi long (sebelumnya ${prev.wl}%)`
               : `Whale berbalik SHORT — hanya ${snap.wl}% long (sebelumnya ${prev.wl}%)`,
           },
-          `${snap.symbol}:${flip ? "whale_flip_long" : "whale_flip_short"}:${snap.ts}`
+          `${snap.symbol}:${flip ? "whale_flip_long" : "whale_flip_short"}:${bucketTs}`
         );
       }
       const d = Math.round((snap.wl - prev.wl) * 10) / 10;
@@ -78,7 +178,7 @@ async function evalAlerts(snap: Snap) {
               ? `Whale tambah long tajam +${d.toFixed(1)} poin → ${snap.wl}% long${snap.oiChg > 0 ? " · OI ikut naik" : ""}`
               : `Whale pangkas long tajam ${d.toFixed(1)} poin → ${snap.wl}% long`,
           },
-          `${snap.symbol}:${add ? "whale_add" : "whale_cut"}:${snap.ts}`
+          `${snap.symbol}:${add ? "whale_add" : "whale_cut"}:${bucketTs}`
         );
       }
     }
@@ -86,7 +186,9 @@ async function evalAlerts(snap: Snap) {
 
   // Z-score per koin: posisi whale TIDAK LAZIM dibanding kebiasaan koin ini
   // sendiri (wl 65% mungkin normal utk BTC tapi ekstrem utk koin stabil).
-  const zs = (st.hist.get(snap.symbol) ?? []).filter((x) => x.ts !== snap.ts).slice(-96);
+  const zs = h
+    .filter((x) => x.ts < snap.ts && x.ts >= snap.ts - 48 * 3600)
+    .slice(-96);
   if (zs.length >= 12) {
     const vals = zs.map((x) => x.wl);
     const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
@@ -105,37 +207,37 @@ async function evalAlerts(snap: Snap) {
             ts: snap.ts,
             text: `Posisi whale ekstrem ${ext ? "LONG" : "SHORT"} — ${snap.wl}% long (z=${z >= 0 ? "+" : ""}${z.toFixed(1)} vs kebiasaan koin ini, normal ${mean.toFixed(0)}%)`,
           },
-          `${snap.symbol}:${ext ? "whale_extreme_long" : "whale_extreme_short"}:${snap.ts}`
+          `${snap.symbol}:${ext ? "whale_extreme_long" : "whale_extreme_short"}:${bucketTs}`
         );
       }
     }
   }
 
-  // Whale entry: outlier taker-delta pada candle 15m TERAKHIR yang sudah tutup.
-  // Sama seperti deriveEntries (PoC stand-in untuk klasifikasi proprietary PumpGlass).
+  // Net taker flow: outlier delta taker pada candle 15m terakhir yang
+  // sudah tutup. Ini tekanan beli/jual agregat, bukan bukti satu wallet.
   try {
     const { klines, stale } = await getKlines(snap.symbol, "15m", 96);
-    if (klines.length >= 12) {
-      const k = klines[klines.length - 2]; // elemen terakhir = candle berjalan
-      const now = Math.floor(Date.now() / 1000);
-      if (k && now - k.time < 2 * 3600) {
-        const delta = 2 * k.takerBuyBase - k.volume;
-        const dominance = Math.abs(delta) / Math.max(k.volume, 1e-9);
-        const usd = Math.abs(delta) * k.close;
-        const usds = klines
-          .map((x) => Math.abs(2 * x.takerBuyBase - x.volume) * x.close)
-          .sort((a, b) => a - b);
-        const med = usds[Math.floor(usds.length / 2)] || 1;
-        if (dominance >= 0.25 && usd >= med * 2.5 && usd >= 500_000) {
+    const now = Math.floor(Date.now() / 1000);
+    const closed = klines.filter((x) => x.time + 900 <= now);
+    if (closed.length >= 32) {
+      const k = closed[closed.length - 1];
+      const closeTs = k.time + 900;
+      if (k && now - closeTs < 2 * 3600) {
+        // Baseline murni candle SEBELUM target: candle berjalan dan candle
+        // target tidak ikut menentukan median pembandingnya sendiri.
+        const flow = analyzeTakerFlow(k, closed.slice(-97, -1));
+        if (flow.isOutlier && flow.usd >= 500_000) {
           await emitAlert(
             {
               symbol: snap.symbol,
               type: "whale_entry",
-              side: delta > 0 ? "long" : "short",
-              usd: Math.round(usd),
-              price: k.close,
-              ts: k.time,
-              text: `Whale entry ${delta > 0 ? "LONG" : "SHORT"} terdeteksi (delta taker 15 menit)`,
+              side: flow.side,
+              usd: Math.round(flow.usd),
+              // Harga/waktu yang benar-benar tersedia bagi user saat scanner
+              // mendeteksi candle tertutup, bukan open candle historis.
+              price: snap.price,
+              ts: snap.ts,
+              text: `Net taker flow ${flow.side === "long" ? "BELI" : "JUAL"} besar terdeteksi (delta candle 15 menit)`,
             },
             `${snap.symbol}:whale_entry:${k.time}`
           );
@@ -144,7 +246,10 @@ async function evalAlerts(snap: Snap) {
     }
     // PUMP RATE (lintasan ketiga): MFI<30 → 2 candle senyap → candle bakar
     // ≥+1.5% vol ≥2× MA20 — NOL request tambahan (numpang kline 15m di atas).
-    await pumprateStep(snap.symbol, klines, stale);
+    await pumprateStep(snap.symbol, klines, stale, {
+      detectedTs: snap.ts,
+      detectedPrice: snap.price,
+    });
   } catch {
     /* klines tak tersedia (mis. rate-limit) — lewati cek entry */
   }
@@ -256,10 +361,30 @@ async function scanSymbol(symbol: string): Promise<boolean> {
     ]);
     st.ticker.set(symbol, tk);
     if (!wr.length || !crr.length) return false;
-    const wl = wr[wr.length - 1].longPct;
-    const cr = crr[crr.length - 1].longPct;
-    const prevOi = st.snaps.get(symbol)?.oi ?? oi[0]?.oi ?? 0;
-    const oiNow = oi[oi.length - 1]?.oi ?? prevOi;
+    const wrLast = wr[wr.length - 1];
+    const crLast = crr[crr.length - 1];
+    const scanTs = Math.floor(Date.now() / 1000);
+    // Ratio 5m dan harga live tidak boleh diam-diam dicampur bila salah
+    // satunya basi atau kedua seri tidak sejajar waktunya.
+    if (
+      scanTs - wrLast.ts > 900 ||
+      scanTs - crLast.ts > 900 ||
+      Math.abs(wrLast.ts - crLast.ts) > 300
+    ) {
+      return false;
+    }
+    const wl = wrLast.longPct;
+    const cr = crLast.longPct;
+
+    // OI change selalu horizon dua titik 5m dari endpoint, bukan jarak
+    // kunjungan scanner yang berubah-ubah antar-instance.
+    const oiFirst = oi[0];
+    const oiLast = oi[oi.length - 1];
+    const oiNow = oiLast?.oi ?? 0;
+    const prevOi =
+      oiFirst && oiLast && oiLast.ts > oiFirst.ts && oiLast.ts - oiFirst.ts <= 600
+        ? oiFirst.oi
+        : 0;
     const oiChg = prevOi > 0 ? ((oiNow - prevOi) / prevOi) * 100 : 0;
     const snap: Snap = {
       symbol,
@@ -270,12 +395,15 @@ async function scanSymbol(symbol: string): Promise<boolean> {
       gap: Math.round(Math.abs(wl - cr) * 10) / 10,
       oi: oiNow,
       oiChg: Math.round(oiChg * 100) / 100,
-      ts: Math.floor(Date.now() / 1000),
+      ts: scanTs,
     };
+
+    await hydrateSymbolHistory(symbol, scanTs);
     pushSnap(snap);
 
-    // Alerts: whale flip / sharp move / whale entry (fire-and-forget)
-    evalAlerts(snap).catch(() => {});
+    // Di serverless, promise fire-and-forget dapat dibekukan setelah respon
+    // selesai. Evaluasi alert harus menjadi bagian dari tick yang di-await.
+    await evalAlerts(snap).catch(() => {});
 
     // Pump Catcher + Pump Gate: rise dari rolling 24h low per lintasan
     // (catcher 3% semua koin; gate 2% hanya koin lolos gate kualitas)
@@ -320,13 +448,16 @@ async function scanSymbol(symbol: string): Promise<boolean> {
                 // lahir di proses ini → hanya di sini kabar BORN diantrekan.
                 // Shadow MFI dihitung dulu (cache 60 dtk + pacing global) supaya
                 // nilai log & tag TG lahir dari momen yang sama.
-                const mfi = await mfi15m(symbol);
+                const flow = await moneyFlow15m(symbol);
+                const mfi = flow.mfi;
                 await mfiShadowLog("born", {
                   symbol,
                   source: tr.source,
                   alertPrice: sig.price,
                   price: tk.price,
                   mfi,
+                  cmf: flow.cmf,
+                  signalId: row.id,
                 });
                 tgQueueBorn({
                   symbol,
@@ -341,7 +472,7 @@ async function scanSymbol(symbol: string): Promise<boolean> {
               } else {
                 // instance lain sudah melahirkan episode utk (koin, sumber) ini —
                 // hapus sinyal duplikat yang barusan dibuat
-                db.pumpSignal.delete({ where: { id: row.id } }).catch(() => {});
+                await db.pumpSignal.delete({ where: { id: row.id } }).catch(() => {});
               }
             }
           }
@@ -384,13 +515,17 @@ export async function tickOnce(maxBatch = BATCH): Promise<boolean> {
   try {
     if (!st.symbols.length) await (g.__wg_boot ??= bootSymbols());
     await refreshHeat().catch(() => {}); // murah: 1 bulk request / ≥20 dtk, dibagi dengan route /api/pump
-    // rank: never-scanned first (seed order), then oldest scan
+    await refreshGlobalLastScans();
+    const globalLast = scanDbState().lastBySymbol;
+    // Rank memakai scan global DB, bukan hanya memory instance ini. Cold
+    // instance karena itu melanjutkan ronda dari simbol paling lama secara
+    // global, bukan selalu mengulang seed dari awal.
     const scored = st.symbols
       .map((s, i) => {
         const snap = st.snaps.get(s);
         const seedIdx = SEED.indexOf(s);
         const seedRank = seedIdx >= 0 ? seedIdx : SEED.length + i;
-        return { s, ts: snap?.ts ?? 0, seedRank };
+        return { s, ts: Math.max(snap?.ts ?? 0, globalLast.get(s) ?? 0), seedRank };
       })
       .sort((a, b) => a.ts - b.ts || a.seedRank - b.seedRank);
 
@@ -404,8 +539,8 @@ export async function tickOnce(maxBatch = BATCH): Promise<boolean> {
       for (const e of heat.hot) {
         if (hotSet.size >= hotSlots) break;
         if (!st.symbols.includes(e.s)) continue; // di luar watchlist (delist/double) — lewati
-        const snap = st.snaps.get(e.s);
-        if (snap && nowSec - snap.ts < 60) continue; // baru discan — jangan borong ulang
+        const lastScan = Math.max(st.snaps.get(e.s)?.ts ?? 0, globalLast.get(e.s) ?? 0);
+        if (lastScan && nowSec - lastScan < 60) continue; // baru discan instance mana pun
         hotSet.add(e.s);
       }
     }
@@ -426,9 +561,13 @@ export async function tickOnce(maxBatch = BATCH): Promise<boolean> {
       await new Promise((r) => setTimeout(r, 120));
     }
     if (results.length) {
-      db.snapshot
+      // Board global bergantung pada baris ini; jangan biarkan promise
+      // melayang melewati akhir function serverless.
+      await db.snapshot
         .createMany({ data: results.map((r) => ({ ...r })) })
         .catch(() => {});
+      for (const r of results) scanDbState().lastBySymbol.set(r.symbol, r.ts);
+      await writeScannerHeartbeat(results.length, batch.length);
     }
     if (SERVERLESS) {
       // serverless: tidak ada interval prune — sisipkan berkala di tick
@@ -469,19 +608,20 @@ export async function tickChain(maxTicks = 3, budgetMs = 35_000): Promise<number
 
 async function prune() {
   const now = Math.floor(Date.now() / 1000);
-  const cut = now - 48 * 3600;
-  const cut7d = now - 7 * 24 * 3600;
   try {
-    await db.snapshot.deleteMany({ where: { ts: { lt: cut } } });
-    // pump signal: retensi flat 7 hari (window track record) — unresolved
-    // tetap disimpan agar backfill struk sempat menghitungnya
-    await db.pumpSignal.deleteMany({ where: { ts: { lt: cut7d } } });
-    // episode: retensi 14 hari (window analisis shadow MFI + margin; struk
-    // milik PumpSignal jadi tidak terpengaruh)
-    await db.pumpEpisode.deleteMany({ where: { bornTs: { lt: now - 14 * 24 * 3600 } } });
-    // shadow MFI (TrackEvent): retensi 14 hari — cukup untuk analisis promosi v3
+    // Snapshot 7 hari memberi board 24 jam + bahan audit cakupan scanner.
+    await db.snapshot.deleteMany({ where: { ts: { lt: now - 7 * 24 * 3600 } } });
+    // Sinyal/episode/alert/shadow disimpan 90 hari. Window publik tetap 7
+    // hari, tetapi validasi rumus membutuhkan sampel lintas regime yang
+    // lebih panjang daripada satu minggu.
+    await db.pumpSignal.deleteMany({ where: { ts: { lt: now - 90 * 24 * 3600 } } });
+    await db.pumpEpisode.deleteMany({ where: { bornTs: { lt: now - 90 * 24 * 3600 } } });
+    await db.alert.deleteMany({ where: { ts: { lt: now - 90 * 24 * 3600 } } });
     await db.trackEvent.deleteMany({
-      where: { name: "mfi_shadow", ts: { lt: now - 14 * 24 * 3600 } },
+      where: { name: "mfi_shadow", ts: { lt: now - 90 * 24 * 3600 } },
+    });
+    await db.trackEvent.deleteMany({
+      where: { name: "scanner_heartbeat", ts: { lt: now - 7 * 24 * 3600 } },
     });
   } catch {
     /* ignore */

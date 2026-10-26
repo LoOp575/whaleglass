@@ -9,6 +9,7 @@ import {
   type Kline,
 } from "@/lib/market/binance";
 import { kickScanner } from "@/lib/market/scanner";
+import { analyzeTakerFlow } from "@/lib/market/flow";
 import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 import { store } from "@/lib/market/store";
 import { db } from "@/lib/db";
@@ -22,27 +23,26 @@ export interface Entry {
 }
 
 /**
- * Simulated whale entries (Pro data): candles whose taker delta (both in
- * dominance and absolute USD) stands out vs the median are treated as
- * "whale entries". Transparent PoC stand-in for PumpGlass's proprietary
- * classification.
+ * Net taker-flow outliers (Pro data): closed candles whose taker delta is
+ * large versus the median of PRIOR closed candles. This measures aggregate
+ * aggressive buy/sell pressure; it does not identify an individual whale or
+ * whether flow opened/closed a futures position.
  */
 function deriveEntries(klines: Kline[]): Entry[] {
-  if (!klines.length) return [];
-  const usds = klines
-    .map((k) => Math.abs(2 * k.takerBuyBase - k.volume) * k.close)
-    .sort((a, b) => a - b);
-  const med = usds[Math.floor(usds.length / 2)] || 1;
+  const now = Math.floor(Date.now() / 1000);
+  const closed = [...klines]
+    .filter((k) => k.time + 900 <= now)
+    .sort((a, b) => a.time - b.time);
   const out: Entry[] = [];
-  for (const k of klines) {
-    const delta = 2 * k.takerBuyBase - k.volume;
-    const dominance = Math.abs(delta) / Math.max(k.volume, 1e-9);
-    const usd = Math.abs(delta) * k.close;
-    if (dominance >= 0.25 && usd >= med * 2.5) {
+
+  for (let i = 20; i < closed.length; i++) {
+    const k = closed[i];
+    const flow = analyzeTakerFlow(k, closed.slice(Math.max(0, i - 96), i));
+    if (flow.isOutlier) {
       out.push({
-        t: k.time,
-        side: delta > 0 ? "long" : "short",
-        usd: Math.round(usd),
+        t: k.time + 900, // tersedia hanya setelah candle tutup
+        side: flow.side,
+        usd: Math.round(flow.usd),
       });
     }
   }
@@ -108,7 +108,8 @@ async function dbHistories(sym: string) {
 
 export async function GET(req: NextRequest) {
   kickScanner();
-  const sym = (req.nextUrl.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
+  const rawSym = (req.nextUrl.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
+  const sym = /^[A-Z0-9]{5,24}$/.test(rawSym) ? rawSym : "BTCUSDT";
   const jar = await cookies();
   const isPro = !!verifyProCookie(jar.get(PRO_COOKIE)?.value);
 
@@ -138,7 +139,7 @@ export async function GET(req: NextRequest) {
   const crNow = crH.length ? crH[crH.length - 1].longPct : snap?.cr ?? null;
 
   // Server-side paywall: whale entries are withheld from guests (locked).
-  const entries = isPro && klines.length ? deriveEntries(klines) : [];
+  const entries = isPro && !klinesStale && klines.length ? deriveEntries(klines) : [];
   const locked = !isPro;
 
   return NextResponse.json({

@@ -27,6 +27,8 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { PLAN_DEFAULTS, type PlanDef } from "./plans";
 
 export const PRO_COOKIE = "wg_pro";
+export const TRIAL_COOKIE = "wg_trial";
+export const ORDER_CLAIM_COOKIE = "wg_order_claim";
 export const ADMIN_PLAN = "admin";
 
 function envVal(name: string): string | undefined {
@@ -81,6 +83,121 @@ export function verifyProCookie(raw: string | undefined | null, nowSec = Math.fl
   if (until <= nowSec) return null;
   return { until, plan };
 }
+
+/** Opsi cookie server yang konsisten untuk semua entitlement/claim. */
+export function secureCookieOptions(maxAge: number) {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production" || !!process.env.VERCEL,
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge: Math.max(0, Math.floor(maxAge)),
+  };
+}
+
+function signPayload(payload: string): string | null {
+  const secret = proSecret();
+  if (!secret) return null;
+  const mac = createHmac("sha256", secret).update(payload).digest("hex");
+  return `${payload}.${mac}`;
+}
+
+function verifySignedPayload(raw: string | undefined | null): string | null {
+  if (!raw) return null;
+  const secret = proSecret();
+  if (!secret) return null;
+  const cut = raw.lastIndexOf(".");
+  if (cut <= 0) return null;
+  const payload = raw.slice(0, cut);
+  const given = Buffer.from(raw.slice(cut + 1));
+  const expect = Buffer.from(
+    createHmac("sha256", secret).update(payload).digest("hex")
+  );
+  if (given.length !== expect.length || !timingSafeEqual(given, expect)) return null;
+  return payload;
+}
+
+function parseEpochPart(raw: string | undefined): number | null {
+  if (!raw || !/^\d{1,12}$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+export interface TrialClaims {
+  start: number;
+  until: number;
+}
+
+/**
+ * Penanda trial yang terpisah dari cookie Pro. Umurnya panjang dan tidak
+ * terpengaruh reset Pro; endpoint aktivasi wajib menambatkan trial pada
+ * `until` ini, bukan menghitung ulang dari waktu panggilan terakhir.
+ */
+export function signTrialCookie(start: number, until: number): string | null {
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(until) || until <= start) {
+    return null;
+  }
+  return signPayload(`trial.v1.${start}.${until}`);
+}
+
+export function verifyTrialCookie(raw: string | undefined | null): TrialClaims | null {
+  const payload = verifySignedPayload(raw);
+  if (!payload) return null;
+  const parts = payload.split(".");
+  if (parts.length !== 4 || parts[0] !== "trial" || parts[1] !== "v1") return null;
+  const start = parseEpochPart(parts[2]);
+  const until = parseEpochPart(parts[3]);
+  if (start === null || until === null || until <= start) return null;
+  return { start, until };
+}
+
+const ORDER_CLAIM_MAX = 5;
+const ORDER_CLAIM_TTL_SEC = 7 * 24 * 3600;
+
+function parseOrderClaimIds(raw: string | undefined | null, nowSec: number): string[] {
+  const payload = verifySignedPayload(raw);
+  if (!payload) return [];
+  const parts = payload.split(".");
+  if (parts.length !== 4 || parts[0] !== "order-claim" || parts[1] !== "v1") return [];
+  const exp = parseEpochPart(parts[2]);
+  if (exp === null || exp <= nowSec) return [];
+  try {
+    const decoded = JSON.parse(Buffer.from(parts[3], "base64url").toString("utf8")) as unknown;
+    if (!Array.isArray(decoded)) return [];
+    return decoded.filter(
+      (v): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(v)
+    ).slice(-ORDER_CLAIM_MAX);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Cookie kepemilikan order: hanya browser yang membuat order menerima cookie
+ * bertanda tangan ini. Mengetahui orderId saja tidak lagi cukup untuk
+ * menerbitkan cookie Pro. Maksimum lima order terakhir disimpan.
+ */
+export function addOrderClaimCookie(
+  raw: string | undefined | null,
+  orderId: string,
+  nowSec = Math.floor(Date.now() / 1000)
+): string | null {
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(orderId)) return null;
+  const ids = [...parseOrderClaimIds(raw, nowSec).filter((id) => id !== orderId), orderId]
+    .slice(-ORDER_CLAIM_MAX);
+  const encoded = Buffer.from(JSON.stringify(ids), "utf8").toString("base64url");
+  return signPayload(`order-claim.v1.${nowSec + ORDER_CLAIM_TTL_SEC}.${encoded}`);
+}
+
+export function hasOrderClaim(
+  raw: string | undefined | null,
+  orderId: string,
+  nowSec = Math.floor(Date.now() / 1000)
+): boolean {
+  return parseOrderClaimIds(raw, nowSec).includes(orderId);
+}
+
+export const ORDER_CLAIM_MAX_AGE = ORDER_CLAIM_TTL_SEC;
 
 // ---- Admin (pemilik situs: gratis, tanpa order) ----
 
@@ -147,7 +264,7 @@ export function paymentInfo() {
   const mode = paymentMode();
   return {
     mode,
-    configured: mode === "demo" || !!solAddress(),
+    configured: !!proSecret() && (mode === "demo" || !!solAddress()),
     adminConfigured: adminConfigured(),
     plans: resolvePlans(),
   };

@@ -1,9 +1,20 @@
 import { randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { getTicker } from "@/lib/market/binance";
+import { ensurePaymentGuards, isUniqueViolation } from "@/lib/market/payment-db";
 import { planById } from "@/lib/market/plans";
-import { paymentMode, resolvePlans, solAddress } from "@/lib/market/pro";
+import {
+  ORDER_CLAIM_COOKIE,
+  ORDER_CLAIM_MAX_AGE,
+  addOrderClaimCookie,
+  paymentMode,
+  proSecret,
+  resolvePlans,
+  secureCookieOptions,
+  solAddress,
+} from "@/lib/market/pro";
 import { formatSol, usdToLamports } from "@/lib/market/solana";
 import { pushEvent } from "@/lib/market/store";
 
@@ -66,6 +77,14 @@ export async function POST(req: NextRequest) {
       { status: 503 }
     );
   }
+  if (!proSecret()) {
+    // Tanpa secret tidak ada cookie kepemilikan/entitlement yang sah.
+    // Jangan membuat order yang pembayarannya tidak dapat diklaim.
+    return NextResponse.json(
+      { ok: false, error: "pro-secret-not-configured", hint: "Set WG_PRO_SECRET di server" },
+      { status: 503 }
+    );
+  }
   if (!allowOrder(req)) {
     return NextResponse.json(
       { ok: false, error: "rate-limited", hint: "Terlalu banyak order — coba lagi beberapa menit lagi" },
@@ -92,6 +111,8 @@ export async function POST(req: NextRequest) {
 
   const now = Math.floor(Date.now() / 1000);
   try {
+    await ensurePaymentGuards();
+
     // bersihkan order basi supaya kode uniknya bebas dipakai lagi
     await db.paymentIntent.updateMany({
       where: { status: "pending", expiresTs: { lt: now } },
@@ -99,8 +120,14 @@ export async function POST(req: NextRequest) {
     });
 
     const baseLamports = usdToLamports(plan.usd, solUsdRate);
+    const expiresTs = now + ORDER_TTL_SEC;
+    let row: Awaited<ReturnType<typeof db.paymentIntent.create>> | null = null;
     let lamports: bigint | null = null;
-    for (let i = 0; i < 24 && lamports === null; i++) {
+
+    // Pre-check mengurangi tabrakan; partial unique index adalah penjaga
+    // atomiknya. Jika dua instance memilih tail sama bersamaan, yang kalah
+    // mendapat P2002 dan mencoba tail lain.
+    for (let i = 0; i < 32 && !row; i++) {
       const cand = baseLamports + BigInt(randomInt(1, 100_000));
       const clash = await db.paymentIntent.findFirst({
         where: {
@@ -111,27 +138,54 @@ export async function POST(req: NextRequest) {
         },
         select: { id: true },
       });
-      if (!clash) lamports = cand;
+      if (clash) continue;
+
+      const amountLamports = cand.toString();
+      const amountSol = Number(cand) / 1_000_000_000;
+      try {
+        row = await db.paymentIntent.create({
+          data: {
+            plan: plan.id,
+            priceUsd: plan.usd,
+            solUsdRate,
+            amountSol,
+            amountLamports,
+            address,
+            status: "pending",
+            expiresTs,
+          },
+        });
+        lamports = cand;
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+      }
     }
-    if (lamports === null) {
+    if (!row || lamports === null) {
       return NextResponse.json({ ok: false, error: "amount-unavailable" }, { status: 503 });
     }
 
-    const expiresTs = now + ORDER_TTL_SEC;
     const amountLamports = lamports.toString();
     const amountSol = Number(lamports) / 1_000_000_000;
-    const row = await db.paymentIntent.create({
-      data: {
-        plan: plan.id,
-        priceUsd: plan.usd,
-        solUsdRate,
-        amountSol,
-        amountLamports,
-        address,
-        status: "pending",
-        expiresTs,
-      },
-    });
+
+    // Ikat order ke browser pembuatnya. OrderId yang bocor tetap bisa
+    // dipakai melihat status, tetapi tidak dapat mengklaim cookie Pro.
+    const jar = await cookies();
+    const claimCookie = addOrderClaimCookie(
+      jar.get(ORDER_CLAIM_COOKIE)?.value,
+      row.id,
+      now
+    );
+    if (claimCookie) {
+      jar.set(ORDER_CLAIM_COOKIE, claimCookie, secureCookieOptions(ORDER_CLAIM_MAX_AGE));
+    } else {
+      await db.paymentIntent
+        .updateMany({ where: { id: row.id, status: "pending" }, data: { status: "expired" } })
+        .catch(() => {});
+      return NextResponse.json(
+        { ok: false, error: "order-claim-unavailable" },
+        { status: 503 }
+      );
+    }
 
     pushEvent({ name: "order_created", meta: plan.id, path: "/", ts: now });
     db.trackEvent
@@ -151,6 +205,7 @@ export async function POST(req: NextRequest) {
       token: "SOL",
       network: "Solana (mainnet)",
       expiresTs,
+      claimable: !!claimCookie,
     });
   } catch {
     // tabel belum dibuat (DB baru) / DB down — jawaban jujur, bukan 500 mentah

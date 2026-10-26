@@ -20,8 +20,13 @@ Binance Futures REST/WS ──► scanner (tick) ──► store in-memory ─�
   Vercel serverless = request-driven via `after()` + heartbeat GitHub Actions
   tiap 2 menit ke `/api/cron` (`.github/workflows/cron-sweep.yml`).
 - **DB** (`src/lib/db.ts`): Prisma + adapter libSQL. Ada env Turso → cloud;
-  tidak ada → file `db/custom.db`. Semua env lain (Telegram, OpenRouter)
+  tidak ada → file `db/custom.db`. Board/alert kini menggabungkan DB global
+  dengan memory instance, jadi jawaban tidak bergantung pada satu function
+  serverless yang kebetulan hangat. Semua env lain (Telegram, OpenRouter)
   opsional — tanpa itu engine tetap sehat, fitur terkait diam.
+- **Health** (`GET /api/health`): observasional murni (tidak memicu scanner),
+  membaca snapshot/heartbeat global dari DB untuk membedakan cron hidup dari
+  sekadar halaman yang sedang dibuka.
 
 ## Menjalankan (jalur normal)
 
@@ -48,7 +53,13 @@ unik acak 1–99.999 lamports (< 0,0001 SOL). User mengirim jumlah SOL
 **persis** tersebut ke satu alamat Solana. Server memverifikasi signature
 dan delta saldo penerima via Solana RPC; sekali cocok, signature dikunci di
 `PaymentIntent` dan browser menerima cookie `wg_pro` bertanda tangan HMAC.
-Paket trial 1 jam tetap gratis.
+Paket trial 1 jam tetap gratis. Trial ditambatkan ke cookie penanda bertanda
+tangan yang terpisah: memanggil aktivasi berulang atau menekan reset Pro
+tidak memperpanjangnya. Order juga diikat ke cookie kepemilikan browser
+pembuatnya; mengetahui `orderId` saja tidak cukup untuk mengklaim Pro.
+Transfer yang baru ditemukan setelah deadline dicatat `paid_late` untuk
+penanganan admin, bukan otomatis mengaktifkan Pro. User dapat menempel
+signature Solana di modal bila polling biasa belum menemukannya.
 
 Default harga ada di `src/lib/market/plans.ts` (1 hari $2, 3 hari $5) dan
 bisa dioverride dengan `WG_PRICE_PRO_1D` / `WG_PRICE_PRO_3D`. Rate normal
@@ -64,7 +75,14 @@ pilih “Admin? Masuk dengan kode”, lalu cookie plan `admin` diterbitkan
 
 1. Buat tabel order di Turso produksi:
    `node scripts/turso_create_payment.mjs`
-2. Di Vercel (Production), set sebelum deploy versi pembayaran:
+2. Pasang guard integritas lintas instance (amount pending unik, signature
+   sekali pakai, dedupe alert, dan shadow MFI per jam):
+   `node scripts/turso_hardening_2026_10.mjs`
+   Script ini berhenti aman bila menemukan duplikat lama. Tinjau laporannya;
+   hanya gunakan `--expire-duplicate-orders`, `--dedupe-alerts`, atau
+   `--dedupe-mfi-hourly` bila pembersihan itu memang disetujui. Duplikat
+   signature pembayaran selalu wajib diaudit manual.
+3. Di Vercel (Production), set sebelum deploy versi pembayaran:
    - `WG_PRO_SECRET` — secret acak kuat (menandatangani cookie Pro; jangan
      diganti setelah live atau semua sesi Pro aktif gugur)
    - `WG_PAYMENT_MODE=sol`
@@ -72,7 +90,7 @@ pilih “Admin? Masuk dengan kode”, lalu cookie plan `admin` diterbitkan
    - `WG_ADMIN_CODE` — kode rahasia admin, minimum 12 karakter
    - `SOLANA_RPC_URL` — opsional tetapi disarankan (RPC khusus); defaultnya
      RPC publik Solana mainnet
-3. Deploy seperti biasa. Verifikasi: `GET /api/pro/me` harus menunjukkan
+4. Deploy seperti biasa. Verifikasi: `GET /api/pro/me` harus menunjukkan
    `payment.mode: "sol"`, `payment.configured: true`, dan
    `payment.adminConfigured: true`.
 
@@ -84,6 +102,21 @@ lokal bisa mengaktifkan Pro dengan sekali klik. Paksa mode dengan
 Catatan withdraw dari exchange: jumlah SOL yang **diterima alamat** harus
 sama persis dengan instruksi order, jadi fee penarikan harus sudah
 diperhitungkan pengirim. Hanya SOL native di Solana mainnet yang diterima.
+
+## Verifikasi sebelum rilis
+
+```bash
+npm run test:unit
+npm run typecheck
+npm run lint -- --max-warnings=0
+npm run build
+```
+
+Di lingkungan offline tanpa Prisma engine native, jalankan test/build dengan
+`WG_PRISMA_WASM=1` setelah `npm run db:init-local` (lihat mode offline di
+bawah). Unit test membuktikan aritmetika dan keamanan cookie/order; klaim
+probabilitas sinyal tetap harus membaca Track Record/backtest terpisah,
+bukan disimpulkan dari unit test.
 
 ## Mode offline / jaringan terbatas
 

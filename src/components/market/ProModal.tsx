@@ -33,7 +33,10 @@ function readStoredOrder(): PendingOrder | null {
       typeof o.amountLabel === "string" &&
       typeof o.address === "string" &&
       typeof o.expiresTs === "number" &&
-      o.expiresTs > Math.floor(Date.now() / 1000)
+      // Simpan sampai jendela rekonsiliasi server berakhir: transfer yang
+      // masuk sebelum deadline tetapi baru diperiksa setelah timer habis
+      // tetap dapat diklaim dari browser pembuat order.
+      o.expiresTs > Math.floor(Date.now() / 1000) - 7 * 24 * 3600
     ) {
       return o as PendingOrder;
     }
@@ -73,6 +76,7 @@ export default function ProModal({
   const [copied, setCopied] = useState<string | null>(null);
   const [adminCode, setAdminCode] = useState("");
   const [adminBusy, setAdminBusy] = useState(false);
+  const [txSignature, setTxSignature] = useState("");
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
   const plans = payment?.plans?.length ? payment.plans : PLAN_DEFAULTS;
@@ -137,11 +141,14 @@ export default function ProModal({
     };
   }, [open]);
 
-  const checkOrder = useCallback(async () => {
+  const checkOrder = useCallback(async (signature?: string) => {
     if (!order) return;
     setChecking(true);
     try {
-      const r = await fetch(`/api/pro/order/${order.orderId}`, { cache: "no-store" });
+      const query = signature?.trim()
+        ? `?signature=${encodeURIComponent(signature.trim())}`
+        : "";
+      const r = await fetch(`/api/pro/order/${order.orderId}${query}`, { cache: "no-store" });
       const d = await r.json().catch(() => ({}));
 
       if (d.status === "paid") {
@@ -157,25 +164,48 @@ export default function ProModal({
           window.setTimeout(() => handleOpenChange(false), 1500);
         } else {
           setError(
-            "Pembayaran terdeteksi, tetapi aktivasi Pro gagal di server. Jangan kirim ulang — simpan signature transfermu dan hubungi admin."
+            d.claimable === false
+              ? "Pembayaran terdeteksi, tetapi browser ini tidak memiliki cookie kepemilikan order. Buka WhaleGlass di browser yang dipakai membuat order; jangan kirim ulang."
+              : "Pembayaran terdeteksi, tetapi aktivasi Pro gagal di server. Jangan kirim ulang — simpan signature transfermu dan hubungi admin."
           );
         }
         return;
       }
 
-      if (d.status === "expired") {
-        try {
-          window.localStorage.removeItem(ORDER_STORAGE_KEY);
-        } catch {
-          /* abaikan */
-        }
-        setOrder(null);
-        setPhase("plans");
-        setError("Order kedaluwarsa. Buat order baru agar mendapat jumlah unik baru.");
+      if (d.status === "paid_late") {
+        setError(
+          "Transfer ditemukan, tetapi tiba setelah order kedaluwarsa sehingga tidak otomatis mengaktifkan Pro. Jangan kirim ulang — simpan signature transfermu dan hubungi admin."
+        );
         return;
       }
 
-      if (!r.ok) {
+      if (d.status === "expired") {
+        // Jangan buang konteks order: server masih memberi jendela
+        // rekonsiliasi 7 hari dan user mungkin perlu menempel signature
+        // transfer yang sebenarnya masuk sebelum deadline.
+        setError(
+          d.check === "invalid-signature"
+            ? "Format signature tidak valid. Salin signature lengkap dari riwayat wallet atau explorer."
+            : signature && d.check === "signature-not-found"
+              ? "Signature belum ditemukan sebagai transfer SOL terkonfirmasi ke alamat order. Periksa kembali signature atau tunggu konfirmasi."
+              : signature && d.check === "signature-used"
+                ? "Signature itu sudah terikat ke order lain dan tidak dapat dipakai ulang."
+                : signature && d.check === "done"
+                  ? "Signature ditemukan, tetapi jumlah/waktu transfer tidak cocok dengan order ini. Jangan kirim ulang sebelum memeriksa detail transaksi."
+                  : "Order sudah melewati deadline — jangan transfer lagi. Jika transfer dilakukan sebelum deadline, verifikasi signature di bawah; atau gunakan GANTI PAKET untuk order baru."
+        );
+        return;
+      }
+
+      if (d.check === "invalid-signature" || d.error === "invalid-signature") {
+        setError("Format signature tidak valid. Salin signature lengkap dari riwayat wallet atau explorer.");
+      } else if (signature && d.check === "signature-not-found") {
+        setError("Signature belum ditemukan sebagai transfer SOL terkonfirmasi ke alamat order. Periksa kembali signature atau tunggu konfirmasi.");
+      } else if (signature && d.check === "signature-used") {
+        setError("Signature itu sudah terikat ke order lain dan tidak dapat dipakai ulang.");
+      } else if (signature && d.check === "done") {
+        setError("Signature ditemukan, tetapi jumlah/waktu transfer tidak cocok dengan order ini. Jangan kirim ulang sebelum memeriksa detail transaksi.");
+      } else if (!r.ok) {
         setError("Status pembayaran belum bisa diperiksa. Sistem akan mencoba lagi otomatis.");
       }
     } catch {
@@ -211,6 +241,23 @@ export default function ProModal({
     onPaid();
     window.setTimeout(() => handleOpenChange(false), 1200);
   }, [handleOpenChange, onPaid]);
+
+  const changePlan = useCallback(() => {
+    // Order yang masih dalam deadline tetap disimpan: user mungkin sudah
+    // memulai transfer. Hanya order kedaluwarsa yang konteks lokalnya boleh
+    // dibuang agar order berikutnya tidak tertahan order lama.
+    if (order && order.expiresTs <= Math.floor(Date.now() / 1000)) {
+      try {
+        window.localStorage.removeItem(ORDER_STORAGE_KEY);
+      } catch {
+        /* abaikan */
+      }
+      setOrder(null);
+      setTxSignature("");
+    }
+    setError(null);
+    setPhase("plans");
+  }, [order]);
 
   const submitAdmin = async () => {
     const code = adminCode.trim();
@@ -262,9 +309,11 @@ export default function ProModal({
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.ok) {
           setError(
-            d.error === "pro-secret-not-configured"
-              ? "Server belum dikonfigurasi untuk menerbitkan Pro."
-              : "Aktivasi gagal. Coba lagi sebentar lagi."
+            d.error === "trial-used"
+              ? "Trial gratis di browser ini sudah pernah digunakan. Pilih paket berbayar untuk melanjutkan Pro."
+              : d.error === "pro-secret-not-configured"
+                ? "Server belum dikonfigurasi untuk menerbitkan Pro."
+                : "Aktivasi gagal. Coba lagi sebentar lagi."
           );
           return;
         }
@@ -550,6 +599,34 @@ export default function ProModal({
               </span>
             </div>
 
+            <div className="rounded-lg border border-[#2A302A] bg-[#070807] px-3 py-2">
+              <label htmlFor="wg-sol-signature" className="text-[10px] tracking-widest text-[#8A928A]">
+                SUDAH TRANSFER TAPI BELUM TERDETEKSI?
+              </label>
+              <div className="mt-2 flex gap-2">
+                <input
+                  id="wg-sol-signature"
+                  value={txSignature}
+                  onChange={(e) => setTxSignature(e.target.value)}
+                  placeholder="Tempel signature transaksi Solana"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="min-w-0 flex-1 rounded-md border border-[#2A302A] bg-[#0E110E] px-2 py-2 font-mono text-[11px] text-[#F2F5F2] outline-none placeholder:text-[#5A625A] focus:border-[#96E75B]/70"
+                />
+                <Button
+                  type="button"
+                  onClick={() => void checkOrder(txSignature)}
+                  disabled={checking || !txSignature.trim()}
+                  className="bg-[#1A1E1A] text-[#F2F5F2] hover:bg-[#242924] font-mono text-[11px] disabled:opacity-50"
+                >
+                  VERIFIKASI
+                </Button>
+              </div>
+              <p className="mt-1 text-[10px] text-[#5A625A]">
+                Signature dapat disalin dari riwayat wallet atau Solana explorer.
+              </p>
+            </div>
+
             <div className="flex gap-2">
               <Button
                 type="button"
@@ -562,15 +639,16 @@ export default function ProModal({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setPhase("plans")}
+                onClick={changePlan}
                 className="border-[#2A302A] bg-transparent text-[#C8D0C8] hover:bg-[#1A1E1A] font-mono"
               >
                 GANTI PAKET
               </Button>
             </div>
             <p className="text-center text-[10px] text-[#5A625A]">
-              Order tersimpan di browser ini sampai timer habis, jadi modal boleh ditutup
-              saat membuka wallet — buka lagi untuk melanjutkan pengecekan.
+              Order tersimpan di browser ini (termasuk jendela pemeriksaan ulang setelah
+              deadline), jadi modal boleh ditutup saat membuka wallet — buka lagi untuk
+              melanjutkan pengecekan. Jangan transfer setelah timer habis.
             </p>
           </div>
         )}

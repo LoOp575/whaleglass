@@ -1044,3 +1044,20 @@ Stage Summary:
 - 4 lapis jawaban lengkap: (1) rumus memang buang 98.5% pump (desain); (2) pump spot ≠ trigger futures (engine baca futures); (3) window bug SUDAH difix+live; (4) FATAL: jantung sweep (cron eksternal) mati → engine tidur kecuali ada trafik — AT trigger valid hangus di window 90 mnt
 - Proposal menunggu ijin: [A] nol-kode: user nyalakan lagi cron eksternal 1-2 mnt ke /api/cron; [B] patch kecil: tick self-chaining (after() berantai bounded) biar 1 request bikin ronde jalan sendiri beberapa menit; [C] vercel.json cron native (cek dulu plan: Hobby=1x/hari, Pro=per-menit)
 - Tidak ada kode diubah (aturan ijin user)
+
+---
+Task ID: 41
+Agent: Arena coding agent
+Task: Hardening menyeluruh pembayaran/trial, scanner global, dan pengukuran sinyal berdasarkan audit Task 37-40
+
+Work Log:
+- Stage 1 pembayaran/trial: cookie `wg_trial` dan `wg_order_claim` bertanda tangan; trial non-rolling dan tidak diperbarui reset Pro; klaim order hanya dari browser pembuatnya; polling Solana dipaginasi, mendukung signature langsung dan status `paid_late`; order gagal dibuat bila secret/claim tidak tersedia.
+- Stage 2 scanner/board/health: snapshot dan alert digabung dari DB global + memory; scanner menghidrasi histori DB, memakai last-scan global, heartbeat persisten, dan endpoint observasional `/api/health`; dedupe alert persisten dengan partial unique index.
+- Stage 3 pengukuran: receipt v2 mencatat first-hit target/stop, MFE/MAE, return akhir terarah, dan statistik per tipe; likuidasi dikeluarkan dari receipt arah; Pump Rate diukur dari waktu/harga deteksi; episode merekonstruksi close 1m historis sebelum boleh SURVIVED; MFI/CMF dan net taker flow memakai candle tertutup dan baseline masa lalu.
+- Migrasi: `scripts/turso_hardening_2026_10.mjs` memasang unique guard amount pending, signature, dedupe alert, dan bucket shadow MFI hourly. Default berhenti bila duplikat lama ditemukan; pembersihan hanya lewat flag eksplisit dan duplikat signature tetap manual.
+- Verifikasi lokal: 15 test Pro/SOL + 8 test Pump Rate + 6 test rumus/episode lolos; typecheck bersih; ESLint `--max-warnings=0` bersih; production build lolos; standalone E2E mencakup trial non-rolling/reset, admin, order owner vs stranger, signature invalid, board/health DB, scoreboard per tipe, penolakan receipt likuidasi, dan dedupe shadow.
+
+Stage Summary:
+- Perubahan masih lokal di branch kerja dan BELUM mengubah produksi.
+- Sebelum deploy: jalankan migrasi hardening di Turso produksi, deploy build ini, lalu verifikasi `/api/health`, `/api/board`, dan satu order SOL nyata `pending -> paid`.
+- Bukti unit/E2E membuktikan aritmetika dan alur, bukan kemampuan prediktif. Pump Catcher tetap sinyal kelanjutan yang paling didukung data; Gate/Pump Rate tetap eksperimental sampai validasi futures walk-forward yang lebih besar selesai.

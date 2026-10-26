@@ -31,6 +31,12 @@ export async function GET(req: NextRequest) {
         }
       } else {
         const row = await db.alert.findUnique({ where: { id } });
+        if (row?.type === "whale_liq") {
+          return NextResponse.json(
+            { ok: false, reason: "non_directional_liquidation" },
+            { status: 422 }
+          );
+        }
         if (row && row.price > 0) {
           const r = await receiptForRow("whale", row);
           return NextResponse.json({ ok: true, receipt: r });
@@ -39,11 +45,18 @@ export async function GET(req: NextRequest) {
       // id tidak ketemu → jatuh ke params bila lengkap
     }
 
-    const symbol = sp.get("symbol") || "";
+    const symbol = (sp.get("symbol") || "").toUpperCase();
     const price = parseFloat(sp.get("price") || "0");
     const ts = parseInt(sp.get("ts") || "0", 10);
     const side = sp.get("side") || "long";
-    if (symbol && price > 0 && ts > 0) {
+    const now = Math.floor(Date.now() / 1000);
+    if (
+      /^[A-Z0-9]{5,24}$/.test(symbol) &&
+      Number.isFinite(price) &&
+      price > 0 &&
+      ts >= now - 90 * 24 * 3600 &&
+      ts <= now + 300
+    ) {
       const r: ReceiptData = await computeReceipt({ kind, symbol, side, refPrice: price, ts });
       return NextResponse.json({ ok: true, receipt: r });
     }

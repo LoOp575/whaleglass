@@ -400,7 +400,7 @@ export default function TokenView({
       <div className="grid md:grid-cols-2 gap-4">
         <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-4 relative overflow-hidden">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[10px] tracking-[0.14em] text-[#8A928A]">WHALE ENTRIES · 15M</span>
+            <span className="text-[10px] tracking-[0.14em] text-[#8A928A]">NET TAKER FLOW · 15M</span>
             {data?.locked && (
               <Badge className="bg-[#96E75B] text-[#070807] hover:bg-[#96E75B] font-bold">PRO</Badge>
             )}
@@ -410,14 +410,14 @@ export default function TokenView({
               {shownEntries.slice(0, 8).map((e, i) => (
                 <div key={i} className="flex items-center justify-between text-xs">
                   <span className={e.side === "long" ? "text-[#96E75B]" : "text-[#F2555A]"}>
-                    {e.side === "long" ? "▲ LONG" : "▼ SHORT"}
+                    {e.side === "long" ? "▲ BELI AGRESIF" : "▼ JUAL AGRESIF"}
                   </span>
                   <span className="tabular-nums text-[#C9CEC6]">{fmtUsd(e.usd)}</span>
                   <span className="text-[#6A726A] tabular-nums">{timeAgo(e.t).replace(" lalu", "")}</span>
                 </div>
               ))}
               {shownEntries.length === 0 && (
-                <div className="text-xs text-[#6A726A] py-6 text-center">Belum ada entry besar pada 96 candle terakhir.</div>
+                <div className="text-xs text-[#6A726A] py-6 text-center">Belum ada outlier net taker flow pada candle tertutup terakhir.</div>
               )}
             </div>
           </div>
@@ -425,7 +425,7 @@ export default function TokenView({
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0E110E]/60">
               <span className="text-lg">🔒</span>
               <p className="text-xs text-[#C9CEC6] text-center px-6">
-                Server menahan data whale entry untuk mode tamu — persis mekanisme <span className="font-mono">locked:true</span> PumpGlass
+                Server menahan data net taker flow untuk mode tamu — persis mekanisme <span className="font-mono">locked:true</span> PumpGlass
               </p>
               <Button
                 size="sm"
@@ -463,7 +463,7 @@ export default function TokenView({
       {data?.pro && (
         <div className="flex items-center gap-2 text-[11px] text-[#8A928A]">
           <Badge className="bg-[#96E75B]/15 text-[#96E75B] border border-[#96E75B]/40 hover:bg-[#96E75B]/15">PRO AKTIF</Badge>
-          Entry whale dihitung dari dominasi taker-delta ≥25% + volume ≥1.5× median (proxy transparan versi PoC).
+          Net taker flow memakai candle 15m tertutup: dominasi delta ≥25% dan nilai USD ≥2,5× median candle sebelumnya. Ini tekanan agresif agregat, bukan identifikasi satu whale atau niat buka/tutup posisi.
           <button
             className="underline hover:text-[#C9CEC6]"
             onClick={async () => {

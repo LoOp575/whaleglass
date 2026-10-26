@@ -49,7 +49,9 @@ console.log("CREATE TABLE PaymentIntent: OK");
 await c.execute(`CREATE INDEX IF NOT EXISTS "PaymentIntent_status_idx" ON "PaymentIntent"("status")`);
 await c.execute(`CREATE INDEX IF NOT EXISTS "PaymentIntent_signature_idx" ON "PaymentIntent"("signature")`);
 await c.execute(`CREATE INDEX IF NOT EXISTS "PaymentIntent_amountLamports_idx" ON "PaymentIntent"("amountLamports")`);
-console.log("INDEX status, signature, amountLamports: OK");
+await c.execute(`CREATE UNIQUE INDEX IF NOT EXISTS "PaymentIntent_pending_amount_uniq" ON "PaymentIntent"("address", "amountLamports") WHERE "status" = 'pending'`);
+await c.execute(`CREATE UNIQUE INDEX IF NOT EXISTS "PaymentIntent_signature_uniq" ON "PaymentIntent"("signature") WHERE "signature" <> ''`);
+console.log("INDEX status, signature, amountLamports + guard unik pembayaran: OK");
 
 const chk = await c.execute("SELECT COUNT(*) n FROM PaymentIntent");
 console.log("Jumlah baris PaymentIntent:", chk.rows[0].n);

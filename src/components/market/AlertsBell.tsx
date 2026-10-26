@@ -46,8 +46,8 @@ const STYLE: Record<string, { icon: string; cls: string; label: string }> = {
   whale_flip_short: { icon: "⟳▼", cls: "text-[#F2555A]", label: "Flip Short" },
   whale_add: { icon: "▲", cls: "text-[#96E75B]", label: "Tambah Long" },
   whale_cut: { icon: "▼", cls: "text-[#F2555A]", label: "Pangkas Long" },
-  whale_entry: { icon: "⚡", cls: "text-[#E7C75B]", label: "Whale Entry" },
-  whale_print: { icon: "◆", cls: "", label: "Cetakan Whale" }, // warna ikut side
+  whale_entry: { icon: "⚡", cls: "text-[#E7C75B]", label: "Net Taker Flow" },
+  whale_print: { icon: "◆", cls: "", label: "Cetakan Besar" }, // warna ikut side
   whale_liq: { icon: "✖", cls: "", label: "Likuidasi" },
   whale_extreme_long: { icon: "▲▲", cls: "text-[#96E75B]", label: "Ekstrem Long" },
   whale_extreme_short: { icon: "▼▼", cls: "text-[#F2555A]", label: "Ekstrem Short" },
@@ -106,19 +106,27 @@ export default function AlertsBell({
   }, []);
 
   useEffect(() => {
-    load();
+    // Jadwalkan sesudah commit agar fetch/hasilnya tidak memicu cascading
+    // render sinkron di badan effect.
+    const initial = window.setTimeout(load, 0);
     const iv = setInterval(load, 15_000);
-    return () => clearInterval(iv);
+    return () => {
+      window.clearTimeout(initial);
+      clearInterval(iv);
+    };
   }, [load]);
 
   useEffect(() => {
-    try {
-      const v = parseInt(localStorage.getItem("wg_alerts_seen") || "0", 10);
-      setSeenTs(v);
-      if (typeof Notification !== "undefined") setPerm(Notification.permission);
-    } catch {
-      /* ignore */
-    }
+    const hydrate = window.setTimeout(() => {
+      try {
+        const v = parseInt(localStorage.getItem("wg_alerts_seen") || "0", 10);
+        setSeenTs(v);
+        if (typeof Notification !== "undefined") setPerm(Notification.permission);
+      } catch {
+        /* ignore */
+      }
+    }, 0);
+    return () => window.clearTimeout(hydrate);
   }, []);
 
   const markSeen = () => {
@@ -192,7 +200,7 @@ export default function AlertsBell({
             <span className="text-[10px] font-normal text-[#5A625A]">· auto-refresh 15 dtk</span>
           </SheetTitle>
           <SheetDescription className="text-[11px] text-[#8A928A]">
-            Flip posisi · gerak tajam · whale entry (nominal USD). Persis timeline PumpGlass, versi app-wide.
+            Flip posisi · gerak tajam · net taker flow (nominal USD). Persis timeline PumpGlass, versi app-wide.
           </SheetDescription>
         </SheetHeader>
 
@@ -259,7 +267,7 @@ export default function AlertsBell({
                 </div>
                 <div className="mt-1 flex items-center gap-3 text-[10px] text-[#5A625A]">
                   {r.price > 0 && <span>harga {fmtPrice(r.price)}</span>}
-                  {r.price > 0 && (
+                  {r.price > 0 && r.type !== "whale_liq" && (
                     <button
                       onClick={() => {
                         setStruk(struk === r.id ? null : r.id);
@@ -270,7 +278,7 @@ export default function AlertsBell({
                           ? "border-[#E7C75B]/60 bg-[#E7C75B]/10 text-[#E7C75B]"
                           : "border-[#2A302A] text-[#8A928A] hover:border-[#E7C75B]/50 hover:text-[#E7C75B]"
                       }`}
-                      title="Bukti performa: harga sejak alert, puncak, WIN/MISS"
+                      title="Bukti pergerakan: harga sejak alert, puncak searah, dan status target"
                     >
                       🧾 struk
                     </button>
@@ -291,7 +299,7 @@ export default function AlertsBell({
                     </span>
                   )}
                 </div>
-                {struk === r.id && r.price > 0 && (
+                {struk === r.id && r.price > 0 && r.type !== "whale_liq" && (
                   <div className="mt-1.5">
                     <Receipt kind="whale" id={r.id} symbol={r.symbol} price={r.price} ts={r.ts} side={r.side} heightPx={60} />
                   </div>

@@ -5,7 +5,8 @@ export const dynamic = "force-dynamic";
 
 /** Single-symbol ticker (used as live-price fallback when WS is blocked). */
 export async function GET(req: NextRequest) {
-  const symbol = (req.nextUrl.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
+  const rawSymbol = (req.nextUrl.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
+  const symbol = /^[A-Z0-9]{5,24}$/.test(rawSymbol) ? rawSymbol : "BTCUSDT";
   try {
     const t = await getTicker(symbol);
     return NextResponse.json(t);
