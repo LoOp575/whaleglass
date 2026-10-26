@@ -355,10 +355,10 @@ async function scanSymbol(symbol: string): Promise<boolean> {
   }
 }
 
-export async function tickOnce(maxBatch = BATCH) {
+export async function tickOnce(maxBatch = BATCH): Promise<boolean> {
   const st = store();
-  if (st.sweeping) return;
-  if (Date.now() - st.lastTick < 15_000) return; // throttle tick request-driven
+  if (st.sweeping) return false;
+  if (Date.now() - st.lastTick < 15_000) return false; // throttle tick request-driven
   // Episode lifecycle berjalan INDEPENDENT dari ban scanner — hanya butuh DB
   // + bulk ticker (endpoint ticker/24hr sering lolos saat ban per-endpoint).
   // Transisi (eliminated/survived) tidak boleh tertahan ban.
@@ -377,7 +377,7 @@ export async function tickOnce(maxBatch = BATCH) {
     // sandbox egress IP rotates — probe occasionally so we recover
     // as soon as the ban no longer applies to the current egress
     const alive = await probeBinance();
-    if (!alive) return;
+    if (!alive) return false;
   }
   st.sweeping = true;
   st.lastTick = Date.now();
@@ -442,6 +442,29 @@ export async function tickOnce(maxBatch = BATCH) {
     // scanner. Queue terisi sebelum early-return (mis. banned) ikut terkirim.
     await tgFlush().catch(() => {});
   }
+  return true;
+}
+
+/**
+ * Rantai tick (Task 37 — obat cron eksternal bolong): SATU request membawa
+ * beberapa tick berturut dalam budget waktu ketat (di bawah maxDuration 60 dtk
+ * route cron) supaya ronda 500+ koin tetap maju meski pemanggil jarang.
+ * Berhenti dini bila tick tak membuahkan kerja (ban/throttle/sweeping) —
+ * hindari bakar siklus sia-sia. Return jumlah tick yang benar-benar jalan.
+ */
+export async function tickChain(maxTicks = 3, budgetMs = 35_000): Promise<number> {
+  const t0 = Date.now();
+  let worked = 0;
+  for (let n = 0; n < maxTicks; n++) {
+    if (n > 0 && Date.now() - t0 > budgetMs) break;
+    const st = store();
+    const wait = 15_000 - (Date.now() - st.lastTick); // tunggu throttle habis
+    if (wait > 0) await new Promise((r) => setTimeout(r, Math.min(wait, 16_000)));
+    const did = await tickOnce(12).catch(() => false);
+    if (!did) break;
+    worked++;
+  }
+  return worked;
 }
 
 async function prune() {
@@ -504,7 +527,7 @@ export function kickScanner() {
   }
   g.__wg_boot ??= bootSymbols();
   try {
-    after(() => tickOnce().catch(() => {}));
+    after(() => tickChain(2).catch(() => {}));
   } catch {
     /* dipanggil di luar request scope — abaikan */
   }
