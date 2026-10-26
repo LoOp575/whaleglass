@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
   );
   const mode = paymentMode();
 
-  if (mode === "usdt" && plan.usd > 0) {
+  if (mode === "sol" && plan.usd > 0) {
     return NextResponse.json(
       {
         ok: false,

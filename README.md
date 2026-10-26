@@ -40,16 +40,25 @@ bun run dev                 # http://localhost:3000
 Produksi lokal: `bun run build && bun run start` (standalone server, jalan
 juga dengan `node`).
 
-## Monetisasi Pro (USDT-TRC20)
+## Monetisasi Pro (SOL / Solana) + akses admin
 
-Alurnya meniru PumpGlass: tanpa akun, user membuat order, mengirim jumlah
-**persis** (harga paket + kode unik acak di bawah $0,10) ke satu alamat
-TRC20, lalu server mencocokkan transfer terkonfirmasi via TronGrid. Sekali
-cocok, txid dikunci di `PaymentIntent` dan browser menerima cookie
-`wg_pro` bertanda tangan HMAC. Paket trial 1 jam tetap gratis.
+Alurnya meniru PumpGlass: tanpa akun, user membuat order, harga USD
+dikonversi ke **SOL native** pada rate SOL/USD saat itu, lalu ditambah kode
+unik acak 1–99.999 lamports (< 0,0001 SOL). User mengirim jumlah SOL
+**persis** tersebut ke satu alamat Solana. Server memverifikasi signature
+dan delta saldo penerima via Solana RPC; sekali cocok, signature dikunci di
+`PaymentIntent` dan browser menerima cookie `wg_pro` bertanda tangan HMAC.
+Paket trial 1 jam tetap gratis.
 
 Default harga ada di `src/lib/market/plans.ts` (1 hari $2, 3 hari $5) dan
-bisa dioverride dengan `WG_PRICE_PRO_1D` / `WG_PRICE_PRO_3D`.
+bisa dioverride dengan `WG_PRICE_PRO_1D` / `WG_PRICE_PRO_3D`. Rate normal
+diambil dari ticker live `SOLUSDT`; `WG_SOL_USD_RATE` hanya override
+dev/darurat.
+
+Admin/pemilik situs **tidak membayar**: set `WG_ADMIN_CODE`, buka modal Pro,
+pilih “Admin? Masuk dengan kode”, lalu cookie plan `admin` diterbitkan
+(default 365 hari; override `WG_ADMIN_DAYS`). Header akan menampilkan badge
+`ADMIN` di browser tersebut.
 
 ### Aktivasi produksi
 
@@ -58,20 +67,23 @@ bisa dioverride dengan `WG_PRICE_PRO_1D` / `WG_PRICE_PRO_3D`.
 2. Di Vercel (Production), set sebelum deploy versi pembayaran:
    - `WG_PRO_SECRET` — secret acak kuat (menandatangani cookie Pro; jangan
      diganti setelah live atau semua sesi Pro aktif gugur)
-   - `WG_PAYMENT_MODE=usdt`
-   - `WG_TRC20_ADDRESS` — alamat penerima USDT-TRC20 milikmu
-   - `TRONGRID_API_KEY` — opsional, untuk limit TronGrid lebih longgar
+   - `WG_PAYMENT_MODE=sol`
+   - `WG_SOL_ADDRESS` — alamat Solana penerima SOL milikmu
+   - `WG_ADMIN_CODE` — kode rahasia admin, minimum 12 karakter
+   - `SOLANA_RPC_URL` — opsional tetapi disarankan (RPC khusus); defaultnya
+     RPC publik Solana mainnet
 3. Deploy seperti biasa. Verifikasi: `GET /api/pro/me` harus menunjukkan
-   `payment.mode: "usdt"` dan `payment.configured: true`.
+   `payment.mode: "sol"`, `payment.configured: true`, dan
+   `payment.adminConfigured: true`.
 
 Tanpa alamat, produksi Vercel **fail-closed**: paket berbayar menjawab 503,
 bukan jatuh ke mode demo. Di luar Vercel, default-nya `demo` supaya dev
 lokal bisa mengaktifkan Pro dengan sekali klik. Paksa mode dengan
-`WG_PAYMENT_MODE=demo|usdt`.
+`WG_PAYMENT_MODE=demo|sol`.
 
-Catatan withdraw dari exchange: jumlah yang **diterima alamat** harus sama
-persis dengan instruksi order (3 desimal), jadi fee penarikan harus sudah
-diperhitungkan pengirim.
+Catatan withdraw dari exchange: jumlah SOL yang **diterima alamat** harus
+sama persis dengan instruksi order, jadi fee penarikan harus sudah
+diperhitungkan pengirim. Hanya SOL native di Solana mainnet yang diterima.
 
 ## Mode offline / jaringan terbatas
 

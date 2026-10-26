@@ -11,16 +11,23 @@
  * Produksi tanpa keduanya = fail-closed (tidak bisa grant, tidak ada yang pro).
  *
  * Mode pembayaran:
- * - "usdt": order USDT-TRC20 jumlah unik + verifikasi TronGrid (order route)
- * - "demo": simulasi lama (klik → langsung pro) — HANYA default di luar Vercel
- * Dipilih via WG_PAYMENT_MODE; tanpa itu: alamat TRC20 terkonfigurasi → usdt;
- * di Vercel (produksi) tanpa alamat → usdt tapi order menjawab 503
+ * - "sol": order SOL native — harga USD dikonversi ke lamports unik lalu
+ *   diverifikasi via Solana RPC (order route + solana.ts)
+ * - "demo": simulasi lokal (klik → langsung pro) — HANYA default di luar Vercel
+ * Dipilih via WG_PAYMENT_MODE; tanpa itu: WG_SOL_ADDRESS terkonfigurasi → sol;
+ * di Vercel (produksi) tanpa alamat → sol tapi order menjawab 503
  * (tidak ada Pro gratis diam-diam di produksi).
+ *
+ * Admin: pemilik situs TIDAK membayar. Set WG_ADMIN_CODE (min. 12 karakter)
+ * di server, lalu masuk dari modal Pro → cookie plan "admin" diterbitkan
+ * (default 365 hari, WG_ADMIN_DAYS). Kode tidak pernah dikirim ke klien
+ * selain saat admin mengetiknya sendiri.
  */
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { PLAN_DEFAULTS, type PlanDef } from "./plans";
 
 export const PRO_COOKIE = "wg_pro";
+export const ADMIN_PLAN = "admin";
 
 function envVal(name: string): string | undefined {
   const v = process.env[name];
@@ -75,21 +82,53 @@ export function verifyProCookie(raw: string | undefined | null, nowSec = Math.fl
   return { until, plan };
 }
 
-export type PaymentMode = "usdt" | "demo";
+// ---- Admin (pemilik situs: gratis, tanpa order) ----
 
-export function trc20Address(): string | null {
-  const a = envVal("WG_TRC20_ADDRESS");
-  if (!a || !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a)) return null;
+function adminCode(): string | null {
+  const c = envVal("WG_ADMIN_CODE");
+  return c && c.length >= 12 ? c : null;
+}
+
+export function adminConfigured(): boolean {
+  return adminCode() !== null;
+}
+
+/** Bandingkan kode admin tanpa membocorkan panjang/isi lewat timing. */
+export function verifyAdminCode(input: unknown): boolean {
+  const code = adminCode();
+  if (!code || typeof input !== "string" || input.length === 0 || input.length > 256) {
+    return false;
+  }
+  const a = createHash("sha256").update(input).digest();
+  const b = createHash("sha256").update(code).digest();
+  return timingSafeEqual(a, b);
+}
+
+/** Masa berlaku sesi admin (hari), default 365 — bisa diperbarui kapan saja. */
+export function adminDurationDays(): number {
+  const n = parseInt(envVal("WG_ADMIN_DAYS") ?? "", 10);
+  if (!Number.isFinite(n)) return 365;
+  return Math.min(3650, Math.max(1, n));
+}
+
+// ---- Pembayaran SOL ----
+
+export type PaymentMode = "sol" | "demo";
+
+/** Alamat Solana penerima pembayaran (base58, 32–44 karakter). */
+export function solAddress(): string | null {
+  const a = envVal("WG_SOL_ADDRESS");
+  if (!a || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a)) return null;
   return a;
 }
 
 export function paymentMode(): PaymentMode {
-  const explicit = envVal("WG_PAYMENT_MODE");
-  if (explicit === "usdt" || explicit === "demo") return explicit;
-  if (trc20Address()) return "usdt";
-  // Produksi (Vercel) tanpa alamat terkonfigurasi: tetap mode usdt supaya
+  const explicit = envVal("WG_PAYMENT_MODE")?.toLowerCase();
+  if (explicit === "sol" || explicit === "demo") return explicit;
+  if (solAddress()) return "sol";
+  // Produksi (Vercel) tanpa alamat terkonfigurasi: tetap mode sol supaya
   // order menjawab 503 — BUKAN jatuh ke demo yang memberi Pro gratis.
-  if (process.env.VERCEL) return "usdt";
+  if (process.env.VERCEL) return "sol";
   return "demo";
 }
 
@@ -108,7 +147,8 @@ export function paymentInfo() {
   const mode = paymentMode();
   return {
     mode,
-    configured: mode === "demo" || !!trc20Address(),
+    configured: mode === "demo" || !!solAddress(),
+    adminConfigured: adminConfigured(),
     plans: resolvePlans(),
   };
 }

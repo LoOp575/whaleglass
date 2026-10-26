@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { PRO_COOKIE, paymentInfo, verifyProCookie } from "@/lib/market/pro";
+import { ADMIN_PLAN, PRO_COOKIE, paymentInfo, verifyProCookie } from "@/lib/market/pro";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,7 @@ export async function GET() {
     pro: !!claims,
     pro_until: claims?.until ?? null,
     plan: claims?.plan ?? null,
+    admin: claims?.plan === ADMIN_PLAN,
     payment: paymentInfo(),
   });
 }

@@ -1,4 +1,4 @@
-// Buat tabel PaymentIntent di Turso (order pembayaran Pro USDT-TRC20).
+// Buat tabel PaymentIntent di Turso (order pembayaran Pro SOL / Solana).
 // Kredensial: TURSO_DATABASE_URL/TURSO_AUTH_TOKEN (polos atau suffix _B64)
 // dari process.env atau file .env di cwd — pola sama seperti db.ts.
 // Pakai: node scripts/turso_create_payment.mjs
@@ -34,18 +34,22 @@ const c = createClient({ url, authToken });
 await c.execute(`CREATE TABLE IF NOT EXISTS "PaymentIntent" (
   "id" TEXT NOT NULL PRIMARY KEY,
   "plan" TEXT NOT NULL,
-  "amountUsd" REAL NOT NULL,
+  "priceUsd" REAL NOT NULL,
+  "solUsdRate" REAL NOT NULL,
+  "amountSol" REAL NOT NULL,
+  "amountLamports" TEXT NOT NULL,
   "address" TEXT NOT NULL,
   "status" TEXT NOT NULL DEFAULT 'pending',
-  "txid" TEXT NOT NULL DEFAULT '',
+  "signature" TEXT NOT NULL DEFAULT '',
   "expiresTs" INTEGER NOT NULL,
   "paidTs" INTEGER,
   "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`);
 console.log("CREATE TABLE PaymentIntent: OK");
 await c.execute(`CREATE INDEX IF NOT EXISTS "PaymentIntent_status_idx" ON "PaymentIntent"("status")`);
-await c.execute(`CREATE INDEX IF NOT EXISTS "PaymentIntent_txid_idx" ON "PaymentIntent"("txid")`);
-console.log("INDEX status, txid: OK");
+await c.execute(`CREATE INDEX IF NOT EXISTS "PaymentIntent_signature_idx" ON "PaymentIntent"("signature")`);
+await c.execute(`CREATE INDEX IF NOT EXISTS "PaymentIntent_amountLamports_idx" ON "PaymentIntent"("amountLamports")`);
+console.log("INDEX status, signature, amountLamports: OK");
 
 const chk = await c.execute("SELECT COUNT(*) n FROM PaymentIntent");
 console.log("Jumlah baris PaymentIntent:", chk.rows[0].n);

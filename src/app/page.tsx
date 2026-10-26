@@ -79,7 +79,7 @@ export default function Home() {
             <AlertsBell onOpenToken={openToken} pro={pro.pro} />
             {pro.pro ? (
               <span className="flex items-center gap-1.5 rounded-full border border-[#96E75B]/40 bg-[#96E75B]/10 px-3 py-1.5 text-[11px] font-semibold text-[#96E75B]">
-                <span className="wg-live-dot">⚡</span> PRO
+                <span className="wg-live-dot">⚡</span> {pro.plan === "admin" ? "ADMIN" : "PRO"}
                 {pro.pro_until && (
                   <span className="text-[#8A928A] font-normal">hingga {fmtDate(pro.pro_until)}</span>
                 )}

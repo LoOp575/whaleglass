@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import type { PlanDef } from "@/lib/market/plans";
 
 export interface PaymentState {
-  mode: "usdt" | "demo";
+  mode: "sol" | "demo";
   configured: boolean;
+  adminConfigured?: boolean;
   plans: PlanDef[];
 }
 
@@ -15,6 +16,7 @@ export interface ProState {
   pro: boolean;
   pro_until: number | null;
   plan: string | null;
+  admin: boolean;
   payment: PaymentState | null;
   loading: boolean;
 }
@@ -25,6 +27,7 @@ interface MeResponse {
   pro?: boolean;
   pro_until?: number | null;
   plan?: string | null;
+  admin?: boolean;
   payment?: PaymentState | null;
 }
 
@@ -35,6 +38,7 @@ function applyMe(d: MeResponse): ProState {
     pro: !!d.pro,
     pro_until: d.pro_until ?? null,
     plan: d.plan ?? null,
+    admin: !!d.admin,
     payment: d.payment ?? null,
     loading: false,
   };
@@ -48,6 +52,7 @@ export function usePro() {
     pro: false,
     pro_until: null,
     plan: null,
+    admin: false,
     payment: null,
     loading: true,
   });

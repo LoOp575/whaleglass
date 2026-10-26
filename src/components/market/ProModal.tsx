@@ -67,15 +67,18 @@ export default function ProModal({
   const [checking, setChecking] = useState(false);
   const [infoLoading, setInfoLoading] = useState(true);
   const [payment, setPayment] = useState<PaymentState | null>(null);
-  const [phase, setPhase] = useState<"plans" | "order" | "success">("plans");
+  const [phase, setPhase] = useState<"plans" | "order" | "admin" | "success">("plans");
   const [order, setOrder] = useState<PendingOrder | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [adminCode, setAdminCode] = useState("");
+  const [adminBusy, setAdminBusy] = useState(false);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
   const plans = payment?.plans?.length ? payment.plans : PLAN_DEFAULTS;
   const mode = payment?.mode ?? "demo";
   const configured = payment?.configured ?? true;
+  const adminConfigured = payment?.adminConfigured ?? false;
   const selected = planById(plans, planId);
   const remaining = order ? Math.max(0, order.expiresTs - nowSec) : 0;
 
@@ -84,6 +87,8 @@ export default function ProModal({
       if (!v) {
         setBusy(false);
         setChecking(false);
+        setAdminBusy(false);
+        setAdminCode("");
         setError(null);
         setPhase("plans");
       }
@@ -152,7 +157,7 @@ export default function ProModal({
           window.setTimeout(() => handleOpenChange(false), 1500);
         } else {
           setError(
-            "Pembayaran terdeteksi, tetapi aktivasi Pro gagal di server. Jangan kirim ulang — simpan TXID transfermu dan hubungi admin."
+            "Pembayaran terdeteksi, tetapi aktivasi Pro gagal di server. Jangan kirim ulang — simpan signature transfermu dan hubungi admin."
           );
         }
         return;
@@ -207,6 +212,39 @@ export default function ProModal({
     window.setTimeout(() => handleOpenChange(false), 1200);
   }, [handleOpenChange, onPaid]);
 
+  const submitAdmin = async () => {
+    const code = adminCode.trim();
+    if (adminBusy || !code) return;
+    setAdminBusy(true);
+    setError(null);
+    try {
+      const r = await fetch("/api/pro/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) {
+        setError(
+          d.error === "invalid-admin-code"
+            ? "Kode admin tidak cocok."
+            : d.error === "rate-limited"
+              ? "Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi."
+              : d.error === "admin-not-configured"
+                ? "Login admin belum dikonfigurasi di server."
+                : "Login admin gagal. Coba lagi sebentar lagi."
+        );
+        return;
+      }
+      setAdminCode("");
+      succeedInstantly();
+    } catch {
+      setError("Koneksi ke server gagal. Periksa jaringanmu lalu coba lagi.");
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
   const pay = async () => {
     if (busy || infoLoading) return;
     setBusy(true);
@@ -235,7 +273,7 @@ export default function ProModal({
       }
 
       if (!configured) {
-        setError("Pembayaran USDT belum dikonfigurasi di server.");
+        setError("Pembayaran SOL belum dikonfigurasi di server.");
         return;
       }
 
@@ -250,8 +288,10 @@ export default function ProModal({
           d.error === "rate-limited"
             ? "Terlalu banyak order dibuat. Tunggu beberapa menit lalu coba lagi."
             : d.error === "payment-not-configured"
-              ? "Pembayaran USDT belum dikonfigurasi di server."
-              : "Order gagal dibuat. Coba lagi sebentar lagi."
+              ? "Pembayaran SOL belum dikonfigurasi di server."
+              : d.error === "price-unavailable"
+                ? "Harga SOL sedang tidak tersedia. Coba lagi sebentar lagi."
+                : "Order gagal dibuat. Coba lagi sebentar lagi."
         );
         return;
       }
@@ -259,7 +299,7 @@ export default function ProModal({
       const next: PendingOrder = {
         orderId: String(d.orderId),
         plan: String(d.plan ?? selected.id),
-        amountLabel: String(d.amountLabel ?? Number(d.amountUsd).toFixed(3)),
+        amountLabel: String(d.amountLabel ?? d.amountSol ?? ""),
         address: String(d.address),
         expiresTs: Number(d.expiresTs),
       };
@@ -292,7 +332,7 @@ export default function ProModal({
     usd <= 0 ? "GRATIS" : mode === "demo" ? "SIMULASI" : `$${formatPrice(usd)}`;
 
   const ctaDisabled =
-    busy || infoLoading || (mode === "usdt" && !configured && selected.usd > 0);
+    busy || infoLoading || (mode === "sol" && !configured && selected.usd > 0);
   const ctaLabel = infoLoading
     ? "MEMUAT METODE PEMBAYARAN…"
     : busy
@@ -300,8 +340,8 @@ export default function ProModal({
       : selected.usd <= 0
         ? "AKTIFKAN TRIAL GRATIS"
         : mode === "demo"
-          ? `BAYAR DENGAN USDT (SIMULASI) — ${selected.label}`
-          : `BAYAR $${formatPrice(selected.usd)} USDT — ${selected.label}`;
+          ? `BAYAR DENGAN SOL (SIMULASI) — ${selected.label}`
+          : `BAYAR $${formatPrice(selected.usd)} DENGAN SOL — ${selected.label}`;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -311,11 +351,13 @@ export default function ProModal({
             <span className="text-[#96E75B]">⚡</span> WhaleGlass Pro
           </DialogTitle>
           <DialogDescription className="text-[#8A928A] text-sm">
-            {phase === "order"
-              ? "Selesaikan transfer USDT-TRC20 di bawah ini. Pro terbuka otomatis di browser ini begitu transfer terkonfirmasi — tanpa akun, tanpa auto-renewal."
-              : mode === "usdt"
-                ? "Tanpa akun: buat order, kirim USDT-TRC20 dengan jumlah unik yang ditampilkan, lalu Pro terbuka otomatis di browser ini. Tanpa auto-renewal."
-                : "Mekanisme persis PumpGlass: tanpa akun, bayar → Pro terbuka otomatis di browser ini (cookie bertanda tangan), tanpa auto-renewal. Mode ini simulasi — tidak ada USDT sungguhan."}
+            {phase === "admin"
+              ? "Akses admin tidak memerlukan pembayaran. Masukkan kode admin server untuk membuka Pro di browser ini."
+              : phase === "order"
+                ? "Selesaikan transfer SOL di bawah ini. Pro terbuka otomatis di browser ini begitu transfer terkonfirmasi — tanpa akun, tanpa auto-renewal."
+                : mode === "sol"
+                  ? "Tanpa akun: buat order, harga USD dikonversi ke SOL, lalu kirim jumlah unik yang ditampilkan. Pro terbuka otomatis di browser ini. Tanpa auto-renewal."
+                  : "Mekanisme persis PumpGlass: tanpa akun, bayar → Pro terbuka otomatis di browser ini (cookie bertanda tangan), tanpa auto-renewal. Mode ini simulasi — tidak ada SOL sungguhan."}
           </DialogDescription>
         </DialogHeader>
 
@@ -369,8 +411,8 @@ export default function ProModal({
               <div>✓ Whale entries &amp; net position terbuka</div>
               <div>✓ Sinyal Pump Catcher real-time</div>
               <div>✓ Data whale berhenti di server untuk mode tamu — bukan sekadar disembunyikan</div>
-              {mode === "usdt" && selected.usd > 0 && (
-                <div>✓ Jumlah kirim akhir ditambah kode unik &lt; $0.10 agar order terdeteksi otomatis</div>
+              {mode === "sol" && selected.usd > 0 && (
+                <div>✓ Konversi SOL live saat order dibuat + kode unik &lt; 0.0001 SOL agar terdeteksi otomatis</div>
               )}
             </div>
 
@@ -383,11 +425,75 @@ export default function ProModal({
               {ctaLabel}
             </Button>
             <p className="text-center text-[10px] text-[#5A625A]">
-              {mode === "usdt"
-                ? "Jaringan TRON (TRC20) · Pro menempel pada cookie browser ini · Tidak ada perpanjangan otomatis"
-                : "Simulasi lokal: aktivasi langsung tanpa transaksi TRON nyata."}
+              {mode === "sol"
+                ? "Solana mainnet · Pro menempel pada cookie browser ini · Tidak ada perpanjangan otomatis"
+                : "Simulasi lokal: aktivasi langsung tanpa transaksi Solana nyata."}
             </p>
+            {adminConfigured && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setPhase("admin");
+                }}
+                className="mx-auto block text-[11px] text-[#6A726A] underline decoration-dotted underline-offset-4 transition-colors hover:text-[#96E75B]"
+              >
+                Admin? Masuk dengan kode
+              </button>
+            )}
           </>
+        )}
+
+        {phase === "admin" && (
+          <div className="space-y-3">
+            <div className="rounded-lg border border-[#2A302A] bg-[#070807] px-4 py-3">
+              <label
+                htmlFor="wg-admin-code"
+                className="text-[10px] tracking-widest text-[#8A928A]"
+              >
+                KODE ADMIN
+              </label>
+              <input
+                id="wg-admin-code"
+                type="password"
+                value={adminCode}
+                onChange={(e) => setAdminCode(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void submitAdmin();
+                }}
+                autoComplete="current-password"
+                autoFocus
+                placeholder="Masukkan kode admin"
+                className="mt-2 w-full rounded-md border border-[#2A302A] bg-[#0E110E] px-3 py-2 font-mono text-sm text-[#F2F5F2] outline-none transition-colors placeholder:text-[#5A625A] focus:border-[#96E75B]/70"
+              />
+            </div>
+            <p className="text-[11px] leading-relaxed text-[#8A928A]">
+              Admin tidak membayar. Kode yang benar menerbitkan akses Pro jangka
+              panjang khusus untuk browser ini.
+            </p>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                onClick={() => void submitAdmin()}
+                disabled={adminBusy || !adminCode.trim()}
+                className="flex-1 bg-[#E2E5E0] text-[#070807] hover:bg-white font-bold font-mono disabled:opacity-60"
+              >
+                {adminBusy ? "MEMERIKSA…" : "MASUK ADMIN"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setError(null);
+                  setAdminCode("");
+                  setPhase("plans");
+                }}
+                className="border-[#2A302A] bg-transparent text-[#C8D0C8] hover:bg-[#1A1E1A] font-mono"
+              >
+                KEMBALI
+              </Button>
+            </div>
+          </div>
         )}
 
         {phase === "order" && order && (
@@ -401,7 +507,7 @@ export default function ProModal({
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <span className="font-mono text-2xl font-extrabold text-[#96E75B]">
-                  {order.amountLabel} USDT
+                  {order.amountLabel} SOL
                 </span>
                 <button
                   type="button"
@@ -414,7 +520,7 @@ export default function ProModal({
             </div>
 
             <div className="rounded-lg border border-[#2A302A] bg-[#070807] px-4 py-3">
-              <div className="text-[10px] tracking-widest text-[#8A928A]">KE ALAMAT TRC20</div>
+              <div className="text-[10px] tracking-widest text-[#8A928A]">KE ALAMAT SOLANA</div>
               <div className="mt-1 break-all font-mono text-xs leading-relaxed text-[#F2F5F2]">
                 {order.address}
               </div>
@@ -428,8 +534,8 @@ export default function ProModal({
             </div>
 
             <div className="space-y-1 text-[11px] leading-relaxed text-[#8A928A]">
-              <div>• Hanya <b className="text-[#F2F5F2]">USDT jaringan TRON (TRC20)</b>.</div>
-              <div>• Jumlah yang <b className="text-[#F2F5F2]">diterima alamat</b> harus persis {order.amountLabel} — perhatikan fee penarikan dari exchange.</div>
+              <div>• Hanya <b className="text-[#F2F5F2]">SOL native di Solana mainnet</b>.</div>
+              <div>• Jumlah yang <b className="text-[#F2F5F2]">diterima alamat</b> harus persis {order.amountLabel} SOL — perhatikan fee penarikan dari exchange.</div>
               <div>• Biarkan halaman ini terbuka; status diperiksa otomatis tiap 8 detik.</div>
             </div>
 
@@ -439,7 +545,7 @@ export default function ProModal({
                 {remaining <= 0
                   ? "Waktu order habis — memeriksa status akhir…"
                   : checking
-                    ? "Memeriksa blockchain TRON…"
+                    ? "Memeriksa blockchain Solana…"
                     : "Menunggu transfer masuk dan terkonfirmasi…"}
               </span>
             </div>

@@ -3,12 +3,12 @@ import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { planById } from "@/lib/market/plans";
 import { PRO_COOKIE, resolvePlans, signProCookie, verifyProCookie } from "@/lib/market/pro";
-import { fetchUsdtTransfers, findPaymentTx } from "@/lib/market/tron";
+import { fetchSolTransfers, findSolPayment, formatSol } from "@/lib/market/solana";
 import { pushEvent } from "@/lib/market/store";
 
 export const dynamic = "force-dynamic";
 
-// Throttle cek TronGrid per order (klien polling tiap 8 dtk; instance lain
+// Throttle cek Solana RPC per order (klien polling tiap 8 dtk; instance lain
 // punya map sendiri — cukup untuk menahan spam, bukan gerbang keamanan).
 const g = globalThis as unknown as { __wg_payCheck?: Map<string, number> };
 const lastCheck = (g.__wg_payCheck ??= new Map());
@@ -29,8 +29,9 @@ async function grant(planId: string, until: number): Promise<boolean> {
 
 /**
  * Status order + verifikasi on-demand: polling klien adalah pemicunya
- * (tanpa cron khusus). TronGrid gagal → tetap "pending" (check: unavailable),
- * tidak pernah 500. Sekali paid, txid terkunci & cookie diterbitkan.
+ * (tanpa cron khusus). Solana RPC gagal → tetap "pending"
+ * (check: unavailable), tidak pernah 500. Sekali paid, signature terkunci
+ * & cookie Pro diterbitkan.
  */
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -75,24 +76,23 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     lastCheck.set(id, Date.now());
     try {
       const sinceMs = intent.createdAt.getTime() - 5 * 60_000;
-      const txs = await fetchUsdtTransfers(intent.address, 50, sinceMs);
+      const txs = await fetchSolTransfers(intent.address, sinceMs);
       const usedRows = await db.paymentIntent.findMany({
-        where: { status: "paid", txid: { not: "" } },
-        select: { txid: true },
+        where: { status: "paid", signature: { not: "" } },
+        select: { signature: true },
       });
-      const usedTxids = new Set(usedRows.map((r) => r.txid));
-      const match = findPaymentTx(txs, {
-        to: intent.address,
-        amountUsd: intent.amountUsd,
+      const usedSignatures = new Set(usedRows.map((r) => r.signature));
+      const match = findSolPayment(txs, {
+        lamports: intent.amountLamports,
         sinceMs, // toleransi jam; jumlah unik tetap pelindung utama
-        usedTxids,
+        usedSignatures,
       });
       check = "done";
       if (match) {
         // klaim atomik: hanya transisi pending→paid pertama yang menang
         const upd = await db.paymentIntent.updateMany({
           where: { id, status: "pending" },
-          data: { status: "paid", txid: match.txid, paidTs: now },
+          data: { status: "paid", signature: match.signature, paidTs: now },
         });
         if (upd.count === 1) {
           // Pembelian saat Pro masih aktif menumpuk dari sisa masa berjalan.
@@ -107,19 +107,22 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
             status: "paid",
             plan: plan.id,
             pro_until: granted ? until : null,
-            txid: match.txid,
+            signature: match.signature,
           });
         }
       }
     } catch {
-      check = "unavailable"; // TronGrid tak terjangkau — klien tetap polling
+      check = "unavailable"; // Solana RPC tak terjangkau — klien tetap polling
     }
   }
   return NextResponse.json({
     ok: true,
     status: "pending",
     plan: plan.id,
-    amountUsd: intent.amountUsd,
+    amountSol: formatSol(intent.amountLamports),
+    amountLamports: intent.amountLamports,
+    priceUsd: intent.priceUsd,
+    solUsdRate: intent.solUsdRate,
     expiresTs: intent.expiresTs,
     check,
   });
