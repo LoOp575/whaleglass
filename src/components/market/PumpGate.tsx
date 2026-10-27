@@ -19,14 +19,15 @@ import { usePolling } from "./usePolling";
 
 interface PumpRow {
   id: string;
-  symbol: string;
+  symbol: string; // "••••••" dari server bila locked (tamu + fresh)
   risePct: number;
-  price: number;
-  low24: number;
-  high24: number;
+  price: number | null; // null = ditahan server (locked)
+  low24: number | null;
+  high24: number | null;
   ts: number;
   source: string;
   fresh: boolean;
+  locked?: boolean; // server-side paywall: fresh <24 jam untuk tamu
   ageMin: number;
   sincePct: number | null;
   nowPrice: number | null;
@@ -176,7 +177,9 @@ export default function PumpGate({
           dan sampai sekarang belum terbukti lebih baik dari Pump Catcher.
           Aturan episode sama persis dengan Pump Catcher (kematian tunggal: close 1m −5% di bawah
           alert, badge 🛡 SURVIVED 24 jam, re-entry instan + cooldown 60 menit) — jadi duel-nya adil:
-          yang dibandingkan cuma pintu + threshold.
+          yang dibandingkan cuma pintu + threshold. Sama seperti Pump Catcher, sinyal baru
+          (&lt;24 jam) khusus PRO — untuk tamu simbol &amp; harganya diburamkan (dan ditahan
+          di server); yang tampil hanya % kenaikan + umurnya.
         </p>
         </details>
         <div className="mt-2 text-[11px] text-[#7E887E]">
@@ -254,15 +257,16 @@ export default function PumpGate({
                   </td>
                 </tr>
               )}
-              {rows.map((r) => {
-                const key = `${r.symbol}:${r.ts}`;
-                const open = struk === key;
+              {rows.map((r, i) => {
+                const rowLocked = r.locked === true || (r.fresh && !pro);
+                const key = rowLocked ? `locked:${r.ts}:${i}` : `${r.symbol}:${r.ts}`;
+                const open = struk === key && !rowLocked;
                 return (
                 <Fragment key={key}>
                 <tr
                   key={key}
                   onClick={() => {
-                    if (r.fresh && !pro) {
+                    if (rowLocked) {
                       track("unlock_click", "pg-row@pump-gate");
                       onUnlockPro();
                     } else {
@@ -276,7 +280,7 @@ export default function PumpGate({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (r.fresh && !pro) {
+                        if (rowLocked) {
                           track("unlock_click", "pg-row@pump-gate");
                           onUnlockPro();
                         } else {
@@ -284,9 +288,13 @@ export default function PumpGate({
                         }
                       }}
                       className="font-semibold text-[#F2F5F2] underline-offset-4 hover:text-[#96E75B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#96E75B]"
-                      aria-label={r.fresh && !pro ? `Sinyal ${r.symbol} khusus Pro — buka penawaran Pro` : `Buka token ${r.symbol}`}
+                      aria-label={rowLocked ? "Sinyal baru khusus Pro — buka penawaran Pro" : `Buka token ${r.symbol}`}
                     >
-                      {r.symbol}
+                      {rowLocked ? (
+                        <span className="wg-fake" aria-hidden="true">{r.symbol}</span>
+                      ) : (
+                        r.symbol
+                      )}
                     </button>
                     {r.state === "survived" && (
                       <Badge
@@ -298,7 +306,7 @@ export default function PumpGate({
                     )}
                     {r.fresh && (
                       <Badge className="ml-2 bg-[#96E75B] text-[#070807] hover:bg-[#96E75B] font-bold text-[10px]">
-                        {pro ? "BARU" : "PRO · BARU"}
+                        {rowLocked ? "PRO · BARU" : "BARU"}
                       </Badge>
                     )}
                   </td>
@@ -306,7 +314,9 @@ export default function PumpGate({
                     +{r.risePct.toFixed(1)}%
                   </td>
                   <td className="py-2 px-3 text-right tabular-nums">
-                    {r.sincePct === null || r.sincePct === undefined ? (
+                    {rowLocked ? (
+                      <span className="wg-fake" aria-hidden="true">•••</span>
+                    ) : r.sincePct === null || r.sincePct === undefined ? (
                       <span className="text-[11px] text-[#7E887E] font-normal">—</span>
                     ) : (
                       <>
@@ -320,49 +330,73 @@ export default function PumpGate({
                         </div>
                         <div
                           className="text-[10px] leading-tight"
-                          title={`alert ${fmtPrice(r.price)} → sekarang ${
+                          title={`alert ${fmtPrice(r.price ?? 0)} → sekarang ${
                             r.nowPrice != null ? fmtPrice(r.nowPrice) : "?"
                           }`}
                         >
                           {r.nowPrice != null ? (
                             <>
-                              <span className="text-[#E7C75B]">{fmtPrice(r.price)}</span>
+                              <span className="text-[#E7C75B]">{fmtPrice(r.price ?? 0)}</span>
                               <span className="text-[#7E887E]"> → </span>
                               <span className="text-[#C9CEC6]">{fmtPrice(r.nowPrice)}</span>
                             </>
                           ) : (
-                            <span className="text-[#E7C75B]">{fmtPrice(r.price)}</span>
+                            <span className="text-[#E7C75B]">{fmtPrice(r.price ?? 0)}</span>
                           )}
                         </div>
                       </>
                     )}
                   </td>
                   <td className="py-2.5 px-3 text-right">
-                    <MfiCell mfi={r.mfi ?? null} born={r.mfiBorn ?? null} />
+                    {rowLocked ? (
+                      <span className="wg-fake" aria-hidden="true">••</span>
+                    ) : (
+                      <MfiCell mfi={r.mfi ?? null} born={r.mfiBorn ?? null} />
+                    )}
                   </td>
                   <td
                     className="py-2.5 px-3 text-right tabular-nums text-[#E7C75B]"
                     title="Harga terkunci saat alert tertangkap (bukan harga sekarang)"
                   >
-                    {fmtPrice(r.price)}
+                    {rowLocked ? (
+                      <span className="wg-fake" aria-hidden="true">•••</span>
+                    ) : (
+                      fmtPrice(r.price ?? 0)
+                    )}
                   </td>
                   <td
                     className="py-2.5 px-3 text-right tabular-nums text-[#8A928A] hidden md:table-cell"
                     title="Low 24 jam saat episode lahir — titik start pergerakan"
                   >
-                    {fmtPrice(r.low24)}
+                    {rowLocked ? (
+                      <span className="wg-fake" aria-hidden="true">•••</span>
+                    ) : (
+                      fmtPrice(r.low24 ?? 0)
+                    )}
                   </td>
                   <td
                     className="py-2.5 px-3 text-right tabular-nums text-[#C9CEC6] hidden md:table-cell"
                     title="Volume 24 jam (USD quote) — syarat gate ≥ $1M"
                   >
-                    {r.vol24 != null ? fmtUsd(r.vol24) : "—"}
+                    {rowLocked ? (
+                      <span className="wg-fake" aria-hidden="true">•••</span>
+                    ) : r.vol24 != null ? (
+                      fmtUsd(r.vol24)
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td
                     className="py-2.5 px-3 text-right tabular-nums text-[#C9CEC6] hidden lg:table-cell"
                     title="Umur koin sejak onboard Binance — syarat gate ≥ 10 hari"
                   >
-                    {r.ageDays != null ? fmtAge(r.ageDays) : "—"}
+                    {rowLocked ? (
+                      <span className="wg-fake" aria-hidden="true">•••</span>
+                    ) : r.ageDays != null ? (
+                      fmtAge(r.ageDays)
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td className="py-2.5 px-3 text-right text-[11px] text-[#7E887E]">
                     {r.fresh ? timeAgo(r.ts).replace(" lalu", "") : timeAgo(r.ts)}
@@ -371,6 +405,11 @@ export default function PumpGate({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (rowLocked) {
+                          track("unlock_click", "pg-struk@pump-gate");
+                          onUnlockPro();
+                          return;
+                        }
                         setStruk(open ? null : key);
                         if (!open) track("receipt_open", `gate@${r.symbol}`);
                       }}
@@ -379,7 +418,7 @@ export default function PumpGate({
                           ? "border-[#E7C75B]/60 bg-[#E7C75B]/10 text-[#E7C75B]"
                           : "border-[#2A302A] text-[#8A928A] hover:border-[#E7C75B]/50 hover:text-[#E7C75B]"
                       }`}
-                      title="Struk: harga sejak sinyal, puncak searah, dan status target"
+                      title={rowLocked ? "Struk sinyal baru khusus Pro" : "Struk: harga sejak sinyal, puncak searah, dan status target"}
                     >
                       🧾
                     </button>
@@ -395,7 +434,7 @@ export default function PumpGate({
                         </b>
                         {" · "}sekarang: {r.mfi != null ? r.mfi.toFixed(0) : "n/a"} — pengamat, belum jadi hakim
                       </div>
-                      <Receipt kind="pump" id={r.id} symbol={r.symbol} price={r.price} ts={r.ts} side="long" heightPx={64} />
+                      <Receipt kind="pump" id={r.id} symbol={r.symbol} price={r.price ?? 0} ts={r.ts} side="long" heightPx={64} />
                     </td>
                   </tr>
                 )}

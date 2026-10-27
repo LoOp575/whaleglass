@@ -189,6 +189,9 @@ export async function GET(req: NextRequest) {
   // Server-side paywall: whale entries are withheld from guests (locked).
   const entries = isPro && !klinesStale && klines.length ? deriveEntries(klines) : [];
   const locked = !isPro;
+  // Bahan baku net taker flow (takerBuyBase) tidak dikirim ke tamu —
+  // tanpa itu entries terkunci tidak bisa direkonstruksi dari payload ini.
+  const outKlines = isPro ? klines : klines.map((k) => ({ ...k, takerBuyBase: 0 }));
 
   return NextResponse.json({
     symbol: sym,
@@ -212,7 +215,7 @@ export async function GET(req: NextRequest) {
     whaleHist: wrH,
     crowdHist: crH,
     oiHist: oiH,
-    klines,
+    klines: outKlines,
     timeline: buildTimeline(wrH, crH),
     pro: isPro,
     locked,

@@ -40,7 +40,7 @@ const STEPS = [
     n: "06",
     title: "Paywall server-side",
     body:
-      "Data khusus Pro (net taker flow di halaman token, nominal USD pada alert, klik sinyal <24 jam) ditahan di server untuk tamu — bukan sekadar diblur di browser. Pembayaran memakai SOL dengan jumlah lamport unik per order; server memverifikasi signature dan delta saldo via Solana RPC, lalu menerbitkan cookie Pro bertanda tangan. Order terikat ke browser pembuatnya.",
+      "Data khusus Pro (net taker flow di halaman token, nominal USD pada alert, simbol & harga sinyal pump <24 jam) ditahan di server untuk tamu — bukan sekadar diblur di browser. Pembayaran memakai SOL dengan jumlah lamport unik per order; server memverifikasi signature dan delta saldo via Solana RPC, lalu menerbitkan cookie Pro bertanda tangan. Order terikat ke browser pembuatnya.",
     tag: "Pro · SOL",
   },
   {

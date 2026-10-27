@@ -20,12 +20,13 @@ import { usePolling } from "./usePolling";
 
 interface PumpRow {
   id: string;
-  symbol: string;
+  symbol: string; // "••••••" dari server bila locked (tamu + fresh)
   risePct: number;
-  price: number;
+  price: number | null; // null = ditahan server (locked)
   ts: number;
   source: string;
   fresh: boolean;
+  locked?: boolean; // server-side paywall: fresh <24 jam untuk tamu
   ageMin: number;
   sincePct: number | null;
   nowPrice: number | null;
@@ -141,7 +142,9 @@ export default function PumpRate({
           dan deteksi live bisa tiba sampai ±90 menit setelah candle bakar — jadi angka replay adalah
           batas atas yang optimistis, bukan janji. Catatan jujur: median harga 2 jam kemudian{" "}
           <b className="text-[#F2555A]">−0.32%</b> — spike sering retrace, ini radar buat buka chart
-          cepat, bukan tombol auto-buy.
+          cepat, bukan tombol auto-buy. Sinyal baru (&lt;24 jam) khusus PRO: untuk tamu
+          simbol &amp; harganya diburamkan (dan ditahan di server) — yang tampil hanya
+          % kenaikan + umurnya; sinyal ≥24 jam terbuka gratis.
         </div>
         </details>
         <div className="mt-2 text-[11px] text-[#7E887E]">
@@ -194,15 +197,16 @@ export default function PumpRate({
                   </td>
                 </tr>
               )}
-              {rows.map((r) => {
-                const key = `${r.symbol}:${r.ts}`;
-                const open = struk === key;
+              {rows.map((r, i) => {
+                const rowLocked = r.locked === true || (r.fresh && !pro);
+                const key = rowLocked ? `locked:${r.ts}:${i}` : `${r.symbol}:${r.ts}`;
+                const open = struk === key && !rowLocked;
                 return (
                 <Fragment key={key}>
                 <tr
                   key={key}
                   onClick={() => {
-                    if (r.fresh && !pro) {
+                    if (rowLocked) {
                       track("unlock_click", "rate-row@pump-rate");
                       onUnlockPro();
                     } else {
@@ -216,7 +220,7 @@ export default function PumpRate({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (r.fresh && !pro) {
+                        if (rowLocked) {
                           track("unlock_click", "rate-row@pump-rate");
                           onUnlockPro();
                         } else {
@@ -224,9 +228,13 @@ export default function PumpRate({
                         }
                       }}
                       className="font-semibold text-[#F2F5F2] underline-offset-4 hover:text-[#96E75B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#96E75B]"
-                      aria-label={r.fresh && !pro ? `Sinyal ${r.symbol} khusus Pro — buka penawaran Pro` : `Buka token ${r.symbol}`}
+                      aria-label={rowLocked ? "Sinyal baru khusus Pro — buka penawaran Pro" : `Buka token ${r.symbol}`}
                     >
-                      {r.symbol}
+                      {rowLocked ? (
+                        <span className="wg-fake" aria-hidden="true">{r.symbol}</span>
+                      ) : (
+                        r.symbol
+                      )}
                     </button>
                     {r.state === "survived" && (
                       <Badge
@@ -238,7 +246,7 @@ export default function PumpRate({
                     )}
                     {r.fresh && (
                       <Badge className="ml-2 bg-[#96E75B] text-[#070807] hover:bg-[#96E75B] font-bold text-[10px]">
-                        {pro ? "BARU" : "PRO · BARU"}
+                        {rowLocked ? "PRO · BARU" : "BARU"}
                       </Badge>
                     )}
                   </td>
@@ -246,16 +254,26 @@ export default function PumpRate({
                     +{r.risePct.toFixed(2)}%
                   </td>
                   <td className="py-2.5 px-3 text-right">
-                    <MfiCell mfi={r.mfi ?? null} born={r.mfiBorn ?? null} />
+                    {rowLocked ? (
+                      <span className="wg-fake" aria-hidden="true">••</span>
+                    ) : (
+                      <MfiCell mfi={r.mfi ?? null} born={r.mfiBorn ?? null} />
+                    )}
                   </td>
                   <td
                     className="py-2.5 px-3 text-right tabular-nums text-[#E7C75B]"
                     title="Harga pasar saat scanner mendeteksi sinyal (bukan close candle bakar) — semua pengukuran sejak-alert memakai harga ini"
                   >
-                    {fmtPrice(r.price)}
+                    {rowLocked ? (
+                      <span className="wg-fake" aria-hidden="true">•••</span>
+                    ) : (
+                      fmtPrice(r.price ?? 0)
+                    )}
                   </td>
                   <td className="py-2 px-3 text-right tabular-nums">
-                    {r.sincePct === null || r.sincePct === undefined ? (
+                    {rowLocked ? (
+                      <span className="wg-fake" aria-hidden="true">•••</span>
+                    ) : r.sincePct === null || r.sincePct === undefined ? (
                       <span className="text-[11px] text-[#7E887E] font-normal">—</span>
                     ) : (
                       <>
@@ -270,19 +288,25 @@ export default function PumpRate({
                         <div className="text-[10px] leading-tight">
                           {r.nowPrice != null ? (
                             <>
-                              <span className="text-[#E7C75B]">{fmtPrice(r.price)}</span>
+                              <span className="text-[#E7C75B]">{fmtPrice(r.price ?? 0)}</span>
                               <span className="text-[#7E887E]"> → </span>
                               <span className="text-[#C9CEC6]">{fmtPrice(r.nowPrice)}</span>
                             </>
                           ) : (
-                            <span className="text-[#E7C75B]">{fmtPrice(r.price)}</span>
+                            <span className="text-[#E7C75B]">{fmtPrice(r.price ?? 0)}</span>
                           )}
                         </div>
                       </>
                     )}
                   </td>
                   <td className="py-2.5 px-3 text-right tabular-nums text-[#C9CEC6] hidden md:table-cell" title="Volume 24 jam koin (USD quote)">
-                    {r.vol24 != null ? fmtUsd(r.vol24) : "—"}
+                    {rowLocked ? (
+                      <span className="wg-fake" aria-hidden="true">•••</span>
+                    ) : r.vol24 != null ? (
+                      fmtUsd(r.vol24)
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td className="py-2.5 px-3 text-right text-[11px] text-[#7E887E]">
                     {r.fresh ? timeAgo(r.ts).replace(" lalu", "") : timeAgo(r.ts)}
@@ -291,6 +315,11 @@ export default function PumpRate({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (rowLocked) {
+                          track("unlock_click", "rate-struk@pump-rate");
+                          onUnlockPro();
+                          return;
+                        }
                         setStruk(open ? null : key);
                         if (!open) track("receipt_open", `rate@${r.symbol}`);
                       }}
@@ -299,7 +328,7 @@ export default function PumpRate({
                           ? "border-[#96E75B]/60 bg-[#96E75B]/10 text-[#96E75B]"
                           : "border-[#2A302A] text-[#8A928A] hover:border-[#96E75B]/50 hover:text-[#96E75B]"
                       }`}
-                      title="Struk: harga sejak sinyal, puncak searah, dan status target"
+                      title={rowLocked ? "Struk sinyal baru khusus Pro" : "Struk: harga sejak sinyal, puncak searah, dan status target"}
                     >
                       🧾
                     </button>
@@ -315,7 +344,7 @@ export default function PumpRate({
                         </b>
                         {" · "}MFI sekarang: {r.mfi != null ? r.mfi.toFixed(0) : "n/a"} — pengamat, belum jadi hakim
                       </div>
-                      <Receipt kind="pump" id={r.id} symbol={r.symbol} price={r.price} ts={r.ts} side="long" heightPx={64} />
+                      <Receipt kind="pump" id={r.id} symbol={r.symbol} price={r.price ?? 0} ts={r.ts} side="long" heightPx={64} />
                     </td>
                   </tr>
                 )}

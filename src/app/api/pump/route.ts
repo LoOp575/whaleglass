@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import {
   kickScanner,
   gateWatch,
@@ -13,11 +14,16 @@ import { mfiNeedsRefresh, mfiLive, mfiDisplay } from "@/lib/market/mfi";
 import { GATE_MIN_VOL24_USD, GATE_MIN_AGE_DAYS, GATE_THRESHOLD_PCT } from "@/lib/market/constants";
 import { PR_MAX_LATE_SEC } from "@/lib/market/pumprate";
 import { db } from "@/lib/db";
+import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 
 export const dynamic = "force-dynamic";
 
-interface PumpRow extends PumpSig {
+interface PumpRow extends Omit<PumpSig, "price" | "low24" | "high24"> {
+  price: number | null; // null = ditahan server untuk tamu (baris fresh terkunci)
+  low24: number | null;
+  high24: number | null;
   fresh: boolean; // <24 jam = tier "PRO tease"
+  locked: boolean; // fresh + bukan Pro → simbol/harga disamarkan di server
   ageMin: number;
   id: string; // PumpSignal.id (untuk struk)
   sincePct: number | null; // % harga live vs harga alert
@@ -79,6 +85,7 @@ export async function GET(req: Request) {
       high24: p.high24,
       risePct: p.risePct,
       fresh: cut - p.ts < 24 * 3600,
+      locked: false, // diisi blok paywall sebelum respons (khusus tamu)
       ageMin: Math.floor((cut - p.ts) / 60),
       id,
       sincePct,
@@ -196,6 +203,41 @@ export async function GET(req: Request) {
       if (d < bestD) { best = x; bestD = d; }
     }
     r.mfiBorn = best && bestD <= 1800 ? best.v : null;
+  }
+
+  // ---- Paywall server-side (tier "PRO tease") ---------------------------
+  // Sinyal fresh (<24 jam) adalah produk berbayar: untuk tamu, simbol +
+  // harga + id struk DITAHAN DI SERVER — bukan sekadar diblur di browser
+  // (konsisten dengan entries /api/token & nominal /api/alerts). Yang
+  // tetap tampil sebagai tease: risePct, umur sinyal, dan status episode.
+  let isPro = false;
+  try {
+    const jar = await cookies();
+    isPro = !!verifyProCookie(jar.get(PRO_COOKIE)?.value);
+  } catch {
+    isPro = false;
+  }
+  if (!isPro) {
+    rows = rows.map((r) =>
+      r.fresh
+        ? {
+            ...r,
+            locked: true,
+            id: "",
+            symbol: "••••••",
+            price: null,
+            low24: null,
+            high24: null,
+            sincePct: null,
+            nowPrice: null,
+            vol24: null,
+            oiUsd: null,
+            ageDays: null,
+            mfi: null,
+            mfiBorn: null,
+          }
+        : r
+    );
   }
 
   const [stats, duelCatcher, duelGate, gate] = await Promise.all([
