@@ -110,6 +110,58 @@ function MiniLines({ series }: { series: { values: number[]; color: string }[] }
   );
 }
 
+function LongPositionRow({
+  label,
+  pct,
+  ago24,
+  ago7d,
+  note,
+}: {
+  label: string;
+  pct: number | null;
+  ago24: number | null;
+  ago7d: number | null;
+  note: string;
+}) {
+  const safePct = pct === null ? 50 : Math.max(0, Math.min(100, pct));
+  const comparison = (value: number | null) => {
+    if (pct === null || value === null) return "—";
+    const delta = pct - value;
+    return `${value.toFixed(1)}% (${delta >= 0 ? "+" : ""}${delta.toFixed(1)} pp)`;
+  };
+  return (
+    <div className="rounded-2xl border border-[#2A302A] bg-[#0B0D0B] p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="text-[10px] font-semibold tracking-[0.16em] text-[#8A928A]">{label}</div>
+          <div className="mt-1 font-sans text-xs text-[#647064]">{note}</div>
+        </div>
+        <div className={`font-mono text-3xl font-black tabular-nums ${pct !== null && pct < 50 ? "text-[#F2555A]" : "text-[#96E75B]"}`}>
+          {pct === null ? "…" : `${pct.toFixed(1)}%`}
+        </div>
+      </div>
+      <div className="relative mt-4 flex h-3 overflow-hidden rounded-full bg-[#F2555A]" aria-hidden="true">
+        <div className="h-full bg-[#96E75B] transition-[width] duration-500" style={{ width: `${safePct}%` }} />
+        <span className="absolute left-1/2 top-0 h-full w-px bg-[#070807]" />
+      </div>
+      <div className="mt-1.5 flex justify-between font-mono text-[10px] tabular-nums text-[#7E887E]">
+        <span>{pct === null ? "long …" : `long ${pct.toFixed(1)}%`}</span>
+        <span>{pct === null ? "short …" : `short ${(100 - pct).toFixed(1)}%`}</span>
+      </div>
+      <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-[#1E231E] pt-3 text-[10px]">
+        <div>
+          <dt className="tracking-[0.12em] text-[#647064]">24J LALU</dt>
+          <dd className="mt-1 font-mono text-[11px] font-bold text-[#C9CEC6]">{comparison(ago24)}</dd>
+        </div>
+        <div>
+          <dt className="tracking-[0.12em] text-[#647064]">7 HARI LALU</dt>
+          <dd className="mt-1 font-mono text-[11px] font-bold text-[#C9CEC6]">{comparison(ago7d)}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
 interface TokenData {
   symbol: string;
   price: number;
@@ -607,6 +659,25 @@ export default function TokenView({
   };
   const whale7dDelta = changeVsAgo(data?.whaleHist ?? [], 24 * 7);
   const crowd7dDelta = changeVsAgo(data?.crowdHist ?? [], 24 * 7);
+  const valueVsAgo = (rows: RatioPt[], hours: number) => {
+    if (!rows.length) return null;
+    const latest = rows[rows.length - 1];
+    const target = latest.ts - hours * 3600;
+    return [...rows].reverse().find((r) => r.ts <= target)?.longPct ?? null;
+  };
+  const whale24hAgo = valueVsAgo(data?.whaleHist ?? [], 24);
+  const crowd24hAgo = valueVsAgo(data?.crowdHist ?? [], 24);
+  const whale7dAgo = valueVsAgo(data?.whaleHist ?? [], 24 * 7);
+  const crowd7dAgo = valueVsAgo(data?.crowdHist ?? [], 24 * 7);
+  const positionGap = data?.wl != null && data?.cr != null ? data.wl - data.cr : null;
+  const positionVerdict =
+    data?.wl == null || data?.cr == null
+      ? "Menunggu data posisi token ini…"
+      : (data.wl >= 50) !== (data.cr >= 50)
+        ? "Whale dan crowd sedang berada di sisi berlawanan."
+        : data.wl >= 50
+          ? "Whale dan crowd sama-sama condong long; gap menunjukkan siapa yang lebih agresif."
+          : "Whale dan crowd sama-sama condong short; gap menunjukkan siapa yang lebih defensif.";
   const price = live?.price ?? data?.price ?? null;
   const ch = live?.ch ?? data?.ch24 ?? 0;
   const histLatestValues = data?.histLatestTs
@@ -621,7 +692,7 @@ export default function TokenView({
   return (
     <div className="space-y-4">
       {/* header */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#2A302A] bg-[#0B0D0B] p-4 sm:p-5">
         <Button
           variant="outline"
           size="sm"
@@ -630,21 +701,26 @@ export default function TokenView({
         >
           ← {backLabel}
         </Button>
-        <h2 className="text-xl font-bold text-[#F2F5F2] font-mono tracking-tight">{symbol}</h2>
-        <span className="text-2xl font-bold tabular-nums text-[#F2F5F2]">
-          {price != null ? fmtPrice(price) : "…"}
-        </span>
-        <span className={`text-sm tabular-nums font-semibold ${(ch ?? 0) >= 0 ? "text-[#96E75B]" : "text-[#F2555A]"}`}>
-          {(ch ?? 0) >= 0 ? "+" : ""}
-          {(ch ?? 0).toFixed(2)}%
-        </span>
-        <span className="flex items-center gap-1.5 text-[11px] text-[#8A928A]">
+        <div>
+          <div className="text-[9px] font-semibold tracking-[0.18em] text-[#96E75B]">TOKEN FILE · WHALE VS CROWD</div>
+          <h1 className="mt-0.5 font-mono text-3xl font-black tracking-tight text-[#F2F5F2]">{symbol}</h1>
+        </div>
+        <div className="ml-auto text-right">
+          <div className="font-mono text-2xl font-black tabular-nums text-[#F2F5F2] sm:text-3xl">
+            {price != null ? fmtPrice(price) : "…"}
+          </div>
+          <div className={`font-mono text-sm tabular-nums font-bold ${(ch ?? 0) >= 0 ? "text-[#96E75B]" : "text-[#F2555A]"}`}>
+            {(ch ?? 0) >= 0 ? "+" : ""}
+            {(ch ?? 0).toFixed(2)}% <span className="font-sans text-[10px] font-semibold text-[#7E887E]">24J</span>
+          </div>
+        </div>
+        <span className="flex items-center gap-1.5 rounded-full border border-[#2A302A] px-2.5 py-1.5 text-[10px] font-semibold text-[#8A928A]">
           <span
             className={`inline-block w-1.5 h-1.5 rounded-full ${
               wsOk === "live" ? "wg-live-dot bg-[#96E75B]" : wsOk === "poll" ? "bg-[#E0A23A]" : "bg-[#5A625A]"
             }`}
           />
-          {wsOk === "live" ? "WS BINANCE" : wsOk === "poll" ? "POLLING" : "…"}
+          {wsOk === "live" ? "WS BINANCE" : wsOk === "poll" ? "POLLING" : "MENGHUBUNGKAN"}
         </span>
         {data?.rise24 != null && (
           <Badge className="bg-[#D9B44A]/15 text-[#D9B44A] border border-[#D9B44A]/40 hover:bg-[#D9B44A]/15">
@@ -663,12 +739,58 @@ export default function TokenView({
           { label: "FUNDING TERAKHIR", val: fundingNow != null ? `${fundingNow >= 0 ? "+" : ""}${(fundingNow * 100).toFixed(4)}%` : "…", cls: (fundingNow ?? 0) >= 0 ? "text-[#96E75B]" : "text-[#F2555A]" },
           { label: "VOL 24J", val: data ? fmtUsd(data.quoteVol) : "…", cls: "text-[#C9CEC6]" },
         ].map((s) => (
-          <div key={s.label} className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-3">
-            <div className="text-[10px] tracking-[0.14em] text-[#8A928A]">{s.label}</div>
-            <div className={`mt-1 text-lg font-bold tabular-nums ${s.cls}`}>{s.val}</div>
+          <div key={s.label} className="rounded-2xl border border-[#2A302A] bg-[#0E110E] p-3">
+            <div className="text-[9px] font-semibold tracking-[0.15em] text-[#7E887E]">{s.label}</div>
+            <div className={`mt-1 font-mono text-lg font-black tabular-nums ${s.cls}`}>{s.val}</div>
           </div>
         ))}
       </div>
+
+      <section className="rounded-2xl border border-[#2A302A] bg-[#0E110E] p-4 sm:p-5" aria-labelledby="token-position-title">
+        <div className="flex flex-wrap items-start gap-3">
+          <div>
+            <div className="text-[9px] font-semibold tracking-[0.18em] text-[#96E75B]">POSISI SAAT INI</div>
+            <h2 id="token-position-title" className="mt-1 font-sans text-2xl font-black tracking-tight text-[#F2F5F2]">
+              Siapa yang long sekarang?
+            </h2>
+            <p className="mt-1 max-w-2xl font-sans text-xs leading-5 text-[#8A928A]">
+              Persentase adalah porsi long; sisanya short. Perbandingan 24 jam dan 7 hari memakai seri posisi token ini.
+            </p>
+          </div>
+          <div className="ml-auto rounded-xl border border-[#2A302A] bg-[#0B0D0B] px-3 py-2 text-right">
+            <div className="text-[9px] font-semibold tracking-[0.14em] text-[#647064]">GAP WHALE − CROWD</div>
+            <div className={`font-mono text-xl font-black tabular-nums ${positionGap !== null && positionGap < 0 ? "text-[#F2555A]" : "text-[#96E75B]"}`}>
+              {positionGap === null ? "…" : `${positionGap >= 0 ? "+" : "−"}${Math.abs(positionGap).toFixed(1)} pp`}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+          <LongPositionRow
+            label="WHALES / TOP-TRADER POSITIONS"
+            pct={data?.wl ?? null}
+            ago24={whale24hAgo}
+            ago7d={whale7dAgo}
+            note="Endpoint posisi top-trader Binance"
+          />
+          <LongPositionRow
+            label="CROWD / ALL ACCOUNTS"
+            pct={data?.cr ?? null}
+            ago24={crowd24hAgo}
+            ago7d={crowd7dAgo}
+            note="Endpoint akun global Binance"
+          />
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-[#96E75B]/8 px-3 py-2 font-sans text-xs text-[#C9CEC6]">
+          <span className="font-black text-[#96E75B]">Baca cepat:</span>
+          <span>{positionVerdict}</span>
+          <span className="text-[#7E887E]">Konsensus proxy {data?.wl != null && data?.cr != null ? `${Math.min(data.wl, data.cr).toFixed(1)}%` : "…"} = min(whale, crowd), bukan kohort Smart terpisah.</span>
+        </div>
+        <p className="mt-3 font-sans text-[11px] leading-5 text-[#647064]">
+          PumpGlass menampilkan jumlah whale, ukuran posisi, entry rata-rata, dan PnL kohort. Binance publik tidak menyediakan data per kohort itu kepada WhaleGlass, jadi panel tersebut tidak dikarang.
+        </p>
+      </section>
 
       {data && (
         <div className="text-[11px] leading-relaxed text-[#7E887E]">
@@ -712,7 +834,7 @@ export default function TokenView({
       )}
 
       {/* chart */}
-      <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-3 space-y-1">
+      <div className="rounded-2xl border border-[#2A302A] bg-[#0E110E] p-3 space-y-1">
         <div className="flex flex-wrap items-center gap-2 px-1">
           <span className="text-[10px] tracking-[0.14em] text-[#8A928A]">HARGA + VOLUME · {chartInterval.toUpperCase()}</span>
           <div className="ml-auto flex flex-wrap gap-1" role="group" aria-label="Pilih timeframe chart">
@@ -742,7 +864,7 @@ export default function TokenView({
       </div>
 
       {/* Indikator turunan timeframe aktif */}
-      <section className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-4">
+      <section className="rounded-2xl border border-[#2A302A] bg-[#0E110E] p-4">
         <div className="mb-3 flex flex-wrap items-start gap-2">
           <div>
             <h3 className="text-sm font-semibold">Indikator {chartInterval}</h3>
