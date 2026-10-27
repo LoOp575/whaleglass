@@ -31,9 +31,9 @@ const STEPS = [
   },
   {
     n: "05",
-    title: "Tiga detektor pump",
+    title: "Empat detektor pump",
     body:
-      "Pump Catcher: kenaikan ≥3% dari low 24 jam berjalan (semua koin). Pump Gate (eksperimen): ≥2% tetapi hanya koin bervolume ≥$1M dan berumur ≥10 hari. Pump Rate (eksperimen): MFI oversold → dua candle senyap → candle bakar bervolume besar. Ketiganya memakai aturan episode yang sama: tereliminasi hanya bila close candle 1m −5% di bawah harga sinyal; bertahan 24 jam = SURVIVED.",
+      "Pump Catcher: kenaikan ≥3% dari low 24 jam berjalan (semua koin). Pump Gate (eksperimen): ≥2% tetapi hanya koin bervolume ≥$1M dan berumur ≥10 hari. Pump Rate v1 (eksperimen): MFI oversold → dua candle senyap → candle bakar bervolume besar. Pump Rate v2 (lintasan duel terpisah): trough/recovery MFI → base 45 menit dengan baseline prior-only → breakout ternormalisasi ATR + taker-buy + skor kualitas. Keempatnya memakai aturan episode yang sama: tereliminasi hanya bila close candle 1m −5% di bawah harga sinyal; bertahan 24 jam = SURVIVED.",
     tag: "Sinyal",
   },
   {
@@ -80,7 +80,7 @@ export default function HowItWorks() {
         <h2 className="text-lg font-bold text-[#F2F5F2]">Cara kerja WhaleGlass</h2>
         <p className="mt-2 font-sans text-sm text-[#8A928A] leading-relaxed">
           WhaleGlass adalah scanner transparan di atas data publik Binance Futures: posisi whale vs
-          crowd, tiga detektor pump, alert whale, dan struk publik untuk setiap sinyal. Semua rumus
+          crowd, empat detektor pump, alert whale, dan struk publik untuk setiap sinyal. Semua rumus
           dan keterbatasannya ditulis terbuka di bawah — tidak ada klaim akurasi yang tidak bisa
           kamu verifikasi sendiri dari Track Record.
         </p>

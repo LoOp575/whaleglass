@@ -60,7 +60,7 @@ model PumpSignal {
   low24     Float
   high24    Float
   ts        Int
-  source    String   @default("catcher") // catcher (3%, semua koin) | gate (2%, koin lolos gate kualitas)
+  source    String   @default("catcher") // catcher | gate | rate (Pump Rate v1) | rate2 (Pump Rate v2)
   outcome   String   @default("") // cache "struk": JSON hasil rekonstruksi kline (peak/pnl/win)
   createdAt DateTime @default(now())
 
@@ -79,7 +79,7 @@ model PumpEpisode {
   alertPrice Float // harga saat episode lahir (terkunci)
   base       Float // low24 saat lahir — acuan re-arm ketat
   risePct    Float
-  source     String   @default("catcher") // catcher | gate — lintasan episode independen (duel eksperimen)
+  source     String   @default("catcher") // catcher | gate | rate | rate2 — lintasan episode independen
   state      String   @default("alive") // alive | eliminated | survived
   bornTs     Int
   endTs      Int?

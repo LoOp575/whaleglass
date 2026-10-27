@@ -175,7 +175,13 @@ function esc(s: string): string {
 }
 
 function trackLabel(source: string): string {
-  return source === "gate" ? "GATE 🧪" : source === "rate" ? "RATE ⚡" : "CATCHER";
+  return source === "gate"
+    ? "GATE 🧪"
+    : source === "rate"
+      ? "RATE V1 ⚡"
+      : source === "rate2"
+        ? "RATE V2 🧪"
+        : "CATCHER";
 }
 
 function ageLabel(days: number): string {
