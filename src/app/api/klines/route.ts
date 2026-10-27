@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { getKlines } from "@/lib/market/binance";
+import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +16,20 @@ export async function GET(req: NextRequest) {
   const limit = Math.max(1, Math.min(parsedLimit, 500));
   try {
     const klines = await getKlines(symbol, interval, limit);
-    return NextResponse.json({ symbol, interval, klines });
+    // Konsisten dengan /api/token: takerBuyBase (bahan baku net taker flow
+    // khusus Pro) di-nol-kan untuk tamu.
+    let isPro = false;
+    try {
+      const jar = await cookies();
+      isPro = !!verifyProCookie(jar.get(PRO_COOKIE)?.value);
+    } catch {
+      isPro = false;
+    }
+    return NextResponse.json({
+      symbol,
+      interval,
+      klines: isPro ? klines : { ...klines, klines: klines.klines.map((k) => ({ ...k, takerBuyBase: 0 })) },
+    });
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "klines failed" },

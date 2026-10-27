@@ -536,7 +536,7 @@ export default function ProModal({
 
             <div className="text-[11px] text-[#7E887E] space-y-1">
               <div>✓ Net taker flow &amp; nominal alert terbuka</div>
-              <div>✓ Sinyal pump terbaru dapat langsung dibuka (tanpa menunggu 24 jam)</div>
+              <div>✓ Sinyal pump <b>terbaru terlihat utuh</b> — simbol &amp; harga sinyal &lt;24 jam; tamu hanya melihat versi buram dan baru terbuka setelah 24 jam</div>
               <div>✓ Bedah AI per token</div>
               <div>✓ Data khusus Pro ditahan di server untuk mode tamu — bukan sekadar disembunyikan</div>
               {mode === "sol" && selected.usd > 0 && (

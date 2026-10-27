@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { after } from "next/server";
+import { cookies } from "next/headers";
 import { kickScanner } from "@/lib/market/scanner";
 import { backfillStep, scoreboard } from "@/lib/market/receipt";
 import { db } from "@/lib/db";
+import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,6 +17,17 @@ export const maxDuration = 60;
  */
 export async function GET() {
   kickScanner();
+
+  // Konsisten dengan paywall feed pump: struk sinyal fresh (<24 jam)
+  // memuat simbol sinyal berbayar — tamu hanya menerima struk ≥24 jam.
+  // Agregat scoreboard tetap publik penuh (bukti anti cherry-picking).
+  let isPro = false;
+  try {
+    const jar = await cookies();
+    isPro = !!verifyProCookie(jar.get(PRO_COOKIE)?.value);
+  } catch {
+    isPro = false;
+  }
 
   const sb = await scoreboard();
   const now = Math.floor(Date.now() / 1000);
@@ -36,7 +49,7 @@ export async function GET() {
   let recent: RecentItem[] = [];
   try {
     const [pumps, alerts] = await Promise.all([
-      db.pumpSignal.findMany({ where: { ts: { gte: since }, outcome: { not: "" } }, orderBy: { ts: "desc" }, take: 20 }),
+      db.pumpSignal.findMany({ where: { ts: { gte: since }, outcome: { not: "" } }, orderBy: { ts: "desc" }, take: isPro ? 20 : 40 }),
       db.alert.findMany({
         where: {
           ts: { gte: since },
@@ -46,7 +59,7 @@ export async function GET() {
           side: { in: ["long", "short"] },
         },
         orderBy: { ts: "desc" },
-        take: 20,
+        take: isPro ? 20 : 40,
       }),
     ]);
     const parsed = (s: string) => {
@@ -66,7 +79,8 @@ export async function GET() {
       const v = parsed(a.outcome);
       if (v) items.push({ kind: "whale", id: a.id, symbol: a.symbol, side: a.side, ts: a.ts, refPrice: a.price, type: a.type, receipt: v, ts2: a.ts });
     }
-    recent = items.sort((x, y) => y.ts2 - x.ts2).slice(0, 12);
+    const visible = isPro ? items : items.filter((it) => it.ts <= now - 24 * 3600);
+    recent = visible.sort((x, y) => y.ts2 - x.ts2).slice(0, 12);
   } catch {
     recent = [];
   }
