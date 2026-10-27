@@ -15,6 +15,7 @@ const STATIC_PATHS = [
   "/pump-catcher",
   "/pump-gate",
   "/pump-rate",
+  "/pump-rate-v2",
   "/pump-log",
   "/binance-delisting",
   "/pre-ipo",

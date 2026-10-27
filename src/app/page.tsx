@@ -23,6 +23,7 @@ type Tab =
   | "pump"
   | "gate"
   | "rate"
+  | "rate2"
   | "log"
   | "delisting"
   | "preipo"
@@ -44,6 +45,7 @@ const NAV_TABS: NavTab[] = [
   "pump",
   "gate",
   "rate",
+  "rate2",
   "log",
   "delisting",
   "preipo",
@@ -61,6 +63,7 @@ const TAB_PATH: Record<NavTab, string> = {
   pump: "/pump-catcher",
   gate: "/pump-gate",
   rate: "/pump-rate",
+  rate2: "/pump-rate-v2",
   log: "/pump-log",
   delisting: "/binance-delisting",
   preipo: "/pre-ipo",
@@ -78,7 +81,8 @@ const BACK_LABEL: Record<ReturnTab, string> = {
   today: "Pasar Hari Ini",
   pump: "Pump Catcher",
   gate: "Pump Gate",
-  rate: "Pump Rate",
+  rate: "Pump Rate v1",
+  rate2: "Pump Rate v2",
   log: "Pump Log",
   delisting: "Delisting",
   preipo: "Pre-IPO",
@@ -103,6 +107,7 @@ const MarketToday = dynamic(() => import("@/components/market/MarketToday"), { l
 const DelistingTool = dynamic(() => import("@/components/market/DelistingTool"), { loading: toolLoading("Delisting Tracker") });
 const PreIpoTool = dynamic(() => import("@/components/market/PreIpoTool"), { loading: toolLoading("Pre-IPO") });
 const CryptoCalculator = dynamic(() => import("@/components/market/CryptoCalculator"), { loading: toolLoading("Kalkulator") });
+const PumpRateV2 = dynamic(() => import("@/components/market/PumpRateV2"), { loading: toolLoading("Pump Rate v2") });
 const PumpLog = dynamic(() => import("@/components/market/PumpLog"), { loading: toolLoading("Pump Log") });
 const SignalDetail = dynamic(() => import("@/components/market/SignalDetail"), { loading: toolLoading("Detail Sinyal") });
 
@@ -204,10 +209,18 @@ function HomeToolExplorer({
     {
       href: "/pump-rate",
       glyph: "ƒ",
-      kicker: "SKOR TRANSPARAN",
-      title: "Pump Rate",
-      description: "Nilai peluang berbasis formula terbuka dan riwayat replay yang bisa diaudit.",
+      kicker: "KONTROL V1",
+      title: "Pump Rate v1",
+      description: "Rumus asli MFI + dua candle senyap + candle bakar; tetap berjalan sebagai pembanding.",
       run: () => onOpenTab("rate"),
+    },
+    {
+      href: "/pump-rate-v2",
+      glyph: "ƒ²",
+      kicker: "DUEL EKSPERIMEN",
+      title: "Pump Rate v2",
+      description: "Exhaustion, base prior-only, breakout ATR, taker-buy, skor kualitas, dan duel hasil melawan v1.",
+      run: () => onOpenTab("rate2"),
     },
     {
       href: "/binance-delisting",
@@ -402,7 +415,8 @@ export default function Home({
     { id: "today", label: "Pasar Hari Ini" },
     { id: "pump", label: "Pump Catcher" },
     { id: "gate", label: "Pump Gate" },
-    { id: "rate", label: "Pump Rate" },
+    { id: "rate", label: "Pump Rate v1" },
+    { id: "rate2", label: "Pump Rate v2" },
     { id: "log", label: "Pump Log" },
     { id: "delisting", label: "Delisting" },
     { id: "preipo", label: "Pre-IPO" },
@@ -504,6 +518,7 @@ export default function Home({
         {tab === "pump" && <PumpCatcher onOpen={openToken} onUnlockPro={() => setProOpen(true)} pro={pro.pro} />}
         {tab === "gate" && <PumpGate onOpen={openToken} onUnlockPro={() => setProOpen(true)} pro={pro.pro} />}
         {tab === "rate" && <PumpRate onOpen={openToken} onUnlockPro={() => setProOpen(true)} pro={pro.pro} />}
+        {tab === "rate2" && <PumpRateV2 onOpen={openToken} onUnlockPro={() => setProOpen(true)} pro={pro.pro} />}
         {tab === "log" && (
           <PumpLog
             pro={pro.pro}

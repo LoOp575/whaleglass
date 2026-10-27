@@ -291,7 +291,7 @@ export async function receiptForRow(
   // Pump Rate dapat terdeteksi sampai 90 menit setelah candle bakar close.
   // Evaluasi realistis dimulai saat baris dibuat (waktu deteksi DB), dengan
   // harga open candle 5m berikutnya sebagai proksi entry yang tersedia.
-  if (kind === "pump" && row.source === "rate" && detectedTs > row.ts) {
+  if (kind === "pump" && (row.source === "rate" || row.source === "rate2") && detectedTs > row.ts) {
     evalTs = detectedTs;
     evalPrice = 0;
   }
@@ -473,7 +473,14 @@ function emptyGroup(): GroupStat {
 export interface Scoreboard {
   windowDays: number;
   generatedAt: number;
-  groups: { pump: GroupStat; pump_gate: GroupStat; pump_rate: GroupStat; whale_long: GroupStat; whale_short: GroupStat };
+  groups: {
+    pump: GroupStat;
+    pump_gate: GroupStat;
+    pump_rate: GroupStat;
+    pump_rate_v2: GroupStat;
+    whale_long: GroupStat;
+    whale_short: GroupStat;
+  };
   byType: Record<string, GroupStat>;
   resolvedTotal: number;
 }
@@ -486,6 +493,7 @@ export async function scoreboard(): Promise<Scoreboard> {
     pump: emptyGroup(),
     pump_gate: emptyGroup(),
     pump_rate: emptyGroup(),
+    pump_rate_v2: emptyGroup(),
     whale_long: emptyGroup(),
     whale_short: emptyGroup(),
   };
@@ -566,6 +574,7 @@ export async function scoreboard(): Promise<Scoreboard> {
       pump: [],
       pump_gate: [],
       pump_rate: [],
+      pump_rate_v2: [],
       whale_long: [],
       whale_short: [],
     };
@@ -579,8 +588,16 @@ export async function scoreboard(): Promise<Scoreboard> {
     for (const p of pumps) {
       const v = parseOutcome(p.outcome);
       if (!v || isErr(v) || v.status !== "resolved") continue;
-      const source = p.source === "gate" || p.source === "rate" ? p.source : "catcher";
-      const key = source === "gate" ? "pump_gate" : source === "rate" ? "pump_rate" : "pump";
+      const source =
+        p.source === "gate" || p.source === "rate" || p.source === "rate2" ? p.source : "catcher";
+      const key =
+        source === "gate"
+          ? "pump_gate"
+          : source === "rate"
+            ? "pump_rate"
+            : source === "rate2"
+              ? "pump_rate_v2"
+              : "pump";
       const row = toStatRow(p.symbol, p.ts, v as ReceiptData);
       rowsOf[key].push(row);
       pushType(`pump:${source}`, row, 5);

@@ -13,10 +13,41 @@ import { episodeStats, RULE_VERSION, RULES_V2_TS, EP_ELIM_FACTOR, EP_SURVIVE_SEC
 import { mfiNeedsRefresh, mfiLive, mfiDisplay } from "@/lib/market/mfi";
 import { GATE_MIN_VOL24_USD, GATE_MIN_AGE_DAYS, GATE_THRESHOLD_PCT } from "@/lib/market/constants";
 import { PR_MAX_LATE_SEC } from "@/lib/market/pumprate";
+import { PR2_MAX_LATE_SEC, PR2_MIN_SCORE } from "@/lib/market/pumprate-v2";
 import { db } from "@/lib/db";
 import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 
 export const dynamic = "force-dynamic";
+
+interface RateV2Meta {
+  score: number;
+  tier: "A+" | "A" | "B";
+  components: {
+    exhaustion: number;
+    compression: number;
+    ignition: number;
+    context: number;
+    actionability: number;
+  };
+  lagSec: number;
+  chasePct: number | null;
+  burnCloseTs: number;
+  burnClose: number;
+  baseLow: number;
+  baseHigh: number;
+  atrPct: number;
+  atrX: number;
+  mfiTrough: number;
+  mfiPrev: number;
+  mfiRecovery: number;
+  quietVolX: number;
+  burnVolX: number;
+  takerBuyPct: number;
+  closeLocation: number;
+  bodyShare: number;
+  extension24Pct: number;
+  reasons: string[];
+}
 
 interface PumpRow extends Omit<PumpSig, "price" | "low24" | "high24"> {
   price: number | null; // null = ditahan server untuk tamu (baris fresh terkunci)
@@ -34,6 +65,7 @@ interface PumpRow extends Omit<PumpSig, "price" | "low24" | "high24"> {
   ageDays: number | null; // umur koin (hari sejak onboard) — bukti gate
   mfi: number | null; // MFI 15m LIVE (cache 10 mnt) — pengamat, bukan hakim
   mfiBorn: number | null; // MFI 15m saat episode lahir (TrackEvent mfi_shadow)
+  rateV2: RateV2Meta | null; // fitur/skor lahir khusus source=rate2
 }
 
 // Feed ini tidak memakai outcome. Select eksplisit mencegah JSON outcome
@@ -58,7 +90,7 @@ export async function GET(req: Request) {
   kickScanner();
   const url = new URL(req.url);
   const src = url.searchParams.get("source");
-  const source = src === "gate" || src === "rate" ? src : "catcher";
+  const source = src === "gate" || src === "rate" || src === "rate2" ? src : "catcher";
   const st = store();
   const cut = Math.floor(Date.now() / 1000);
   const since = cut - 48 * 3600;
@@ -96,6 +128,7 @@ export async function GET(req: Request) {
       ageDays: od ? Math.floor((Date.now() - od) / 86_400_000) : null,
       mfi: null, // diisi blok MFI di bawah (live cache)
       mfiBorn: null, // diisi blok MFI di bawah (TrackEvent born)
+      rateV2: null, // diisi TrackEvent pumprate_v2 untuk source=rate2
     };
   };
 
@@ -205,6 +238,63 @@ export async function GET(req: Request) {
     r.mfiBorn = best && bestD <= 1800 ? best.v : null;
   }
 
+  // Fitur lahir Pump Rate v2. TrackEvent dipakai agar tidak perlu migrasi
+  // skema; field dibatasi eksplisit sebelum masuk respons publik.
+  if (source === "rate2") {
+    try {
+      const evs = await db.trackEvent.findMany({
+        where: {
+          name: "pumprate_v2",
+          ts: { gte: since - 600 },
+        },
+        orderBy: { ts: "desc" },
+        select: { meta: true },
+        take: 2000,
+      });
+      const bySignal = new Map<string, RateV2Meta>();
+      for (const e of evs) {
+        try {
+          const m = JSON.parse(e.meta) as Partial<RateV2Meta> & {
+            p?: string;
+            signalId?: string;
+          };
+          if (m.p !== "born" || !m.signalId || bySignal.has(m.signalId)) continue;
+          if (typeof m.score !== "number" || typeof m.tier !== "string") continue;
+          bySignal.set(m.signalId, {
+            score: m.score,
+            tier: m.tier === "A+" || m.tier === "A" ? m.tier : "B",
+            components: {
+              exhaustion: Number(m.components?.exhaustion ?? 0),
+              compression: Number(m.components?.compression ?? 0),
+              ignition: Number(m.components?.ignition ?? 0),
+              context: Number(m.components?.context ?? 0),
+              actionability: Number(m.components?.actionability ?? 0),
+            },
+            lagSec: Number(m.lagSec ?? 0),
+            chasePct: typeof m.chasePct === "number" ? m.chasePct : null,
+            burnCloseTs: Number(m.burnCloseTs ?? 0),
+            burnClose: Number(m.burnClose ?? 0),
+            baseLow: Number(m.baseLow ?? 0),
+            baseHigh: Number(m.baseHigh ?? 0),
+            atrPct: Number(m.atrPct ?? 0),
+            atrX: Number(m.atrX ?? 0),
+            mfiTrough: Number(m.mfiTrough ?? 0),
+            mfiPrev: Number(m.mfiPrev ?? 0),
+            mfiRecovery: Number(m.mfiRecovery ?? 0),
+            quietVolX: Number(m.quietVolX ?? 0),
+            burnVolX: Number(m.burnVolX ?? 0),
+            takerBuyPct: Number(m.takerBuyPct ?? 0),
+            closeLocation: Number(m.closeLocation ?? 0),
+            bodyShare: Number(m.bodyShare ?? 0),
+            extension24Pct: Number(m.extension24Pct ?? 0),
+            reasons: Array.isArray(m.reasons) ? m.reasons.filter((x): x is string => typeof x === "string") : [],
+          });
+        } catch { /* meta rusak — lewati */ }
+      }
+      for (const r of rows) r.rateV2 = r.id ? bySignal.get(r.id) ?? null : null;
+    } catch { /* skor n/a — feed tetap hidup */ }
+  }
+
   // ---- Paywall server-side (tier "PRO tease") ---------------------------
   // Sinyal fresh (<24 jam) adalah produk berbayar: untuk tamu, simbol +
   // harga + id struk DITAHAN DI SERVER — bukan sekadar diblur di browser
@@ -235,15 +325,18 @@ export async function GET(req: Request) {
             ageDays: null,
             mfi: null,
             mfiBorn: null,
+            rateV2: null,
           }
         : r
     );
   }
 
-  const [stats, duelCatcher, duelGate, gate] = await Promise.all([
+  const [stats, duelCatcher, duelGate, duelRate, gate] = await Promise.all([
     episodeStats(48 * 3600, source),
     episodeStats(48 * 3600, "catcher"),
     episodeStats(48 * 3600, "gate"),
+    // Panel duel hanya dipakai halaman v2; jangan bebani feed lain.
+    source === "rate2" ? episodeStats(48 * 3600, "rate") : Promise.resolve(null),
     source === "gate" ? gateWatch() : Promise.resolve(null),
   ]);
   const [dbNewestTs, dbScanned60m, watchlist] = await Promise.all([
@@ -261,10 +354,22 @@ export async function GET(req: Request) {
     rows,
     meta: {
       source,
-      threshold: source === "gate" ? GATE_THRESHOLD_PCT : source === "rate" ? 1.5 : 3,
-      // window tangkap candle bakar (menit) — marker versi detectPumprate
-      // (awalnya 15 = cuma candle closed terakhir; kini 90 = 6 candle closed)
-      windowMin: source === "rate" ? PR_MAX_LATE_SEC / 60 : undefined,
+      threshold:
+        source === "gate"
+          ? GATE_THRESHOLD_PCT
+          : source === "rate"
+            ? 1.5
+            : source === "rate2"
+              ? PR2_MIN_SCORE
+              : 3,
+      // window tangkap candle bakar (menit) — v1 dan v2 sama-sama 90 menit
+      windowMin:
+        source === "rate"
+          ? PR_MAX_LATE_SEC / 60
+          : source === "rate2"
+            ? PR2_MAX_LATE_SEC / 60
+            : undefined,
+      minScore: source === "rate2" ? PR2_MIN_SCORE : undefined,
       gate: { minVolUsd: GATE_MIN_VOL24_USD, minAgeDays: GATE_MIN_AGE_DAYS },
       scanned,
       scannedWindowSec: 3600,
@@ -285,6 +390,7 @@ export async function GET(req: Request) {
       episodes: stats, // { alive, eliminated, survived } dalam 48 jam (lintasan ini)
       hidden,
       duel: { catcher: duelCatcher, gate: duelGate }, // statistik kedua lintasan
+      pumpRateDuel: duelRate ? { v1: duelRate, v2: stats } : undefined, // head-to-head 48 jam
     },
   });
 }

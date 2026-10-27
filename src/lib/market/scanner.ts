@@ -38,6 +38,7 @@ import { tgFlush, tgQueueBorn, tgQueueSurvived } from "./telegram";
 import { mfiShadowLog, moneyFlow15m } from "./mfi";
 import { analyzeTakerFlow } from "./flow";
 import { pumprateStep } from "./pumprate";
+import { pumprateV2Step } from "./pumprate-v2";
 import { after } from "next/server";
 
 /** Vercel serverless: tanpa interval — ticks digerakkan request via after(). */
@@ -380,6 +381,12 @@ async function evalAlerts(snap: Snap) {
     // PUMP RATE (lintasan ketiga): MFI<30 → 2 candle senyap → candle bakar
     // ≥+1.5% vol ≥2× MA20 — NOL request tambahan (numpang kline 15m di atas).
     await pumprateStep(snap.symbol, klines, stale, {
+      detectedTs: snap.ts,
+      detectedPrice: snap.price,
+    });
+    // PUMP RATE V2 adalah lintasan eksperimen terpisah. Ia memakai array
+    // kline yang sama dan tidak mengubah keputusan v1 di atas.
+    await pumprateV2Step(snap.symbol, klines, stale, {
       detectedTs: snap.ts,
       detectedPrice: snap.price,
     });
