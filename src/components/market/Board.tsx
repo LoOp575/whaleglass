@@ -14,8 +14,19 @@ export interface BoardRow {
   cr: number;
   gap: number;
   oi: number;
+  oiUsd?: number;
   oiChg: number;
   wl24: number | null;
+  cr24?: number | null;
+  wlDelta24?: number | null;
+  crDelta24?: number | null;
+  whaleRatio?: number | null;
+  crowdRatio?: number | null;
+  crowdRatioDelta24?: number | null;
+  fundingRate?: number | null;
+  fundingApr?: number | null;
+  fundingIntervalHours?: number | null;
+  nextFundingTime?: number | null;
   ts: number;
 }
 
@@ -35,6 +46,11 @@ export interface BoardMeta {
   medianTs?: number | null;
   fresh15?: number;
   fresh60?: number;
+  crowdMedianLong?: number | null;
+  whaleMedianLong?: number | null;
+  crowdMajorityLong?: number;
+  wl24Covered?: number;
+  fundingCovered?: number;
 }
 
 interface Tape {
@@ -58,7 +74,33 @@ const SRC_LABEL: Record<string, string> = {
   off: "🔴 offline (cooldown)",
 };
 
-type SortKey = "gap" | "wl" | "cr" | "ch" | "oi" | "s";
+type SortKey =
+  | "gap"
+  | "wl"
+  | "wlShort"
+  | "cr"
+  | "crShort"
+  | "consensus"
+  | "changed24"
+  | "ch"
+  | "chLosers"
+  | "oi"
+  | "funding"
+  | "s";
+
+const RANK_OPTIONS: { id: SortKey; label: string }[] = [
+  { id: "gap", label: "Gap terbesar" },
+  { id: "wl", label: "Whale paling long" },
+  { id: "wlShort", label: "Whale paling short" },
+  { id: "cr", label: "Crowd paling long" },
+  { id: "crShort", label: "Crowd paling short" },
+  { id: "consensus", label: "Konsensus long" },
+  { id: "changed24", label: "Berubah 24j" },
+  { id: "ch", label: "Gainers 24j" },
+  { id: "chLosers", label: "Losers 24j" },
+  { id: "oi", label: "OI USD" },
+  { id: "funding", label: "Funding ekstrem" },
+];
 
 function SideBar({ pct, tone }: { pct: number; tone: "long" | "short" }) {
   const color = tone === "long" ? "bg-[#96E75B]" : "bg-[#F2555A]";
@@ -71,6 +113,19 @@ function SideBar({ pct, tone }: { pct: number; tone: "long" | "short" }) {
         {pct.toFixed(0)}%
       </span>
     </div>
+  );
+}
+
+function Delta({ value, suffix = " pp" }: { value?: number | null; suffix?: string }) {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return <span className="text-[#5A625A]">—</span>;
+  }
+  return (
+    <span className={value > 0 ? "text-[#96E75B]" : value < 0 ? "text-[#F2555A]" : "text-[#8A928A]"}>
+      {value > 0 ? "▲ +" : value < 0 ? "▼ " : ""}
+      {value.toFixed(Math.abs(value) < 1 ? 2 : 1)}
+      {suffix}
+    </span>
   );
 }
 
@@ -100,6 +155,8 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
   const [tape, setTape] = useState<Tape | null>(null);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortKey>("gap");
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(60);
   const [updated, setUpdated] = useState<number>(0);
   const [loadState, setLoadState] = useState<"loading" | "ok" | "error">("loading");
   const [reloadKey, setReloadKey] = useState(0);
@@ -140,20 +197,31 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
     [reloadKey]
   );
 
-  const view = useMemo(() => {
+  const allView = useMemo(() => {
     const f = rows.filter((r) => r.s.toLowerCase().includes(q.trim().toLowerCase()));
+    const fundingAbs = (r: BoardRow) => Math.abs(r.fundingRate ?? 0);
+    const changed = (r: BoardRow) => Math.max(Math.abs(r.wlDelta24 ?? 0), Math.abs(r.crDelta24 ?? 0));
     const cmp: Record<SortKey, (a: BoardRow, b: BoardRow) => number> = {
       gap: (a, b) => b.gap - a.gap,
       wl: (a, b) => b.wl - a.wl,
+      wlShort: (a, b) => a.wl - b.wl,
       cr: (a, b) => b.cr - a.cr,
+      crShort: (a, b) => a.cr - b.cr,
+      consensus: (a, b) => Math.min(b.wl, b.cr) - Math.min(a.wl, a.cr),
+      changed24: (a, b) => changed(b) - changed(a),
       ch: (a, b) => b.ch - a.ch,
+      chLosers: (a, b) => a.ch - b.ch,
       // Sort OI harus notional USD; jumlah koin mentah tidak dapat
       // dibandingkan lintas token dengan harga yang sangat berbeda.
-      oi: (a, b) => b.oi * b.p - a.oi * a.p,
+      oi: (a, b) => (b.oiUsd ?? b.oi * b.p) - (a.oiUsd ?? a.oi * a.p),
+      funding: (a, b) => fundingAbs(b) - fundingAbs(a),
       s: (a, b) => a.s.localeCompare(b.s),
     };
-    return [...f].sort(cmp[sort]).slice(0, 60);
+    return [...f].sort(cmp[sort]);
   }, [rows, q, sort]);
+  const pageCount = Math.max(1, Math.ceil(allView.length / pageSize));
+  const safePage = Math.min(page, pageCount - 1);
+  const view = allView.slice(safePage * pageSize, safePage * pageSize + pageSize);
 
   // Kesegaran board tidak boleh ditentukan satu snapshot paling baru.
   // Status aktif mensyaratkan scan terbaru <=5 menit dan median baris
@@ -219,25 +287,31 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
       <div className="flex flex-wrap items-center gap-2">
         <Input
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setPage(0);
+          }}
           placeholder="Cari token… (BTC, SOL, …)"
           aria-label="Cari token"
           className="w-56 bg-[#0E110E] border-[#2A302A] text-[#F2F5F2] placeholder:text-[#7E887E] font-mono text-sm"
         />
-        <div className="flex items-center gap-1 text-[11px] text-[#8A928A]">
-          URUT:
-          {(["gap", "wl", "cr", "ch", "oi"] as SortKey[]).map((k) => (
+        <div className="flex flex-wrap items-center gap-1 text-[11px] text-[#8A928A]">
+          PERINGKAT:
+          {RANK_OPTIONS.map((option) => (
             <button
-              key={k}
-              onClick={() => setSort(k)}
-              aria-pressed={sort === k}
+              key={option.id}
+              onClick={() => {
+                setSort(option.id);
+                setPage(0);
+              }}
+              aria-pressed={sort === option.id}
               className={`rounded px-2 py-2 border transition-colors ${
-                sort === k
+                sort === option.id
                   ? "border-[#96E75B]/50 text-[#96E75B] bg-[#96E75B]/10"
                   : "border-[#2A302A] text-[#8A928A] hover:text-[#C9CEC6]"
               }`}
             >
-              {k === "gap" ? "GAP" : k === "wl" ? "WHALE" : k === "cr" ? "CROWD" : k === "ch" ? "24J" : "OI $"}
+              {option.label}
             </button>
           ))}
         </div>
@@ -250,7 +324,7 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
       {/* table */}
       <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] overflow-hidden">
         <div className="max-h-[540px] overflow-y-auto overflow-x-auto wg-scroll">
-          <table className="w-full min-w-[860px] text-sm">
+          <table className="w-full min-w-[1240px] text-sm">
             <thead className="sticky top-0 bg-[#0B0D0B] z-10">
               <tr className="text-left text-[10px] tracking-[0.12em] text-[#8A928A]">
                 <th className="py-2.5 px-3 font-medium">TOKEN</th>
@@ -259,14 +333,19 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
                 <th className="py-2.5 px-3 font-medium">WHALE LONG</th>
                 <th className="py-2.5 px-3 font-medium">CROWD LONG</th>
                 <th className="py-2.5 px-3 font-medium">GAP (PP)</th>
-                <th className="py-2.5 px-3 font-medium text-right hidden md:table-cell">OI Δ</th>
+                <th className="py-2.5 px-3 font-medium text-right">KONSENSUS</th>
+                <th className="py-2.5 px-3 font-medium text-right">WHALE 24J LALU</th>
+                <th className="py-2.5 px-3 font-medium text-right">CROWD Δ24J</th>
+                <th className="py-2.5 px-3 font-medium text-right">RASIO CROWD</th>
+                <th className="py-2.5 px-3 font-medium text-right">FUNDING</th>
+                <th className="py-2.5 px-3 font-medium text-right hidden md:table-cell">OI Δ / USD</th>
                 <th className="py-2.5 px-3 font-medium text-right hidden lg:table-cell">SCAN</th>
               </tr>
             </thead>
             <tbody>
               {view.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-[#8A928A] text-sm">
+                  <td colSpan={13} className="py-10 text-center text-[#8A928A] text-sm">
                     {loadState === "error" && rows.length === 0 ? (
                       <>
                         Gagal memuat board.{" "}
@@ -321,9 +400,33 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
                   <td className="py-2.5 px-3"><SideBar pct={r.wl} tone={r.wl >= 50 ? "long" : "short"} /></td>
                   <td className="py-2.5 px-3"><SideBar pct={r.cr} tone={r.cr >= 50 ? "long" : "short"} /></td>
                   <td className="py-2.5 px-3"><GapBadge gap={r.gap} signed={r.wl - r.cr} /></td>
+                  <td className="py-2.5 px-3 text-right tabular-nums text-[#C9CEC6]" title="Proxy konsensus: minimum whale-long dan crowd-long; bukan kohort smart-money terpisah.">
+                    {Math.min(r.wl, r.cr).toFixed(1)}%
+                  </td>
+                  <td className="py-2.5 px-3 text-right tabular-nums text-[11px]">
+                    {r.wl24 !== null && r.wl24 !== undefined ? (
+                      <>
+                        <div className="text-[#C9CEC6]">{r.wl24.toFixed(1)}%</div>
+                        <Delta value={r.wlDelta24} />
+                      </>
+                    ) : <span className="text-[#5A625A]">—</span>}
+                  </td>
+                  <td className="py-2.5 px-3 text-right tabular-nums text-[11px]"><Delta value={r.crDelta24} /></td>
+                  <td className="py-2.5 px-3 text-right tabular-nums text-[#C9CEC6]">
+                    {r.crowdRatio !== null && r.crowdRatio !== undefined ? `${r.crowdRatio.toFixed(2)}×` : "—"}
+                  </td>
+                  <td className={`py-2.5 px-3 text-right tabular-nums text-[11px] ${(r.fundingRate ?? 0) >= 0 ? "text-[#96E75B]" : "text-[#F2555A]"}`}>
+                    {r.fundingRate !== null && r.fundingRate !== undefined ? (
+                      <>
+                        <div>{r.fundingRate >= 0 ? "+" : ""}{(r.fundingRate * 100).toFixed(4)}%</div>
+                        <div className="text-[#7E887E]">APR {r.fundingApr !== null && r.fundingApr !== undefined ? `${r.fundingApr >= 0 ? "+" : ""}${r.fundingApr.toFixed(1)}%` : "—"}</div>
+                      </>
+                    ) : "—"}
+                  </td>
                   <td className={`py-2.5 px-3 text-right tabular-nums hidden md:table-cell ${r.oiChg >= 0 ? "text-[#96E75B]" : "text-[#F2555A]"}`}>
                     {r.oiChg >= 0 ? "+" : ""}
                     {r.oiChg.toFixed(2)}%
+                    <div className="text-[10px] text-[#7E887E]">{fmtUsd(r.oiUsd ?? r.oi * r.p)}</div>
                   </td>
                   <td className="py-2.5 px-3 text-right text-[11px] text-[#7E887E] hidden lg:table-cell">
                     {timeAgo(r.ts).replace(" lalu", "")}
@@ -333,12 +436,37 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
             </tbody>
           </table>
         </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-[#1A1E1A] px-3 py-2 text-[11px] text-[#8A928A]">
+          <span>
+            Menampilkan {allView.length ? safePage * pageSize + 1 : 0}–{Math.min(allView.length, safePage * pageSize + view.length)} dari {allView.length} token
+          </span>
+          <span className="text-[#5A625A]">·</span>
+          <span>Median crowd {meta?.crowdMedianLong !== null && meta?.crowdMedianLong !== undefined ? `${meta.crowdMedianLong.toFixed(1)}% long` : "—"}</span>
+          <span>Perbandingan 24j tersedia {meta?.wl24Covered ?? 0} token</span>
+          <div className="ml-auto flex items-center gap-1">
+            <button type="button" disabled={safePage <= 0} onClick={() => setPage((p) => Math.max(0, p - 1))} className="rounded border border-[#2A302A] px-2 py-1 disabled:opacity-40">‹</button>
+            <span>Halaman {safePage + 1}/{pageCount}</span>
+            <button type="button" disabled={safePage >= pageCount - 1} onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))} className="rounded border border-[#2A302A] px-2 py-1 disabled:opacity-40">›</button>
+            <select
+              aria-label="Baris per halaman"
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(0);
+              }}
+              className="ml-2 rounded border border-[#2A302A] bg-[#0E110E] px-2 py-1"
+            >
+              {[25, 50, 60, 100].map((n) => <option key={n} value={n}>{n}/hal</option>)}
+            </select>
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2 text-[11px] text-[#7E887E]">
         <Badge variant="outline" className="border-[#2A302A] text-[#8A928A]">Whale = posisi top-trader (proxy publik Binance)</Badge>
         <Badge variant="outline" className="border-[#2A302A] text-[#8A928A]">Crowd = seluruh akun</Badge>
         <Badge variant="outline" className="border-[#2A302A] text-[#8A928A]">Gap = whale − crowd (poin persen, + = whale lebih long)</Badge>
+        <Badge variant="outline" className="border-[#2A302A] text-[#8A928A]">PnL/entry rata-rata kohort tidak dipublikasikan Binance — tidak dibuat-buat</Badge>
         <Badge variant="outline" className="border-[#2A302A] text-[#8A928A]">Data edukasi, bukan saran finansial</Badge>
       </div>
     </div>

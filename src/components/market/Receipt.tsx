@@ -33,6 +33,9 @@ export interface ReceiptData {
   threshold: number;
   winTs: number | null;
   winHours: number | null;
+  dipBeforePeakPct?: number;
+  dipBeforePeakTs?: number | null;
+  peakAfterSec?: number | null;
   computedAt?: number;
 }
 
@@ -310,6 +313,11 @@ export default function Receipt({
           {isShort ? "puncak (lawan)" : "terendah (lawan)"}{" "}
           <b className="text-[#F2555A]">{fmtPrice(adversePrice)}</b> ({adversePct.toFixed(2)}% lawan)
         </span>
+        {data.dipBeforePeakPct !== undefined && (
+          <span>
+            dip sebelum puncak <b className="text-[#C9CEC6]">{data.dipBeforePeakPct >= 0 ? "+" : ""}{data.dipBeforePeakPct.toFixed(2)}%</b>
+          </span>
+        )}
         <span className="ml-auto">
           {data.status === "running"
             ? `sekarang ${fmtPrice(data.last)} (${dirPnlPct >= 0 ? "+" : ""}${dirPnlPct.toFixed(2)}% searah)`

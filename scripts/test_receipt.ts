@@ -71,14 +71,14 @@ async function main() {
     const first = a as ReceiptData;
     assert.equal(first.trough, 94);
     assert.equal(first.troughTs, base + 600);
-    assert.equal(first.evaluationVersion, 3);
-    console.log("✓ troughTs dan evaluationVersion v3 terisi");
+    assert.equal(first.evaluationVersion, 4);
+    console.log("✓ troughTs dan evaluationVersion v4 terisi");
 
     const persisted = await db.pumpSignal.findUnique({ where: { id: testId } });
     assert.ok(persisted);
     const outcome = JSON.parse(persisted.outcome) as ReceiptData;
     assert.equal(outcome.troughTs, base + 600);
-    assert.equal(outcome.evaluationVersion, 3);
+    assert.equal(outcome.evaluationVersion, 4);
     assert.ok(fetchCalls >= 1);
     console.log("✓ outcome persisten hasil komputasi bersamaan valid");
 

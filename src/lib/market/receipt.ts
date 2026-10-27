@@ -43,6 +43,9 @@ export interface ReceiptData {
   mfePct?: number; // excursi maksimum searah sinyal
   maePct?: number; // excursi maksimum berlawanan (magnitudo >= 0)
   finalDirPct?: number; // pnlPct yang sudah diarahkan sesuai side
+  dipBeforePeakPct?: number; // low terendah sebelum peak searah (PumpGlass: dip before peak)
+  dipBeforePeakTs?: number | null;
+  peakAfterSec?: number | null; // detik dari alert sampai peak searah
   evaluationVersion?: number;
   computedAt: number;
 }
@@ -52,7 +55,7 @@ const RETAIN_SEC = 7 * 24 * 3600; // scoreboard memakai 7 hari terakhir
 const RUNNING_TTL_MS = 2 * 60_000; // refresh struk running maks tiap 2 menit
 const ERR_TTL_MS = 60 * 60_000; // kegagalan kline dicoba lagi setelah 1 jam
 const MAX_POINTS = 96;
-const EVALUATION_VERSION = 3;
+const EVALUATION_VERSION = 4;
 
 export function thresholdFor(kind: ReceiptKind): number {
   return kind === "pump" ? 5 : 3;
@@ -114,6 +117,21 @@ export async function computeReceipt(input: ComputeInput): Promise<ReceiptData> 
   }
 
   const pct = (p: number) => ((p - refPrice) / refPrice) * 100;
+  const favorablePeakTs = side === "short" ? troughTs : peakTs;
+  let dipBeforePeakPrice = side === "short" ? -Infinity : Infinity;
+  let dipBeforePeakTs: number | null = null;
+  for (const k of window) {
+    if (k.time > favorablePeakTs) break;
+    if (side === "short") {
+      if (k.high > dipBeforePeakPrice) {
+        dipBeforePeakPrice = k.high;
+        dipBeforePeakTs = k.time;
+      }
+    } else if (k.low < dipBeforePeakPrice) {
+      dipBeforePeakPrice = k.low;
+      dipBeforePeakTs = k.time;
+    }
+  }
   const last = window[window.length - 1].close;
   const lastCloseTs = window[window.length - 1].time + 300;
   // Resolved hanya setelah candle 5m terakhir dalam window benar-benar
@@ -159,6 +177,11 @@ export async function computeReceipt(input: ComputeInput): Promise<ReceiptData> 
     maePct:
       Math.round(Math.max(0, side === "short" ? pct(peak) : -pct(trough)) * 100) / 100,
     finalDirPct: Math.round((side === "short" ? -pct(last) : pct(last)) * 100) / 100,
+    dipBeforePeakPct: Number.isFinite(dipBeforePeakPrice)
+      ? Math.round(pct(dipBeforePeakPrice) * 100) / 100
+      : undefined,
+    dipBeforePeakTs,
+    peakAfterSec: Math.max(0, favorablePeakTs - ts),
     evaluationVersion: EVALUATION_VERSION,
     computedAt: Date.now(),
   };
@@ -351,7 +374,7 @@ export async function backfillStep(n = 8): Promise<number> {
           {
             AND: [
               { outcome: { contains: '"status":"resolved"' } },
-              { NOT: { outcome: { contains: '"evaluationVersion":3' } } },
+              { NOT: { outcome: { contains: '"evaluationVersion":4' } } },
             ],
           },
         ],
@@ -380,7 +403,7 @@ export async function backfillStep(n = 8): Promise<number> {
           {
             AND: [
               { outcome: { contains: '"status":"resolved"' } },
-              { NOT: { outcome: { contains: '"evaluationVersion":3' } } },
+              { NOT: { outcome: { contains: '"evaluationVersion":4' } } },
             ],
           },
         ],

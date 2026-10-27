@@ -45,10 +45,31 @@ const STEPS = [
   },
   {
     n: "07",
+    title: "CVD & estimasi net long/short",
+    body:
+      "CVD dihitung dari delta taker-buy/sell pada candle (2×takerBuyBase − volume) dan diakumulasikan. Estimasi net long/short menggabungkan perubahan OI dengan sisi taker candle: OI naik + buyer agresif diperlakukan sebagai long dibuka, OI naik + seller sebagai short dibuka, dan sebaliknya saat OI turun. Hasilnya adalah estimator dari data agregat — bukan open/exit wallet whale. Karena memakai taker-buy, panel ini tetap ditahan server untuk tamu.",
+    tag: "Chart · Pro",
+  },
+  {
+    n: "08",
+    title: "Heatmap: model, bukan buku posisi Binance",
+    body:
+      "Cluster likuidasi dibentuk dengan membagi kenaikan OI masa lalu ke bucket leverage 5×/10×/20×/50× pada sisi taker, menempatkan perkiraan likuidasi di sekitar harga entry candle, menyusutkannya saat OI turun, lalu menggabungkan ke bin 0,25%. Binance tidak mempublikasikan entry/leverage tiap posisi, jadi angka ini peta risiko kasar. Dinding bid/ask berasal dari snapshot order book asli saat itu; heatmap order-book historis memerlukan collector depth yang selalu menyala.",
+    tag: "Model transparan",
+  },
+  {
+    n: "09",
     title: "Struk & track record",
     body:
-      "Setiap sinyal diukur selama 24 jam dari harga dan waktu deteksinya: apakah target tersentuh lebih dulu, puncak searah (MFE), gerak lawan terburuk (MAE), dan return akhir. Hasilnya tampil sebagai struk publik dan agregat di Track Record — termasuk sinyal yang gagal. Menyentuh target bukan jaminan profit setelah fee, slippage, dan drawdown.",
+      "Setiap sinyal diukur selama 24 jam dari harga dan waktu deteksinya: apakah target tersentuh lebih dulu, puncak searah (MFE), gerak lawan terburuk (MAE), dip sebelum puncak, waktu mencapai puncak, dan return akhir. Hasilnya tampil sebagai struk publik dan agregat di Track Record — termasuk sinyal yang gagal. Menyentuh target bukan jaminan profit setelah fee, slippage, dan drawdown.",
     tag: "Transparansi",
+  },
+  {
+    n: "10",
+    title: "Tool pendukung & batas datanya",
+    body:
+      "Long/Short memakai snapshot akun global; Funding memakai premiumIndex massal plus fundingInfo untuk interval yang disesuaikan; Pumping memakai bulk ticker 24 jam dan snapshot scanner T−1 jam; Delisting futures memakai deliveryDate resmi pada exchangeInfo; Pre-IPO memakai klasifikasi metadata Binance plus daftar fallback terkurasi. Halaman tiap tool menuliskan cakupan dan hal yang belum bisa dibuktikan dari API publik.",
+    tag: "Tool suite",
   },
 ];
 
