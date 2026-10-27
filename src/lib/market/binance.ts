@@ -331,6 +331,9 @@ export interface BulkTicker {
   price: number;
   ch24: number; // % change 24 jam
   quoteVol: number; // volume quote 24 jam
+  high24: number;
+  low24: number;
+  openPrice: number;
 }
 
 const gBulk = globalThis as unknown as { __wg_bulk?: { at: number; data: Map<string, BulkTicker> } };
@@ -361,6 +364,9 @@ export function getTickersBulk(): Promise<Map<string, BulkTicker>> {
         price,
         ch24: parseFloat(t.priceChangePercent) || 0,
         quoteVol: parseFloat(t.quoteVolume) || 0,
+        high24: parseFloat(t.highPrice) || price,
+        low24: parseFloat(t.lowPrice) || price,
+        openPrice: parseFloat(t.openPrice) || price,
       });
     }
     if (data.size) {
@@ -474,9 +480,160 @@ export function getOiHistLong(symbol: string, period = "1h", limit = 48): Promis
   );
 }
 
+export interface FundingSnapshot {
+  symbol: string;
+  markPrice: number;
+  indexPrice: number;
+  estimatedSettlePrice: number;
+  lastFundingRate: number; // fraction per interval, e.g. 0.0001 = 0.01%
+  nextFundingTime: number; // seconds
+  interestRate: number;
+  time: number; // seconds
+  intervalHours: number;
+  aprPct: number;
+}
+
+interface FundingInfoRaw {
+  symbol: string;
+  fundingIntervalHours?: number;
+}
+
+interface PremiumIndexRaw {
+  symbol: string;
+  markPrice: string;
+  indexPrice: string;
+  estimatedSettlePrice?: string;
+  lastFundingRate: string;
+  nextFundingTime: number;
+  interestRate?: string;
+  time: number;
+}
+
+/**
+ * Funding snapshot for every symbol in one premiumIndex request.
+ * fundingInfo only lists symbols whose interval/cap/floor has been adjusted;
+ * symbols absent from that list use Binance's default 8-hour interval.
+ */
+export function getFundingSnapshots(): Promise<FundingSnapshot[]> {
+  return cached("funding:all", 60_000, async () => {
+    const [premiums, infos] = await Promise.all([
+      fapi<PremiumIndexRaw[]>("/fapi/v1/premiumIndex"),
+      fapi<FundingInfoRaw[]>("/fapi/v1/fundingInfo").catch(() => [] as FundingInfoRaw[]),
+    ]);
+    const intervalBySymbol = new Map<string, number>();
+    for (const info of infos) {
+      if (info.symbol && info.fundingIntervalHours && info.fundingIntervalHours > 0) {
+        intervalBySymbol.set(info.symbol, info.fundingIntervalHours);
+      }
+    }
+    return premiums
+      .filter((r) => r.symbol && Number.isFinite(parseFloat(r.lastFundingRate)))
+      .map((r) => {
+        const intervalHours = intervalBySymbol.get(r.symbol) ?? 8;
+        const lastFundingRate = parseFloat(r.lastFundingRate) || 0;
+        return {
+          symbol: r.symbol,
+          markPrice: parseFloat(r.markPrice) || 0,
+          indexPrice: parseFloat(r.indexPrice) || 0,
+          estimatedSettlePrice: parseFloat(r.estimatedSettlePrice ?? "0") || 0,
+          lastFundingRate,
+          nextFundingTime: Math.floor((r.nextFundingTime || 0) / 1000),
+          interestRate: parseFloat(r.interestRate ?? "0") || 0,
+          time: Math.floor((r.time || 0) / 1000),
+          intervalHours,
+          aprPct: lastFundingRate * (24 / intervalHours) * 365 * 100,
+        };
+      })
+      .sort((a, b) => a.symbol.localeCompare(b.symbol));
+  });
+}
+
+export interface FundingHistoryPoint {
+  ts: number; // seconds
+  rate: number; // fraction
+  markPrice: number;
+}
+
+export function getFundingHistory(symbol: string, limit = 100, startTimeSec?: number): Promise<FundingHistoryPoint[]> {
+  const safeLimit = Math.max(1, Math.min(1000, Math.floor(limit) || 100));
+  const start = startTimeSec && startTimeSec > 0 ? `&startTime=${Math.floor(startTimeSec * 1000)}` : "";
+  return cached(`fundhist:${symbol}:${safeLimit}:${startTimeSec ?? 0}`, 300_000, async () => {
+    const rows = await fapi<{ fundingTime: number; fundingRate: string; markPrice?: string }[]>(
+      `/fapi/v1/fundingRate?symbol=${symbol}&limit=${safeLimit}${start}`
+    );
+    return rows
+      .map((r) => ({
+        ts: Math.floor(r.fundingTime / 1000),
+        rate: parseFloat(r.fundingRate) || 0,
+        markPrice: parseFloat(r.markPrice ?? "0") || 0,
+      }))
+      .sort((a, b) => a.ts - b.ts);
+  });
+}
+
+export interface DepthLevel {
+  price: number;
+  quantity: number;
+}
+
+export interface OrderBookDepth {
+  symbol: string;
+  lastUpdateId: number;
+  bids: DepthLevel[];
+  asks: DepthLevel[];
+  time: number; // seconds
+}
+
+/** REST depth snapshot for one selected symbol (not an all-market stream). */
+export function getDepth(symbol: string, limit = 500): Promise<OrderBookDepth> {
+  const allowed = [5, 10, 20, 50, 100, 500, 1000];
+  const safeLimit = allowed.includes(limit) ? limit : 500;
+  return cached(`depth:${symbol}:${safeLimit}`, 10_000, async () => {
+    const raw = await fapi<{ lastUpdateId: number; bids: [string, string][]; asks: [string, string][]; E?: number; T?: number }>(
+      `/fapi/v1/depth?symbol=${symbol}&limit=${safeLimit}`
+    );
+    const levels = (rows: [string, string][]) => rows
+      .map(([price, quantity]) => ({ price: parseFloat(price), quantity: parseFloat(quantity) }))
+      .filter((x) => Number.isFinite(x.price) && Number.isFinite(x.quantity) && x.price > 0 && x.quantity > 0);
+    return {
+      symbol,
+      lastUpdateId: raw.lastUpdateId,
+      bids: levels(raw.bids ?? []),
+      asks: levels(raw.asks ?? []),
+      time: Math.floor((raw.T ?? raw.E ?? Date.now()) / 1000),
+    };
+  });
+}
+
+export function getOpenInterestNow(symbol: string): Promise<{ symbol: string; openInterest: number; time: number }> {
+  return cached(`oi-now:${symbol}`, 30_000, async () => {
+    const raw = await fapi<{ symbol: string; openInterest: string; time: number }>(
+      `/fapi/v1/openInterest?symbol=${symbol}`
+    );
+    return {
+      symbol: raw.symbol,
+      openInterest: parseFloat(raw.openInterest) || 0,
+      time: Math.floor((raw.time || Date.now()) / 1000),
+    };
+  });
+}
+
+export interface SymbolMeta {
+  symbol: string;
+  baseAsset: string;
+  quoteAsset: string;
+  status: string;
+  contractType: string;
+  onboardDate: number | null; // ms
+  deliveryDate: number | null; // ms; Binance updates this to the delist time for scheduled futures delistings
+  underlyingType: string;
+  underlyingSubType: string[];
+}
+
 export interface ExchangeMeta {
   symbols: string[];
   onboard: Map<string, number>; // symbol → onboardDate (ms epoch) — umur koin (gate kualitas)
+  details: Map<string, SymbolMeta>; // all USDT perpetual rows, including non-TRADING rows for delist tooling
 }
 
 // Last-known-good exchange meta (tanpa expiry): onboard data nyaris statis,
@@ -486,10 +643,17 @@ const gMeta = globalThis as unknown as { __wg_exmeta?: ExchangeMeta };
 /** exchangeInfo (cached 6h + last-known-good): simbol aktif + tanggal onboard per simbol.
  * Sengaja DI LUAR antrean paced & gerbang ban — 1 panggilan per 6 jam, payload besar
  * (±2–3 MB), dan kegagalan tak boleh melumpuhkan boot simbol / gate kualitas. */
+function normalizeExchangeMeta(meta: ExchangeMeta): ExchangeMeta {
+  if (!meta.details) meta.details = new Map<string, SymbolMeta>();
+  if (!meta.onboard) meta.onboard = new Map<string, number>();
+  if (!meta.symbols) meta.symbols = [];
+  return meta;
+}
+
 export function getExchangeMeta(): Promise<ExchangeMeta> {
   const hit = memo.get("exmeta");
   if (hit && Date.now() - hit.t < 6 * 3600_000) {
-    return Promise.resolve(hit.data as ExchangeMeta);
+    return Promise.resolve(normalizeExchangeMeta(hit.data as ExchangeMeta));
   }
   return dedupeInFlight("exchange-meta", async () => {
     const now = Date.now();
@@ -501,16 +665,39 @@ export function getExchangeMeta(): Promise<ExchangeMeta> {
     });
     if (!res.ok) throw new Error(`binance ${res.status} /fapi/v1/exchangeInfo`);
     const info = (await res.json()) as {
-      symbols: { symbol: string; contractType: string; quoteAsset: string; status: string; onboardDate?: number }[];
+      symbols: {
+        symbol: string;
+        baseAsset?: string;
+        contractType: string;
+        quoteAsset: string;
+        status: string;
+        onboardDate?: number;
+        deliveryDate?: number;
+        underlyingType?: string;
+        underlyingSubType?: string[];
+      }[];
     };
     const symbols: string[] = [];
     const onboard = new Map<string, number>();
+    const details = new Map<string, SymbolMeta>();
     for (const s of info.symbols) {
-      if (s.contractType !== "PERPETUAL" || s.quoteAsset !== "USDT" || s.status !== "TRADING") continue;
+      if (s.contractType !== "PERPETUAL" || s.quoteAsset !== "USDT") continue;
+      details.set(s.symbol, {
+        symbol: s.symbol,
+        baseAsset: s.baseAsset ?? s.symbol.replace(/USDT$/, ""),
+        quoteAsset: s.quoteAsset,
+        status: s.status,
+        contractType: s.contractType,
+        onboardDate: s.onboardDate && s.onboardDate > 0 ? s.onboardDate : null,
+        deliveryDate: s.deliveryDate && s.deliveryDate > 0 ? s.deliveryDate : null,
+        underlyingType: s.underlyingType ?? "",
+        underlyingSubType: Array.isArray(s.underlyingSubType) ? s.underlyingSubType : [],
+      });
+      if (s.status !== "TRADING") continue;
       symbols.push(s.symbol);
       if (s.onboardDate && s.onboardDate > 0) onboard.set(s.symbol, s.onboardDate);
     }
-    const meta: ExchangeMeta = { symbols, onboard };
+    const meta: ExchangeMeta = { symbols, onboard, details };
     if (symbols.length) {
       memo.set("exmeta", { t: now, data: meta });
       gMeta.__wg_exmeta = meta;
@@ -518,7 +705,7 @@ export function getExchangeMeta(): Promise<ExchangeMeta> {
     return meta;
     } catch {
       // ban / jaringan → last-known-good (atau kosong saat proses baru)
-      if (gMeta.__wg_exmeta) return gMeta.__wg_exmeta;
+      if (gMeta.__wg_exmeta) return normalizeExchangeMeta(gMeta.__wg_exmeta);
       throw new Error("exchangeInfo unavailable (no last-known-good)");
     }
   });

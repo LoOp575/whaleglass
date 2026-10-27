@@ -12,8 +12,10 @@ const SITE_DESC =
   "Posisi whale vs crowd di Binance USDT perpetual, deteksi pump (Pump Catcher, Pump Gate, Pump Rate), dan struk publik untuk setiap sinyal. Data langsung dari Binance.";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://whaleglass.vercel.app"),
   title: SITE_TITLE,
   description: SITE_DESC,
+  alternates: { canonical: "/" },
   icons: {
     icon: "/favicon.svg",
   },

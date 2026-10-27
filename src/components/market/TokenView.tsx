@@ -42,6 +42,74 @@ export interface Entry {
   side: "long" | "short";
   usd: number;
 }
+interface ChartData {
+  symbol: string;
+  interval: string;
+  stale: boolean;
+  pro: boolean;
+  locked: boolean;
+  klines: Kline[];
+  oiHist: OiPt[];
+  fundingHist: { ts: number; rate: number; markPrice: number }[];
+  cvd: { ts: number; deltaUsd: number; cvdUsd: number; cvdBase: number }[];
+  netLongShort: {
+    ts: number;
+    cumulativeNetLongUsd: number;
+    cumulativeNetShortUsd: number;
+    netLongFlowUsd: number;
+    netShortFlowUsd: number;
+  }[];
+  liquidations: { symbol: string; t: number; side: "long" | "short"; usd: number | null; price: number }[];
+}
+
+const CHART_INTERVALS = ["5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w"] as const;
+const INTERVAL_SECONDS: Record<string, number> = {
+  "5m": 300,
+  "15m": 900,
+  "30m": 1800,
+  "1h": 3600,
+  "2h": 7200,
+  "4h": 14400,
+  "6h": 21600,
+  "12h": 43200,
+  "1d": 86400,
+  "1w": 604800,
+};
+
+function MiniBars({ values, up }: { values: number[]; up?: boolean[] }) {
+  const max = Math.max(1, ...values.map((v) => Math.abs(v)));
+  return (
+    <div className="flex h-20 items-end gap-[2px]" role="img" aria-label="Volume chart">
+      {values.map((v, i) => (
+        <div
+          key={i}
+          className={`min-w-[2px] flex-1 ${(up?.[i] ?? v >= 0) ? "bg-[#96E75B]/70" : "bg-[#F2555A]/70"}`}
+          style={{ height: `${Math.max(2, (Math.abs(v) / max) * 100)}%` }}
+          title={fmtUsd(v)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function MiniLines({ series }: { series: { values: number[]; color: string }[] }) {
+  const all = series.flatMap((s) => s.values).filter(Number.isFinite);
+  if (!all.length) return <div className="py-6 text-center text-xs text-[#7E887E]">Belum ada data.</div>;
+  const min = Math.min(...all, 0);
+  const max = Math.max(...all, 0);
+  const span = Math.max(max - min, 1e-9);
+  const width = 560;
+  const height = 120;
+  const points = (values: number[]) => values.map((v, i) => `${values.length <= 1 ? 0 : (i / (values.length - 1)) * width},${height - ((v - min) / span) * (height - 12) - 6}`).join(" ");
+  const zeroY = height - ((0 - min) / span) * (height - 12) - 6;
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} className="h-28 w-full" role="img" aria-label="Chart indikator token">
+      <line x1="0" x2={width} y1={zeroY} y2={zeroY} stroke="#3A423A" strokeDasharray="4 4" />
+      {series.map((s, i) => <polyline key={i} points={points(s.values)} fill="none" stroke={s.color} strokeWidth="2" vectorEffect="non-scaling-stroke" />)}
+    </svg>
+  );
+}
+
 interface TokenData {
   symbol: string;
   price: number;
@@ -129,6 +197,8 @@ export default function TokenView({
   onProChanged: () => void;
 }) {
   const [data, setData] = useState<TokenData | null>(null);
+  const [chartData, setChartData] = useState<ChartData | null>(null);
+  const [chartInterval, setChartInterval] = useState<string>("15m");
   const [loadError, setLoadError] = useState(false);
   const [live, setLive] = useState<{ price: number; ch: number } | null>(null);
   const [wsOk, setWsOk] = useState<"connecting" | "live" | "poll">("connecting");
@@ -138,6 +208,7 @@ export default function TokenView({
   const crowdRef = useRef<ISeriesApi<"Line"> | null>(null);
   const midRef = useRef<ISeriesApi<"Line"> | null>(null);
   const oiRef = useRef<ISeriesApi<"Area"> | null>(null);
+  const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const hasDataRef = useRef(false);
   const loadInFlightRef = useRef(false);
   const liveCandleRef = useRef<{
@@ -147,6 +218,9 @@ export default function TokenView({
     low: number;
     close: number;
   } | null>(null);
+
+  const priceKlines = chartData?.klines?.length ? chartData.klines : data?.klines ?? [];
+  const priceKlinesStale = chartData?.klines?.length ? chartData.stale : data?.klinesStale ?? true;
 
   const priceEl = useRef<HTMLDivElement>(null);
   const ratioEl = useRef<HTMLDivElement>(null);
@@ -177,6 +251,23 @@ export default function TokenView({
   );
 
   usePolling((signal) => load(signal), 30_000, [load, proKey]);
+
+  const loadChart = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const r = await fetch(`/api/chart-data?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(chartInterval)}&limit=192`, {
+        cache: "no-store",
+        signal,
+      });
+      if (!r.ok) throw new Error(`chart-data ${r.status}`);
+      const next = (await r.json()) as ChartData;
+      if (!signal?.aborted) setChartData(next);
+    } catch {
+      // Token payload keeps the legacy 15m chart usable if only the richer
+      // timeframe endpoint fails.
+    }
+  }, [symbol, chartInterval]);
+
+  usePolling((signal) => loadChart(signal), 60_000, [loadChart, proKey]);
 
   // ---- live price: Binance WS first (their exact approach), polling fallback ----
   useEffect(() => {
@@ -263,6 +354,14 @@ export default function TokenView({
       wickUpColor: C.up,
       wickDownColor: C.down,
     });
+    const volume = c1.addHistogramSeries({
+      priceFormat: { type: "volume" },
+      priceScaleId: "volume",
+      lastValueVisible: false,
+      priceLineVisible: false,
+    });
+    c1.priceScale("right").applyOptions({ scaleMargins: { top: 0.05, bottom: 0.24 } });
+    c1.priceScale("volume").applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
 
     const c2 = createChart(ratioEl.current, baseOptions(w, 130));
     // Skala rasio dikunci 0–100% agar perubahan kecil (mis. 49→51%) tidak
@@ -291,6 +390,7 @@ export default function TokenView({
     });
 
     candleRef.current = candles;
+    volumeRef.current = volume;
     whaleRef.current = whaleLine;
     crowdRef.current = crowdLine;
     midRef.current = midLine;
@@ -329,6 +429,7 @@ export default function TokenView({
       charts.forEach((ch) => ch.remove());
       chartsRef.current = [];
       candleRef.current = null;
+      volumeRef.current = null;
       whaleRef.current = null;
       crowdRef.current = null;
       midRef.current = null;
@@ -345,7 +446,8 @@ export default function TokenView({
     const crowdLine = crowdRef.current;
     const midLine = midRef.current;
     const oi = oiRef.current;
-    if (!data || !candles || !whaleLine || !crowdLine || !midLine || !oi) return;
+    const volume = volumeRef.current;
+    if (!data || !candles || !whaleLine || !crowdLine || !midLine || !oi || !volume) return;
 
     const charts = chartsRef.current;
     // Cukup simpan rentang pane harga — sinkronisasi waktu akan meneruskannya
@@ -366,15 +468,15 @@ export default function TokenView({
     // Pertahanan klien terhadap duplikat/outlier payload: lightweight-charts
     // mensyaratkan waktu unik menaik, dan satu nilai rusak dapat merusak
     // domain seluruh pane. API juga men-dedupe di server.
-    const cleanKlines = [...new Map(data.klines.map((k) => [k.time, k])).values()]
+    const cleanRaw = [...new Map(priceKlines.map((k) => [k.time, k])).values()]
       .filter(
         (k) =>
           Number.isFinite(k.time) &&
           k.time > 0 &&
           [k.open, k.high, k.low, k.close].every((v) => Number.isFinite(v) && v > 0)
       )
-      .sort((a, b) => a.time - b.time)
-      .map((k) => ({
+      .sort((a, b) => a.time - b.time);
+    const cleanKlines = cleanRaw.map((k) => ({
         time: k.time as UTCTimestamp,
         open: k.open,
         high: Math.max(k.high, k.open, k.close),
@@ -383,10 +485,15 @@ export default function TokenView({
       }));
     liveCandleRef.current = null;
     candles.setData(cleanKlines);
+    volume.setData(cleanRaw.map((k) => ({
+      time: k.time as UTCTimestamp,
+      value: Number.isFinite(k.volume) && k.volume > 0 ? k.volume : 0,
+      color: k.close >= k.open ? "rgba(150,231,91,0.45)" : "rgba(242,85,90,0.45)",
+    })));
 
     const lastCandleTime = cleanKlines[cleanKlines.length - 1]?.time ?? 0;
     const markers =
-      data.pro && data.entries
+      chartInterval === "15m" && data.pro && data.entries
         ? [...data.entries]
             .filter((e) => e.t <= Number(lastCandleTime))
             .sort((a, b) => a.t - b.t)
@@ -412,7 +519,7 @@ export default function TokenView({
     crowdLine.setData(ratioData(data.crowdHist));
     midLine.setData(whaleData.map((pt) => ({ time: pt.time, value: 50 })));
     oi.setData(
-      [...new Map(data.oiHist.map((pt) => [pt.ts, pt])).values()]
+      [...new Map((chartData?.oiHist?.length ? chartData.oiHist : data.oiHist).map((pt) => [pt.ts, pt])).values()]
         .filter((pt) => Number.isFinite(pt.notional) && pt.notional > 0)
         .sort((a, b) => a.ts - b.ts)
         .map((pt) => ({ time: pt.ts as UTCTimestamp, value: pt.notional }))
@@ -421,7 +528,7 @@ export default function TokenView({
     // Pulihkan rentang hanya bila pengguna sedang menelusuri riwayat. Bila
     // tepi kanan rentang sudah mencapai candle terakhir, pengguna sedang
     // mengikuti harga live — biarkan chart bergeser ke data terbaru.
-    const lastT = data.klines[data.klines.length - 1]?.time ?? 0;
+    const lastT = priceKlines[priceKlines.length - 1]?.time ?? 0;
     if (hasDataRef.current && saved && Number(saved.to) < lastT && charts[0]) {
       try {
         charts[0].timeScale().setVisibleRange(saved);
@@ -430,7 +537,7 @@ export default function TokenView({
       }
     }
     hasDataRef.current = true;
-  }, [data]);
+  }, [data, chartData, priceKlines, chartInterval]);
 
   // live price -> header + candle berjalan. High/low disimpan kumulatif di
   // ref; menghitung ulang dari data.klines pada setiap tick akan menghapus
@@ -439,10 +546,11 @@ export default function TokenView({
     if (!live || !Number.isFinite(live.price) || live.price <= 0) return;
     priceRef.current = live.price;
     const candles = candleRef.current;
-    if (!candles || !data || !data.klines.length || data.klinesStale) return;
+    if (!candles || !data || !priceKlines.length || priceKlinesStale) return;
 
-    const last = data.klines[data.klines.length - 1];
-    const curBar = Math.floor(Date.now() / 1000 / 900) * 900;
+    const last = priceKlines[priceKlines.length - 1];
+    const step = INTERVAL_SECONDS[chartInterval] ?? 900;
+    const curBar = chartInterval === "1w" ? last.time : Math.floor(Date.now() / 1000 / step) * step;
     const targetTime = curBar > last.time ? curBar : last.time;
     let current = liveCandleRef.current;
     if (!current || current.time !== targetTime) {
@@ -472,9 +580,33 @@ export default function TokenView({
     }
     liveCandleRef.current = current;
     candles.update({ ...current, time: current.time as UTCTimestamp });
-  }, [live, data]);
+  }, [live, data, priceKlines, priceKlinesStale, chartInterval]);
 
   const shownEntries = data?.locked ? fakeEntries() : (data?.entries ?? []);
+  const indicatorKlines = priceKlines.slice(-96);
+  const cvdValues = (chartData?.cvd ?? []).slice(-192).map((p) => p.cvdUsd);
+  const netLongValues = (chartData?.netLongShort ?? []).slice(-192).map((p) => p.cumulativeNetLongUsd);
+  const netShortValues = (chartData?.netLongShort ?? []).slice(-192).map((p) => p.cumulativeNetShortUsd);
+  const oiPoints = chartData?.oiHist?.length ? chartData.oiHist : data?.oiHist ?? [];
+  const oiFirst = oiPoints[0]?.notional ?? null;
+  const oiLast = oiPoints[oiPoints.length - 1]?.notional ?? null;
+  const oiChangePct = oiFirst && oiLast ? ((oiLast - oiFirst) / oiFirst) * 100 : null;
+  const fundingPoints = chartData?.fundingHist ?? [];
+  const fundingNow = fundingPoints[fundingPoints.length - 1]?.rate ?? null;
+  const fundingAvg = (hours: number) => {
+    const cutoff = Math.floor(Date.now() / 1000) - hours * 3600;
+    const vals = fundingPoints.filter((p) => p.ts >= cutoff).map((p) => p.rate * 100);
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  };
+  const changeVsAgo = (rows: RatioPt[], hours: number) => {
+    if (!rows.length) return null;
+    const latest = rows[rows.length - 1];
+    const target = latest.ts - hours * 3600;
+    const old = [...rows].reverse().find((r) => r.ts <= target);
+    return old ? latest.longPct - old.longPct : null;
+  };
+  const whale7dDelta = changeVsAgo(data?.whaleHist ?? [], 24 * 7);
+  const crowd7dDelta = changeVsAgo(data?.crowdHist ?? [], 24 * 7);
   const price = live?.price ?? data?.price ?? null;
   const ch = live?.ch ?? data?.ch24 ?? 0;
   const histLatestValues = data?.histLatestTs
@@ -522,11 +654,13 @@ export default function TokenView({
       </div>
 
       {/* stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {[
           { label: "WHALE LONG", val: data?.wl != null ? `${data.wl.toFixed(1)}%` : "…", cls: (data?.wl ?? 50) >= 50 ? "text-[#96E75B]" : "text-[#F2555A]" },
           { label: "CROWD LONG", val: data?.cr != null ? `${data.cr.toFixed(1)}%` : "…", cls: (data?.cr ?? 50) >= 50 ? "text-[#96E75B]" : "text-[#F2555A]" },
           { label: "GAP (PP)", val: data?.wl != null && data?.cr != null ? `${data.wl - data.cr >= 0 ? "+" : "−"}${Math.abs(data.wl - data.cr).toFixed(1)}` : data?.gap != null ? data.gap.toFixed(1) : "…", cls: "text-[#F2F5F2]" },
+          { label: "RASIO CROWD", val: data?.cr != null && data.cr > 0 && data.cr < 100 ? `${(data.cr / (100 - data.cr)).toFixed(2)}×` : "…", cls: "text-[#C9CEC6]" },
+          { label: "FUNDING TERAKHIR", val: fundingNow != null ? `${fundingNow >= 0 ? "+" : ""}${(fundingNow * 100).toFixed(4)}%` : "…", cls: (fundingNow ?? 0) >= 0 ? "text-[#96E75B]" : "text-[#F2555A]" },
           { label: "VOL 24J", val: data ? fmtUsd(data.quoteVol) : "…", cls: "text-[#C9CEC6]" },
         ].map((s) => (
           <div key={s.label} className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-3">
@@ -579,15 +713,90 @@ export default function TokenView({
 
       {/* chart */}
       <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-3 space-y-1">
-        <div className="text-[10px] tracking-[0.14em] text-[#8A928A] px-1">HARGA · 15 MENIT</div>
-        <div ref={priceEl} className="w-full" role="img" aria-label={`Chart harga ${symbol} timeframe 15 menit`} />
+        <div className="flex flex-wrap items-center gap-2 px-1">
+          <span className="text-[10px] tracking-[0.14em] text-[#8A928A]">HARGA + VOLUME · {chartInterval.toUpperCase()}</span>
+          <div className="ml-auto flex flex-wrap gap-1" role="group" aria-label="Pilih timeframe chart">
+            {CHART_INTERVALS.map((tf) => (
+              <button
+                key={tf}
+                type="button"
+                aria-pressed={chartInterval === tf}
+                onClick={() => {
+                  hasDataRef.current = false;
+                  setChartInterval(tf);
+                }}
+                className={`rounded border px-2 py-1 text-[10px] ${chartInterval === tf ? "border-[#96E75B]/50 bg-[#96E75B]/10 text-[#96E75B]" : "border-[#2A302A] text-[#8A928A] hover:text-white"}`}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div ref={priceEl} className="w-full" role="img" aria-label={`Chart harga ${symbol} timeframe ${chartInterval}`} />
         <div className="text-[10px] tracking-[0.14em] text-[#8A928A] px-1 pt-2">
           <span className="text-[#96E75B]">■</span> WHALE LONG % · <span className="text-[#C9CEC6]">■</span> CROWD LONG % · 1 JAM
         </div>
         <div ref={ratioEl} className="w-full" role="img" aria-label="Chart persen long whale vs crowd (skala 0–100%)" />
-        <div className="text-[10px] tracking-[0.14em] text-[#8A928A] px-1 pt-2">OPEN INTEREST · NOTIONAL USD</div>
+        <div className="text-[10px] tracking-[0.14em] text-[#8A928A] px-1 pt-2">OPEN INTEREST · NOTIONAL USD · {chartInterval === "1w" ? "1D (BATAS API OI)" : chartInterval.toUpperCase()}</div>
         <div ref={oiEl} className="w-full" role="img" aria-label="Chart open interest dalam notional USD" />
       </div>
+
+      {/* Indikator turunan timeframe aktif */}
+      <section className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-4">
+        <div className="mb-3 flex flex-wrap items-start gap-2">
+          <div>
+            <h3 className="text-sm font-semibold">Indikator {chartInterval}</h3>
+            <p className="text-[11px] text-[#7E887E]">Volume & OI publik. CVD/net long-short adalah turunan taker flow sehingga tetap Pro-gated; server mengosongkan taker-buy untuk tamu.</p>
+          </div>
+          <div className="ml-auto flex flex-wrap gap-2 text-[11px]">
+            <span className="rounded border border-[#2A302A] px-2 py-1">OI window <b className={(oiChangePct ?? 0) >= 0 ? "text-[#96E75B]" : "text-[#F2555A]"}>{oiChangePct === null ? "—" : `${oiChangePct >= 0 ? "+" : ""}${oiChangePct.toFixed(2)}%`}</b></span>
+            <span className="rounded border border-[#2A302A] px-2 py-1">Whale Δ7hari <b>{whale7dDelta === null ? "—" : `${whale7dDelta >= 0 ? "+" : ""}${whale7dDelta.toFixed(1)} pp`}</b></span>
+            <span className="rounded border border-[#2A302A] px-2 py-1">Crowd Δ7hari <b>{crowd7dDelta === null ? "—" : `${crowd7dDelta >= 0 ? "+" : ""}${crowd7dDelta.toFixed(1)} pp`}</b></span>
+          </div>
+        </div>
+
+        <div className="grid gap-3 lg:grid-cols-2">
+          <div className="rounded border border-[#1E231E] bg-[#0B0D0B] p-3">
+            <div className="mb-2 flex justify-between text-[10px] tracking-[0.12em] text-[#8A928A]"><span>VOLUME (QUOTE USD)</span><span>{indicatorKlines.length} bar</span></div>
+            <MiniBars values={indicatorKlines.map((k) => k.quote)} up={indicatorKlines.map((k) => k.close >= k.open)} />
+          </div>
+
+          <div className="relative overflow-hidden rounded border border-[#1E231E] bg-[#0B0D0B] p-3">
+            <div className="mb-2 text-[10px] tracking-[0.12em] text-[#8A928A]">CVD USD {chartData?.locked ? "· PRO" : ""}</div>
+            {chartData?.locked ? (
+              <button type="button" onClick={onUnlockPro} className="flex h-28 w-full flex-col items-center justify-center gap-1 text-xs text-[#C9CEC6]"><span className="text-lg">🔒</span>Buka CVD dengan Pro</button>
+            ) : (
+              <><MiniLines series={[{ values: cvdValues, color: "#96E75B" }]} /><p className="text-[10px] text-[#7E887E]">Terakhir {cvdValues.length ? fmtUsd(cvdValues[cvdValues.length - 1]) : "—"} sejak awal window.</p></>
+            )}
+          </div>
+
+          <div className="relative overflow-hidden rounded border border-[#1E231E] bg-[#0B0D0B] p-3">
+            <div className="mb-2 text-[10px] tracking-[0.12em] text-[#8A928A]">ESTIMASI NET LONG / SHORT</div>
+            {chartData?.locked ? (
+              <button type="button" onClick={onUnlockPro} className="flex h-28 w-full flex-col items-center justify-center gap-1 text-xs text-[#C9CEC6]"><span className="text-lg">🔒</span>Buka estimator OI × taker-side</button>
+            ) : (
+              <><MiniLines series={[{ values: netLongValues, color: "#96E75B" }, { values: netShortValues, color: "#F2555A" }]} /><p className="text-[10px] text-[#7E887E]">Hijau = kumulatif estimasi long; merah = short. Ini bukan posisi wallet/whale teridentifikasi.</p></>
+            )}
+          </div>
+
+          <div className="rounded border border-[#1E231E] bg-[#0B0D0B] p-3">
+            <div className="mb-2 text-[10px] tracking-[0.12em] text-[#8A928A]">FUNDING HISTORY & LIKUIDASI AKTUAL</div>
+            <MiniLines series={[{ values: fundingPoints.slice(-48).map((p) => p.rate * 100), color: "#D9B44A" }]} />
+            <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+              <span>Terakhir<br /><b>{fundingNow === null ? "—" : `${(fundingNow * 100).toFixed(4)}%`}</b></span>
+              <span>Rata2 24j<br /><b>{fundingAvg(24) === null ? "—" : `${fundingAvg(24)?.toFixed(4)}%`}</b></span>
+              <span>Rata2 7hari<br /><b>{fundingAvg(24 * 7) === null ? "—" : `${fundingAvg(24 * 7)?.toFixed(4)}%`}</b></span>
+            </div>
+            <ul className="mt-3 space-y-1 text-[11px]">
+              {(chartData?.liquidations ?? []).slice(0, 4).map((l, i) => (
+                <li key={i} className="flex justify-between border-t border-[#1A1E1A] pt-1"><span className={l.side === "long" ? "text-[#F2555A]" : "text-[#96E75B]"}>{l.side}</span><span>{fmtPrice(l.price)}</span><span>{l.usd !== null ? fmtUsd(l.usd) : "🔒"}</span></li>
+              ))}
+              {(chartData?.liquidations ?? []).length === 0 && <li className="text-[#7E887E]">Tidak ada likuidasi token ini pada tape terbaru.</li>}
+            </ul>
+          </div>
+        </div>
+        <p className="mt-3 text-[11px] leading-relaxed text-[#7E887E]">Binance publik tidak menyediakan rata-rata entry, jumlah whale long/short, PnL kohort, atau open/exit per whale. Panel tersebut sengaja tidak dikarang dari endpoint rasio agregat.</p>
+      </section>
 
       {/* whale entries + paywall demo */}
       <div className="grid md:grid-cols-2 gap-4">

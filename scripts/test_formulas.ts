@@ -10,6 +10,18 @@ import { longPctFromRatio } from "../src/lib/market/binance";
 import { analyzeTakerFlow, medianNumber } from "../src/lib/market/flow";
 import { computeCmf20, computeMfi14 } from "../src/lib/market/mfi";
 import { findClosedBreach } from "../src/lib/market/episode";
+import {
+  aggregateOrderBookBins,
+  buildCvdSeries,
+  calculateLiquidationPrice,
+  calculatePnlRoe,
+  calculatePositionSize,
+  estimateLiquidationClusters,
+  estimateNetLongShort,
+  fundingAprPct,
+  ratioFromLongPct,
+  summarizeSignalPath,
+} from "../src/lib/market/tools";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -106,6 +118,80 @@ test("rekonstruksi episode menemukan close 1m breach dan menolak celah data", ()
   assert.deepEqual(findClosedBreach([mk(0, 99), mk(2, 101)], opts), {
     kind: "unavailable",
   });
+});
+
+test("tool suite: ratio, funding APR, liquidation, PnL, dan position sizing", () => {
+  assert.ok(Math.abs((ratioFromLongPct(75) ?? 0) - 3) < 1e-12);
+  assert.ok(Math.abs(fundingAprPct(0.0001, 8) - 10.95) < 1e-10);
+  const liq = calculateLiquidationPrice({
+    side: "long",
+    entryPrice: 60_000,
+    leverage: 10,
+    marginUsdt: 1000,
+    maintenanceMarginRate: 0.005,
+  });
+  assert.ok(liq.liquidationPrice !== null && Math.abs(liq.liquidationPrice - 54_271.36) < 0.1);
+  const pnl = calculatePnlRoe({
+    side: "long",
+    entryPrice: 60_000,
+    exitPrice: 61_200,
+    leverage: 10,
+    marginUsdt: 500,
+  });
+  assert.equal(Math.round(pnl.netPnlUsdt), 100);
+  assert.equal(Math.round(pnl.roePct), 20);
+  const size = calculatePositionSize({
+    side: "long",
+    accountBalanceUsdt: 1000,
+    riskPct: 1,
+    entryPrice: 100,
+    stopLossPrice: 98,
+    leverage: 5,
+  });
+  assert.equal(size.riskAmountUsdt, 10);
+  assert.equal(size.notionalUsdt, 500);
+  assert.equal(size.marginUsdt, 100);
+});
+
+test("tool suite: CVD, estimasi net long/short, signal path, order book, cluster likuidasi", () => {
+  const klines = [
+    { time: 1000, open: 100, high: 105, low: 95, close: 102, volume: 100, quote: 10_000, takerBuyBase: 80 },
+    { time: 1300, open: 102, high: 120, low: 101, close: 115, volume: 100, quote: 11_000, takerBuyBase: 40 },
+    { time: 1600, open: 115, high: 116, low: 90, close: 110, volume: 100, quote: 10_500, takerBuyBase: 50 },
+  ];
+  const cvd = buildCvdSeries(klines);
+  assert.equal(cvd[0].deltaBase, 60);
+  assert.equal(cvd[1].cvdBase, 40);
+  const net = estimateNetLongShort(klines, [
+    { ts: 1000, oi: 10, notional: 1000 },
+    { ts: 1300, oi: 12, notional: 1300 },
+  ]);
+  assert.equal(net[0].shortOpenedUsd, 300); // OI naik tetapi delta taker candle terdekat negatif
+  const path = summarizeSignalPath(klines, 1000, 100);
+  assert.equal(path.peakPrice, 120);
+  assert.equal(path.dipBeforePeakPrice, 95);
+  assert.equal(path.dipBeforePeakPct, -5);
+  assert.equal(path.troughPrice, 90);
+  assert.equal(path.peakAfterSec, path.timeToPeakSec);
+  assert.equal(path.gainNowPct, 10);
+  const book = aggregateOrderBookBins({
+    midPrice: 100,
+    bids: [{ price: 99.9, quantity: 10 }],
+    asks: [{ price: 100.1, quantity: 20 }],
+  });
+  assert.equal(book.length, 2);
+  assert.ok(book.every((b) => b.usd > 0));
+  const clusters = estimateLiquidationClusters({
+    klines,
+    oiHist: [
+      { ts: 1000, oi: 100, notional: 10_000 },
+      { ts: 1300, oi: 150, notional: 17_250 },
+    ],
+    currentPrice: 110,
+    leverageBuckets: [{ leverage: 10, weight: 1 }],
+  });
+  assert.ok(clusters.length >= 1);
+  assert.ok(clusters.every((c) => Math.abs(c.distancePct) <= 15));
 });
 
 console.log(`\n${passed} test lolos`);
