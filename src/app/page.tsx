@@ -114,6 +114,177 @@ const TokenView = dynamic(() => import("@/components/market/TokenView"), {
   ),
 });
 
+function HomeToolExplorer({
+  onOpenTab,
+  onOpenToken,
+}: {
+  onOpenTab: (tab: NavTab) => void;
+  onOpenToken: (symbol: string) => void;
+}) {
+  const tools: {
+    href: string;
+    glyph: string;
+    kicker: string;
+    title: string;
+    description: string;
+    run: () => void;
+  }[] = [
+    {
+      href: "/heatmap",
+      glyph: "▦",
+      kicker: "LIKUIDASI + DEPTH",
+      title: "Heatmap",
+      description: "Model klaster likuidasi dan dinding order-book asli dalam satu layar.",
+      run: () => onOpenTab("heatmap"),
+    },
+    {
+      href: "/charts/BTCUSDT",
+      glyph: "↗",
+      kicker: "CHART MULTI-TIMEFRAME",
+      title: "Chart BTC",
+      description: "Harga, volume, OI, funding, CVD Pro, dan estimasi net long/short.",
+      run: () => onOpenToken("BTCUSDT"),
+    },
+    {
+      href: "/pump-catcher",
+      glyph: "◎",
+      kicker: "DETEKTOR LIVE",
+      title: "Pump Catcher",
+      description: "Episode pump yang sedang berjalan beserta status dan bukti receipt-nya.",
+      run: () => onOpenTab("pump"),
+    },
+    {
+      href: "/long-short-ratio",
+      glyph: "⇄",
+      kicker: "POSISI CROWD",
+      title: "Long / Short Ratio",
+      description: "Token dengan crowd paling long, paling short, dan perubahan 24 jam terbesar.",
+      run: () => onOpenTab("ls"),
+    },
+    {
+      href: "/funding-rates",
+      glyph: "%",
+      kicker: "BINANCE PERPETUAL",
+      title: "Funding Rates",
+      description: "Rate, interval, APR sederhana, countdown, dan funding paling ekstrem.",
+      run: () => onOpenTab("funding"),
+    },
+    {
+      href: "/pumping-coins-today",
+      glyph: "▲",
+      kicker: "MOMENTUM PASAR",
+      title: "Pumping Coins Today",
+      description: "Mover 24 jam dan 1 jam dengan konteks whale, crowd, OI, serta funding.",
+      run: () => onOpenTab("pumping"),
+    },
+    {
+      href: "/crypto-market-today",
+      glyph: "◉",
+      kicker: "RINGKASAN HARIAN",
+      title: "Crypto Market Today",
+      description: "Breadth, sektor, benchmark, posisi pasar, mover, dan likuidasi terbaru.",
+      run: () => onOpenTab("today"),
+    },
+    {
+      href: "/pump-log",
+      glyph: "≡",
+      kicker: "RIWAYAT 30 HARI",
+      title: "Pump Log",
+      description: "Jalur tiap sinyal: peak, dip sebelum peak, waktu ke puncak, dan hasil akhirnya.",
+      run: () => onOpenTab("log"),
+    },
+    {
+      href: "/pump-gate",
+      glyph: "⌁",
+      kicker: "KHAS WHALEGLASS",
+      title: "Pump Gate",
+      description: "Saringan kualitas episode sebelum momentum dianggap layak diperhatikan.",
+      run: () => onOpenTab("gate"),
+    },
+    {
+      href: "/pump-rate",
+      glyph: "ƒ",
+      kicker: "SKOR TRANSPARAN",
+      title: "Pump Rate",
+      description: "Nilai peluang berbasis formula terbuka dan riwayat replay yang bisa diaudit.",
+      run: () => onOpenTab("rate"),
+    },
+    {
+      href: "/binance-delisting",
+      glyph: "!",
+      kicker: "RISIKO KONTRAK",
+      title: "Binance Delisting",
+      description: "Perpetual yang deliveryDate-nya menunjukkan jadwal penghentian perdagangan.",
+      run: () => onOpenTab("delisting"),
+    },
+    {
+      href: "/pre-ipo",
+      glyph: "◇",
+      kicker: "KONTRAK DERIVATIF",
+      title: "Pre-IPO & Saham",
+      description: "Perpetual SpaceX, OpenAI, Anthropic, dan underlying non-kripto lainnya.",
+      run: () => onOpenTab("preipo"),
+    },
+    {
+      href: "/calculator",
+      glyph: "=",
+      kicker: "MANAJEMEN RISIKO",
+      title: "Futures Calculator",
+      description: "Harga likuidasi, PnL/ROE, dan ukuran posisi dari batas risiko per trade.",
+      run: () => onOpenTab("calculator"),
+    },
+    {
+      href: "/track-record",
+      glyph: "✓",
+      kicker: "BUKTI, BUKAN KLAIM",
+      title: "Track Record",
+      description: "Receipt 24 jam, survival episode, dan scoreboard detektor WhaleGlass.",
+      run: () => onOpenTab("track"),
+    },
+  ];
+
+  return (
+    <section className="mt-8" aria-labelledby="home-tools-title">
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <div className="text-[10px] font-semibold tracking-[0.18em] text-[#96E75B]">JELAJAHI TOOL LAINNYA</div>
+          <h2 id="home-tools-title" className="mt-1 font-sans text-2xl font-black tracking-tight text-[#F2F5F2]">
+            Semua terminal pasar, satu tempat.
+          </h2>
+        </div>
+        <p className="max-w-xl font-sans text-sm leading-6 text-[#8A928A] lg:ml-auto">
+          Tool baru tidak lagi cuma bersembunyi di menu atas—pilih langsung dari beranda.
+        </p>
+      </div>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {tools.map((tool) => (
+          <a
+            key={tool.href}
+            href={tool.href}
+            onClick={(e) => {
+              e.preventDefault();
+              tool.run();
+            }}
+            className="group rounded-2xl border border-[#2A302A] bg-[#0E110E] p-4 transition hover:-translate-y-0.5 hover:border-[#96E75B]/50 hover:bg-[#111511] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#96E75B]"
+          >
+            <span className="flex items-start justify-between gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#96E75B]/10 font-mono text-xl font-black text-[#96E75B]" aria-hidden="true">
+                {tool.glyph}
+              </span>
+              <span className="text-[9px] font-semibold tracking-[0.15em] text-[#647064]">{tool.kicker}</span>
+            </span>
+            <span className="mt-4 flex items-center justify-between gap-3 font-sans text-lg font-black text-[#F2F5F2]">
+              {tool.title}
+              <span className="text-[#96E75B] transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+            </span>
+            <span className="mt-1 block font-sans text-[13px] leading-5 text-[#8A928A]">{tool.description}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function Home({
   initialTab = "board",
   initialSymbol = "BTCUSDT",
@@ -241,10 +412,10 @@ export default function Home({
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#070807] text-[#F2F5F2] font-mono">
+    <div className="min-h-screen flex flex-col bg-[#070807] text-[#F2F5F2] font-sans">
       {/* header */}
       <header className="sticky top-0 z-40 border-b border-[#1E231E] bg-[#070807]/95 backdrop-blur">
-        <div className="mx-auto max-w-6xl px-4 h-14 flex items-center gap-4">
+        <div className="mx-auto max-w-[1440px] px-4 h-14 flex items-center gap-4">
           <button
             onClick={() => gotoTab("board")}
             className="flex items-center gap-1.5 font-bold text-lg tracking-tight"
@@ -253,21 +424,21 @@ export default function Home({
             <span>
               Whale<span className="text-[#96E75B]">Glass</span>
             </span>
-            <span className="text-[10px] text-[#7E887E] self-end mb-0.5 hidden sm:inline">
-              .uji-coba
+            <span className="text-[9px] font-semibold tracking-[0.14em] text-[#7E887E] self-end mb-0.5 hidden sm:inline">
+              BINANCE USDT-M
             </span>
           </button>
 
-          <nav className="hidden xl:flex max-w-[610px] items-center gap-1 ml-4 overflow-x-auto wg-scroll" aria-label="Navigasi utama">
+          <nav className="hidden xl:flex max-w-[820px] items-center gap-1 ml-4 overflow-x-auto wg-scroll" aria-label="Navigasi utama">
             {tabs.map((t) => (
               <button
                 key={t.id}
                 onClick={() => gotoTab(t.id)}
                 aria-current={tab === t.id ? "page" : undefined}
-                className={`flex-none rounded px-3 py-1.5 text-xs transition-colors ${
+                className={`flex-none rounded-full px-3 py-1.5 text-xs transition-colors ${
                   tab === t.id
-                    ? "bg-[#1A1E1A] text-[#F2F5F2]"
-                    : "text-[#8A928A] hover:text-[#F2F5F2]"
+                    ? "bg-[#96E75B]/15 font-bold text-[#96E75B] ring-1 ring-[#96E75B]/35"
+                    : "text-[#8A928A] hover:bg-[#141814] hover:text-[#F2F5F2]"
                 }`}
               >
                 {t.label}
@@ -305,8 +476,10 @@ export default function Home({
               key={t.id}
               onClick={() => gotoTab(t.id)}
               aria-current={tab === t.id ? "page" : undefined}
-              className={`flex-none rounded px-3 py-2.5 min-h-[40px] text-xs ${
-                tab === t.id ? "bg-[#1A1E1A] text-[#F2F5F2]" : "text-[#8A928A]"
+              className={`flex-none rounded-full px-3 py-2.5 min-h-[40px] text-xs ${
+                tab === t.id
+                  ? "bg-[#96E75B]/15 font-bold text-[#96E75B] ring-1 ring-[#96E75B]/35"
+                  : "text-[#8A928A]"
               }`}
             >
               {t.label}
@@ -316,8 +489,13 @@ export default function Home({
       </header>
 
       {/* body */}
-      <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-6">
-        {tab === "board" && <Board onOpen={openToken} />}
+      <main className="flex-1 mx-auto w-full max-w-[1440px] px-4 py-5 sm:py-6">
+        {tab === "board" && (
+          <>
+            <Board onOpen={openToken} />
+            <HomeToolExplorer onOpenTab={gotoTab} onOpenToken={openToken} />
+          </>
+        )}
         {tab === "ls" && <LongShortRatio onOpen={openToken} />}
         {tab === "funding" && <FundingRates onOpen={openToken} />}
         {tab === "pumping" && <PumpingToday onOpen={openToken} />}
@@ -370,7 +548,7 @@ export default function Home({
 
       {/* footer — sticky via flex */}
       <footer className="mt-auto border-t border-[#1E231E]">
-        <div className="mx-auto max-w-6xl px-4 py-4 space-y-3 text-[11px] text-[#7E887E]">
+        <div className="mx-auto max-w-[1440px] px-4 py-4 space-y-3 text-[11px] text-[#7E887E]">
           <nav className="flex flex-wrap gap-x-4 gap-y-2" aria-label="Semua tool WhaleGlass">
             {tabs.map((t) => (
               <a
@@ -390,7 +568,7 @@ export default function Home({
           </nav>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="font-semibold text-[#8A928A]">⚡ WhaleGlass</span>
-            <span>Uji coba mekanisme ala PumpGlass · data Binance Futures publik</span>
+            <span>Smart-money terminal Binance Futures · data publik, formula transparan</span>
             <span className="ml-auto">Bukan saran finansial · PoC edukasi</span>
           </div>
         </div>

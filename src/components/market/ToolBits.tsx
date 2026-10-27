@@ -29,14 +29,17 @@ export function ToolHeader({
   children?: ReactNode;
 }) {
   return (
-    <div className="space-y-2">
-      <div className="text-[10px] tracking-[0.22em] text-[#96E75B]">{eyebrow}</div>
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold tracking-tight text-[#F2F5F2]">{title}</h1>
-          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[#8A928A]">{description}</p>
+    <div className="relative overflow-hidden rounded-2xl border border-[#2A302A] bg-[#0B0D0B] p-5 sm:p-6">
+      <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-[#96E75B]/10 blur-3xl" aria-hidden="true" />
+      <div className="relative">
+        <div className="text-[10px] font-semibold tracking-[0.22em] text-[#96E75B]">{eyebrow}</div>
+        <div className="mt-3 flex flex-wrap items-start gap-4">
+          <div className="min-w-0 flex-1">
+            <h1 className="font-sans text-3xl font-black leading-tight tracking-tight text-[#F2F5F2] sm:text-4xl">{title}</h1>
+            <p className="mt-2 max-w-3xl font-sans text-sm leading-6 text-[#9AA39A]">{description}</p>
+          </div>
+          {children && <div className="flex-none">{children}</div>}
         </div>
-        {children}
       </div>
     </div>
   );
@@ -56,10 +59,10 @@ export function StatCard({
   const color =
     tone === "up" ? "text-[#96E75B]" : tone === "down" ? "text-[#F2555A]" : tone === "warn" ? "text-[#E0A23A]" : "text-[#F2F5F2]";
   return (
-    <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-3">
-      <div className="text-[10px] tracking-[0.14em] text-[#8A928A]">{label}</div>
-      <div className={`mt-1 text-xl font-bold tabular-nums ${color}`}>{value}</div>
-      {sub !== undefined && <div className="mt-0.5 text-[10px] leading-relaxed text-[#7E887E]">{sub}</div>}
+    <div className="rounded-2xl border border-[#2A302A] bg-[#0E110E] p-4">
+      <div className="text-[9px] font-semibold tracking-[0.16em] text-[#7E887E]">{label}</div>
+      <div className={`mt-1.5 break-words font-mono text-[21px] font-black leading-tight tabular-nums ${color}`}>{value}</div>
+      {sub !== undefined && <div className="mt-1 font-sans text-[11px] leading-relaxed text-[#7E887E]">{sub}</div>}
     </div>
   );
 }
@@ -76,11 +79,16 @@ export function DataState({
   onRetry: () => void;
 }) {
   if (loading) {
-    return <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-6 text-sm text-[#8A928A]">Memuat data Binance…</div>;
+    return (
+      <div className="rounded-2xl border border-[#2A302A] bg-[#0E110E] p-6 font-sans text-sm text-[#8A928A]" role="status">
+        <span className="wg-live-dot mr-2 inline-block h-2 w-2 rounded-full bg-[#96E75B]" aria-hidden="true" />
+        Memuat data Binance…
+      </div>
+    );
   }
   if (error) {
     return (
-      <div className="rounded-lg border border-[#F2555A]/40 bg-[#F2555A]/5 p-6 text-sm text-[#F2555A]">
+      <div className="rounded-2xl border border-[#F2555A]/40 bg-[#F2555A]/5 p-6 font-sans text-sm text-[#F2555A]">
         Gagal memuat data.{" "}
         <button type="button" onClick={onRetry} className="underline underline-offset-4 text-[#96E75B]">
           Coba lagi
@@ -88,16 +96,18 @@ export function DataState({
       </div>
     );
   }
-  return <div className="rounded-lg border border-[#2A302A] bg-[#0E110E] p-6 text-sm text-[#8A928A]">{empty}</div>;
+  return <div className="rounded-2xl border border-[#2A302A] bg-[#0E110E] p-6 font-sans text-sm text-[#8A928A]">{empty}</div>;
 }
 
 export function LongBar({ pct }: { pct: number }) {
+  const safePct = Math.max(0, Math.min(100, pct));
   return (
-    <div className="flex min-w-[104px] items-center gap-2">
-      <div className="h-1.5 flex-1 overflow-hidden rounded bg-[#F2555A]/45">
-        <div className="h-full bg-[#96E75B]" style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+    <div className="flex min-w-[118px] items-center gap-2" title={`${safePct.toFixed(1)}% long · ${(100 - safePct).toFixed(1)}% short`}>
+      <div className="relative flex h-2 flex-1 overflow-hidden rounded-full bg-[#F2555A]">
+        <div className="h-full bg-[#96E75B]" style={{ width: `${safePct}%` }} />
+        <span className="absolute left-1/2 top-0 h-full w-px bg-[#070807]/80" aria-hidden="true" />
       </div>
-      <span className="w-11 text-right text-[11px] tabular-nums text-[#C9CEC6]">{pct.toFixed(1)}%</span>
+      <span className="w-11 text-right font-mono text-[11px] tabular-nums text-[#C9CEC6]">{safePct.toFixed(1)}%</span>
     </div>
   );
 }
@@ -113,7 +123,7 @@ export function DeltaPp({ value }: { value: number | null | undefined }) {
 }
 
 export const inputCls =
-  "rounded border border-[#2A302A] bg-[#0E110E] px-3 py-2 text-sm text-[#F2F5F2] placeholder:text-[#7E887E] outline-none focus:border-[#96E75B]/60";
-export const panelCls = "rounded-lg border border-[#2A302A] bg-[#0E110E]";
+  "rounded-lg border border-[#2A302A] bg-[#0E110E] px-3 py-2 font-mono text-sm text-[#F2F5F2] placeholder:text-[#7E887E] outline-none focus:border-[#96E75B]/60";
+export const panelCls = "rounded-2xl border border-[#2A302A] bg-[#0E110E]";
 export const thCls = "px-3 py-2.5 font-medium";
 export const tdCls = "px-3 py-2.5";
