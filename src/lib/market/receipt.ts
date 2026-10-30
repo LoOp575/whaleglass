@@ -14,7 +14,7 @@
  * selama 1 jam lalu dicoba lagi, bukan dianggap permanen.
  */
 import { db } from "@/lib/db";
-import { getKlinesFrom } from "./binance";
+import { getKlinesFromBulk } from "./binance";
 
 export type ReceiptKind = "pump" | "whale";
 
@@ -98,12 +98,15 @@ export async function computeReceipt(input: ComputeInput): Promise<ReceiptData> 
   const side = input.side === "short" ? "short" : "long";
   const threshold = thresholdFor(input.kind);
 
-  let raw = await getKlinesFrom(input.symbol, "5m", ts, 300);
+  // Struk adalah pekerjaan latar (backfill/cache), bukan request yang menunggu
+  // di jalur kritis pengguna; lane bulk membuat backfill paralel tanpa
+  // menembus batas rate-limit Binance.
+  let raw = await getKlinesFromBulk(input.symbol, "5m", ts, 300);
   let window = raw.filter((k) => k.time >= ts && k.time < ts + WINDOW_SEC);
   if (!window.length) {
     // Binance kadang membalik [] utk startTime sangat segar (edge pembentukan
     // candle) — ulang sekali mundur 1 jam, filter tetap jaga window 24 jam.
-    raw = await getKlinesFrom(input.symbol, "5m", ts - 3600, 300);
+    raw = await getKlinesFromBulk(input.symbol, "5m", ts - 3600, 300);
     window = raw.filter((k) => k.time + 300 > ts && k.time < ts + WINDOW_SEC);
   }
   if (!window.length) throw new Error("klines_unavailable");
