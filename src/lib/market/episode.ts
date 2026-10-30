@@ -32,7 +32,7 @@
  * kekuatan keputusan (lihat mfi.ts).
  */
 import { db } from "@/lib/db";
-import { getKlines, getKlinesFrom, type Kline } from "./binance";
+import { getKlines, getKlinesFromBulk, type Kline } from "./binance";
 import { mfiShadowLog, moneyFlow15m } from "./mfi";
 
 /** Eliminasi: CLOSE candle 1m terakhir < alertPrice × EP_ELIM_FACTOR (−5%). */
@@ -242,7 +242,7 @@ async function scanClosedBreach(
   );
 
   try {
-    const rows = await getKlinesFrom(e.symbol, "1m", startMinute, limit);
+    const rows = await getKlinesFromBulk(e.symbol, "1m", startMinute, limit);
     return findClosedBreach(rows, {
       bornTs: e.bornTs,
       alertPrice: e.alertPrice,
