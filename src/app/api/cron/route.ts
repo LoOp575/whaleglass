@@ -42,11 +42,11 @@ export async function GET(req: NextRequest) {
     // Finalisasi backlog lebih dulu: tanpa ini episode lama menyandera feed,
     // scoreboard, dan notifikasi. Anggaran total dijaga di bawah maxDuration
     // 60 dtk supaya tidak dipotong di tengah jalan.
-    const finalize = await finalizeEpisodeBacklog(40, 12_000).catch(() => ({
+    const finalize = await finalizeEpisodeBacklog(120, 32_000).catch(() => ({
       survived: 0,
       scanned: 0,
     }));
-    const ticks = await tickChain(3, 26_000, {
+    const ticks = await tickChain(3, 18_000, {
       maxBatch: 12,
       lifecycle: {
         maxFinalScans: 6,

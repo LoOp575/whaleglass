@@ -33,7 +33,7 @@ interface DelistingData {
   past: Past[];
   notices: Notice[];
   monitoringNotices: Notice[];
-  meta: { updated: number; upcomingCount: number; next: Upcoming | null; source: string };
+  meta: { updated: number; upcomingCount: number; excludedHistoricalCount?: number; next: Upcoming | null; source: string };
 }
 
 function duration(seconds: number | null): string {
@@ -88,7 +88,7 @@ export default function DelistingTool({ onOpen }: { onOpen: (sym: string) => voi
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatCard label="AKAN DELIST" value={data.meta.upcomingCount} sub="perpetual dengan jadwal/status khusus" tone={data.meta.upcomingCount ? "warn" : "up"} />
+        <StatCard label="AKAN DELIST" value={data.meta.upcomingCount} sub={data.meta.excludedHistoricalCount ? `jadwal aktif · ${data.meta.excludedHistoricalCount} kontrak historis disembunyikan` : "perpetual dengan jadwal delisting aktif"} tone={data.meta.upcomingCount ? "warn" : "up"} />
         <StatCard label="BERIKUTNYA" value={data.meta.next ? data.meta.next.symbol.replace("USDT", "") : "—"} sub={nextTs ? fmtDate(nextTs) : "tidak ada jadwal aktif"} />
         <StatCard label="HITUNG MUNDUR" value={duration(countdownSec)} sub={nextTs ? `target ${new Date(nextTs * 1000).toLocaleString("id-ID")}` : ""} tone="warn" />
         <StatCard label="TERAKHIR DIPERBARUI" value={timeAgo(data.meta.updated).replace(" lalu", "")} sub="metadata exchangeInfo di-cache server" />
@@ -116,7 +116,7 @@ export default function DelistingTool({ onOpen }: { onOpen: (sym: string) => voi
               </tbody>
             </table>
           </div>
-        ) : <div className="p-6 text-center text-sm text-[#96E75B]">Tidak ada perpetual USDT-M dengan deliveryDate delisting dalam lima tahun ke depan.</div>}
+        ) : <div className="p-6 text-center text-sm text-[#96E75B]">Tidak ada perpetual USDT-M dengan jadwal delisting dalam dua tahun ke depan.</div>}
       </section>
 
       <div className="grid gap-3 lg:grid-cols-2">
