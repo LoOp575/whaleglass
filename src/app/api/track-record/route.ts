@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { after } from "next/server";
 import { cookies } from "next/headers";
 import { kickScanner } from "@/lib/market/scanner";
-import { backfillStep, scoreboard } from "@/lib/market/receipt";
+import { backfillStep, recentReceiptForRow, scoreboard } from "@/lib/market/receipt";
 import { db } from "@/lib/db";
 import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 
@@ -62,21 +62,15 @@ export async function GET() {
         take: isPro ? 20 : 40,
       }),
     ]);
-    const parsed = (s: string) => {
-      try {
-        const v = JSON.parse(s);
-        return v && !v.err && v.series ? v : null;
-      } catch {
-        return null;
-      }
-    };
     const items: (RecentItem & { ts2: number })[] = [];
     for (const p of pumps) {
-      const v = parsed(p.outcome);
+      // Receipt running basi tidak disajikan sebagai hasil final; fungsi ini
+      // menjadwalkan refresh latar dan menyembunyikan baris pada poll ini.
+      const v = recentReceiptForRow("pump", p);
       if (v) items.push({ kind: "pump", id: p.id, symbol: p.symbol, side: "long", ts: p.ts, refPrice: p.price, risePct: p.risePct, source: p.source, receipt: v, ts2: p.ts });
     }
     for (const a of alerts) {
-      const v = parsed(a.outcome);
+      const v = recentReceiptForRow("whale", a);
       if (v) items.push({ kind: "whale", id: a.id, symbol: a.symbol, side: a.side, ts: a.ts, refPrice: a.price, type: a.type, receipt: v, ts2: a.ts });
     }
     const visible = isPro ? items : items.filter((it) => it.ts <= now - 24 * 3600);

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { fmtPrice, fmtUsd } from "@/lib/market/format";
 import { calculateLiquidationPrice, calculatePnlRoe, calculatePositionSize, type PositionSide } from "@/lib/market/tools";
 import { inputCls, panelCls, signedPct, StatCard, ToolHeader } from "./ToolBits";
+import { normalizeBinanceSymbol } from "@/lib/market/symbol";
 
 function NumField({
   label,
@@ -104,6 +105,7 @@ export default function CryptoCalculator({ onOpen }: { onOpen: (sym: string) => 
     // Side changes should not refetch and overwrite a user's manual plan.
   }, [symbol]);
 
+  const chartSymbol = normalizeBinanceSymbol(symbol);
   const stopWrongSide = entryPrice > 0 && n(stop) > 0 && ((side === "long" && n(stop) >= entryPrice) || (side === "short" && n(stop) <= entryPrice));
   const quantityText = liq.quantityBase > 0 ? liq.quantityBase.toLocaleString("en-US", { maximumFractionDigits: 6 }) : "—";
 
@@ -140,8 +142,8 @@ export default function CryptoCalculator({ onOpen }: { onOpen: (sym: string) => 
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-[#7E887E]">
           <span>{priceMsg || "Masukkan simbol untuk mengambil harga live."}</span>
-          {/^[A-Z0-9]{5,24}$/.test(symbol) && (
-            <button type="button" onClick={() => onOpen(symbol)} className="text-[#96E75B] underline underline-offset-4">Buka chart {symbol}</button>
+          {chartSymbol && (
+            <button type="button" onClick={() => onOpen(chartSymbol)} className="text-[#96E75B] underline underline-offset-4">Buka chart {chartSymbol}</button>
           )}
         </div>
       </section>

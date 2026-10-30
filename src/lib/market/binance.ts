@@ -168,7 +168,8 @@ function csvToKline(line: string): Kline | null {
 
 /** Fetch one daily kline zip from the Binance Data Vault CDN (not rate-limited). */
 async function vaultDay(symbol: string, interval: string, date: string): Promise<Kline[]> {
-  const url = `https://data.binance.vision/data/futures/um/daily/klines/${symbol}/${interval}/${symbol}-${interval}-${date}.zip`;
+  const encodedSymbol = encodeURIComponent(symbol);
+  const url = `https://data.binance.vision/data/futures/um/daily/klines/${encodedSymbol}/${encodeURIComponent(interval)}/${encodedSymbol}-${encodeURIComponent(interval)}-${date}.zip`;
   const res = await fetch(url, { signal: AbortSignal.timeout(20_000), cache: "no-store" });
   if (!res.ok) throw new Error(`vault ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());

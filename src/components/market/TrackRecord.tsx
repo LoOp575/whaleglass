@@ -16,7 +16,10 @@ import { usePolling } from "./usePolling";
 
 interface GroupStat {
   total: number;
+  eligible?: number;
   resolved?: number;
+  unresolved?: number;
+  resolvedRate?: number | null;
   wins: number;
   winRate: number;
   medPeakPct: number | null;
@@ -42,7 +45,9 @@ interface Scoreboard {
     whale_short: GroupStat;
   };
   byType?: Record<string, GroupStat>;
+  eligibleTotal?: number;
   resolvedTotal: number;
+  unresolvedTotal?: number;
 }
 
 interface RecentItem {
@@ -254,7 +259,9 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
                   .map(([key, g]) => (
                     <tr key={key} className="border-t border-[#1E231E] text-[#C9CEC6]">
                       <td className="py-2 pr-3 font-mono">{key}</td>
+                      <td className="py-2 pr-3 tabular-nums">{g.eligible ?? g.resolved ?? g.total}</td>
                       <td className="py-2 pr-3 tabular-nums">{g.resolved ?? g.total}</td>
+                      <td className="py-2 pr-3 tabular-nums">{g.unresolved ?? 0}</td>
                       <td className="py-2 pr-3 tabular-nums">{g.winRate.toFixed(1)}%</td>
                       <td className="py-2 pr-3 tabular-nums">
                         {g.medFinalPct != null ? `${g.medFinalPct >= 0 ? "+" : ""}${g.medFinalPct.toFixed(1)}%` : "—"}

@@ -17,12 +17,28 @@ export async function GET() {
   ]);
 
   const details = meta ? [...meta.details.values()] : [];
-  const fiveYearsMs = 5 * 365 * 24 * 3600 * 1000;
+  const twoYearsMs = 2 * 365 * 24 * 3600 * 1000;
+  const delistingStatuses = new Set(["SETTLING", "PRE_DELIVERING", "DELIVERING"]);
+  const excludedHistoricalCount = details.filter(
+    (d) => delistingStatuses.has(d.status) && (d.deliveryDate === null || d.deliveryDate <= nowMs)
+  ).length;
   const upcoming = details
-    .filter((d) =>
-      (d.deliveryDate !== null && d.deliveryDate > nowMs && d.deliveryDate < nowMs + fiveYearsMs) ||
-      ["SETTLING", "PENDING_TRADING", "PRE_DELIVERING"].includes(d.status)
-    )
+    .filter((d) => {
+      // "Akan delist" wajib punya tanggal masa depan yang masuk akal. Status
+      // SETTLING saja tidak cukup: exchangeInfo menyimpan banyak kontrak
+      // historis yang deliveryDate-nya sudah lewat bertahun-tahun. Tanggal
+      // 2100 pada perpetual aktif adalah sentinel Binance, bukan jadwal.
+      if (
+        d.deliveryDate === null ||
+        d.deliveryDate <= nowMs ||
+        d.deliveryDate >= nowMs + twoYearsMs
+      ) return false;
+      return (
+        delistingStatuses.has(d.status) ||
+        d.contractType === "PERPETUAL" ||
+        d.contractType === "PERPETUAL_DELIVERING"
+      );
+    })
     .sort((a, b) => (a.deliveryDate ?? Infinity) - (b.deliveryDate ?? Infinity))
     .map((d) => {
       const ticker = bulk.get(d.symbol);
@@ -81,6 +97,7 @@ export async function GET() {
     meta: {
       updated: now,
       upcomingCount: upcoming.length,
+      excludedHistoricalCount,
       next: upcoming[0] ?? null,
       source:
         "Upcoming USD-M futures rows use Binance exchangeInfo deliveryDate, which Binance updates to the delisting time after announcement. Notices are best-effort from Binance's public announcement CMS (catalog 161). Past rows are symbols seen by the WhaleGlass scanner in the last 90 days but no longer active in exchangeInfo.",

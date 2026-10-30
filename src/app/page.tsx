@@ -12,6 +12,7 @@ import ProModal from "@/components/market/ProModal";
 import AlertsBell from "@/components/market/AlertsBell";
 import { usePro, track } from "@/components/market/usePro";
 import { fmtDate } from "@/lib/market/format";
+import { normalizeBinanceSymbol } from "@/lib/market/symbol";
 
 type Tab =
   | "board"
@@ -368,13 +369,13 @@ export default function Home({
       const params = new URLSearchParams(window.location.search);
       const parts = window.location.pathname.split("/").filter(Boolean).map((p) => decodeURIComponent(p));
       const pathTab = PATH_TAB.get(window.location.pathname);
-      const pathSymbol = parts.length >= 2 ? parts[1].toUpperCase() : "";
-      if ((parts[0] === "smart-money" || parts[0] === "charts") && /^[A-Z0-9]{5,24}$/.test(pathSymbol)) {
+      const pathSymbol = parts.length >= 2 ? normalizeBinanceSymbol(parts[1]) : null;
+      if ((parts[0] === "smart-money" || parts[0] === "charts") && pathSymbol) {
         setSymbol(pathSymbol);
         setTab("token");
         return;
       }
-      if (parts[0] === "signal" && /^[A-Z0-9]{5,24}$/.test(pathSymbol)) {
+      if (parts[0] === "signal" && pathSymbol) {
         setSignalSymbol(pathSymbol);
         setSignalId(params.get("id"));
         setTab("signal");

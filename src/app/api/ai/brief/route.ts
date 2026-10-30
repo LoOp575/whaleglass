@@ -22,6 +22,7 @@ import {
 } from "@/lib/market/binance";
 import { aiChat, aiConfigured, AI_MODEL } from "@/lib/ai";
 import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
+import { normalizeBinanceSymbol } from "@/lib/market/symbol";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // LLM free + retry backoff butuh anggaran waktu luas

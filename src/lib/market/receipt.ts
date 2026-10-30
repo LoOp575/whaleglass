@@ -54,8 +54,30 @@ const WINDOW_SEC = 24 * 3600;
 const RETAIN_SEC = 7 * 24 * 3600; // scoreboard memakai 7 hari terakhir
 const RUNNING_TTL_MS = 2 * 60_000; // refresh struk running maks tiap 2 menit
 const ERR_TTL_MS = 60 * 60_000; // kegagalan kline dicoba lagi setelah 1 jam
+export const RECEIPT_RECENT_TTL_SEC = 900; // feed publik: running >15 menit wajib refresh/nonaktif
 const MAX_POINTS = 96;
 const EVALUATION_VERSION = 4;
+
+function receiptComputedAtSec(out: ReceiptData): number {
+  const raw = out.computedAt ?? 0;
+  // computeReceipt memakai Date.now() (milidetik); normalisasi defensif untuk
+  // cache lama yang mungkin memakai detik.
+  return raw > 10_000_000_000 ? Math.floor(raw / 1000) : Math.floor(raw);
+}
+
+function receiptNeedsRefresh(out: ReceiptData | null, sigTs: number, staleAfterSec: number): boolean {
+  if (!out) return true;
+  const now = Math.floor(Date.now() / 1000);
+  if ((out.evaluationVersion ?? 0) !== EVALUATION_VERSION) return true;
+  if (out.status === "running") {
+    const computedAt = receiptComputedAtSec(out);
+    if (!computedAt || now - computedAt > staleAfterSec) return true;
+    // Running yang dihitung setelah window 24h seharusnya sudah resolved;
+    // bila masih running, paksa hitung ulang agar tidak macet selamanya.
+    if (computedAt >= sigTs + WINDOW_SEC + 120) return true;
+  }
+  return false;
+}
 
 export function thresholdFor(kind: ReceiptKind): number {
   return kind === "pump" ? 5 : 3;
@@ -357,6 +379,39 @@ export async function receiptForRow(
   }
 }
 
+const gRecentRefresh = globalThis as unknown as {
+  __wg_receipt_recent_refresh?: Map<string, Promise<void>>;
+};
+
+/**
+ * Receipt untuk feed publik tanpa menyajikan nilai running basi sebagai
+ * fakta final. Bila cache masih segar, kembalikan langsung. Bila basi,
+ * jadwalkan hitung ulang di latar (didedupe per baris) dan kembalikan null
+ * supaya caller dapat menyembunyikan baris untuk poll ini.
+ */
+export function recentReceiptForRow(
+  kind: ReceiptKind,
+  row: Parameters<typeof receiptForRow>[1],
+  opts: { scheduleRefresh?: boolean } = {}
+): ReceiptData | null {
+  if (kind === "whale" && row.type === "whale_liq") return null;
+  const cached = parseOutcome(row.outcome);
+  const data = cached && !isErr(cached) ? (cached as ReceiptData) : null;
+  if (data && !receiptNeedsRefresh(data, data.ts, RECEIPT_RECENT_TTL_SEC)) return data;
+  if (opts.scheduleRefresh === false) return null;
+
+  const inFlight = (gRecentRefresh.__wg_receipt_recent_refresh ??= new Map());
+  const key = `${kind}:${row.id}`;
+  if (!inFlight.has(key)) {
+    const job = receiptForRow(kind, row)
+      .then(() => undefined)
+      .catch(() => undefined)
+      .finally(() => inFlight.delete(key));
+    inFlight.set(key, job);
+  }
+  return null;
+}
+
 // ---------- backfill (dipanggil bertahap dari cron/track-record) ----------
 
 /** Hitung struk untuk maks `n` baris tertua yang belum terhitung. Return jumlah sukses. */
@@ -396,10 +451,11 @@ export async function backfillStep(n = 8): Promise<number> {
   try {
     const alerts = await db.alert.findMany({
       where: {
-        ts: { gte: since },
+        ts: { gte: since, lte: now - WINDOW_SEC },
         price: { gt: 0 },
         OR: [
           { outcome: "" },
+          { outcome: { contains: '"status":"running"' } },
           {
             AND: [
               { outcome: { contains: '"status":"resolved"' } },
@@ -413,14 +469,14 @@ export async function backfillStep(n = 8): Promise<number> {
       orderBy: { ts: "asc" },
       take: per,
     });
-    for (const a of alerts) {
+    await Promise.all(alerts.map(async (a) => {
       try {
         await receiptForRow("whale", a);
         done += 1;
       } catch {
         /* transient */
       }
-    }
+    }));
   } catch {
     /* db error */
   }
@@ -430,8 +486,11 @@ export async function backfillStep(n = 8): Promise<number> {
 // ---------- scoreboard ----------
 
 export interface GroupStat {
-  total: number;
+  total: number; // kompatibilitas lama: jumlah resolved yang masuk agregat
+  eligible: number; // sinyal yang window 24 jamnya sudah selesai dalam 7 hari
   resolved: number;
+  unresolved: number;
+  resolvedRate: number | null; // resolved / eligible
   wins: number;
   winRate: number; // %
   medPeakPct: number | null; // keuntungan maksimum searah sinyal (median)
@@ -455,7 +514,10 @@ function median(vals: number[]): number | null {
 function emptyGroup(): GroupStat {
   return {
     total: 0,
+    eligible: 0,
     resolved: 0,
+    unresolved: 0,
+    resolvedRate: null,
     wins: 0,
     winRate: 0,
     medPeakPct: null,
@@ -482,7 +544,9 @@ export interface Scoreboard {
     whale_short: GroupStat;
   };
   byType: Record<string, GroupStat>;
+  eligibleTotal: number;
   resolvedTotal: number;
+  unresolvedTotal: number;
 }
 
 /** Agregat semua struk resolved dalam 7 hari — murni dari cache DB (tanpa call Binance). */
@@ -498,7 +562,9 @@ export async function scoreboard(): Promise<Scoreboard> {
     whale_short: emptyGroup(),
   };
   const byType: Record<string, GroupStat> = {};
+  let eligibleTotal = 0;
   let resolvedTotal = 0;
+  let unresolvedTotal = 0;
 
   interface StatRow {
     symbol: string;
@@ -620,9 +686,97 @@ export async function scoreboard(): Promise<Scoreboard> {
       byType[key] = emptyGroup();
       fillGroup(byType[key], value.rows, value.thr);
     }
+
+    // Penyebut jujur: berapa sinyal yang window 24 jamnya sudah selesai
+    // (eligible), berapa yang receipt-nya benar-benar resolved, dan berapa
+    // yang masih tertunda. Agregat win/peak/final tetap hanya dari resolved,
+    // tetapi UI/API tidak boleh menyembunyikan selisihnya.
+    const eligibleWhere = { ts: { gte: since, lte: now - WINDOW_SEC } };
+    const [pumpCounts, whaleCounts, whaleTypeCounts] = await Promise.all([
+      db.pumpSignal.groupBy({
+        by: ["source"],
+        where: eligibleWhere,
+        _count: { _all: true },
+      }),
+      db.alert.groupBy({
+        by: ["side"],
+        where: {
+          ...eligibleWhere,
+          price: { gt: 0 },
+          type: { not: "whale_liq" },
+          side: { in: ["long", "short"] },
+        },
+        _count: { _all: true },
+      }),
+      db.alert.groupBy({
+        by: ["type", "side"],
+        where: {
+          ...eligibleWhere,
+          price: { gt: 0 },
+          type: { not: "whale_liq" },
+          side: { in: ["long", "short"] },
+        },
+        _count: { _all: true },
+      }),
+    ]);
+    const applyEligible = (g: GroupStat, eligible: number) => {
+      g.eligible = Math.max(eligible, g.resolved);
+      g.unresolved = Math.max(0, g.eligible - g.resolved);
+      g.resolvedRate = g.eligible
+        ? Math.round((g.resolved / g.eligible) * 1000) / 10
+        : null;
+    };
+    for (const row of pumpCounts) {
+      const source =
+        row.source === "gate" || row.source === "rate" || row.source === "rate2"
+          ? row.source
+          : "catcher";
+      const key =
+        source === "gate"
+          ? "pump_gate"
+          : source === "rate"
+            ? "pump_rate"
+            : source === "rate2"
+              ? "pump_rate_v2"
+              : "pump";
+      const count = row._count._all;
+      applyEligible(groups[key], groups[key].eligible + count);
+      const typeKey = `pump:${source}`;
+      if (!byType[typeKey]) {
+        byType[typeKey] = emptyGroup();
+        fillGroup(byType[typeKey], [], 5);
+      }
+      applyEligible(byType[typeKey], byType[typeKey].eligible + count);
+    }
+    for (const row of whaleCounts) {
+      if (row.side !== "long" && row.side !== "short") continue;
+      const key = row.side === "short" ? "whale_short" : "whale_long";
+      applyEligible(groups[key], row._count._all);
+    }
+    for (const row of whaleTypeCounts) {
+      if (row.side !== "long" && row.side !== "short") continue;
+      const typeKey = `${row.type}:${row.side}`;
+      if (!byType[typeKey]) {
+        byType[typeKey] = emptyGroup();
+        fillGroup(byType[typeKey], [], 3);
+      }
+      applyEligible(byType[typeKey], row._count._all);
+    }
+    for (const g of Object.values(groups)) {
+      eligibleTotal += g.eligible;
+      unresolvedTotal += g.unresolved;
+    }
   } catch {
     /* db error — scoreboard kosong */
   }
 
-  return { windowDays: 7, generatedAt: now, groups, byType, resolvedTotal };
+  return {
+    windowDays: 7,
+    generatedAt: now,
+    groups,
+    byType,
+    eligibleTotal,
+    resolvedTotal,
+    unresolvedTotal,
+  };
 }

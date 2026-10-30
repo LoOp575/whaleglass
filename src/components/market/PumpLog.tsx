@@ -44,7 +44,7 @@ export default function PumpLog({
   onUnlockPro: () => void;
 }) {
   const [rows, setRows] = useState<PumpLogRow[]>([]);
-  const [meta, setMeta] = useState<{ activeNow: number; totalInWindow: number; lockedFreshCount: number; days: number } | null>(null);
+  const [meta, setMeta] = useState<{ activeNow: number; overdueAlive?: number; totalInWindow: number; lockedFreshCount: number; days: number } | null>(null);
   const [days, setDays] = useState<1 | 7 | 30>(30);
   const [source, setSource] = useState("all");
   const [status, setStatus] = useState("all");
@@ -79,7 +79,7 @@ export default function PumpLog({
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <StatCard label="SEDANG TRACKING" value={meta?.activeNow ?? rows.filter((r) => r.status === "TRACKING").length} sub="episode pump yang masih alive" tone="up" />
+        <StatCard label="SEDANG TRACKING" value={meta?.activeNow ?? rows.filter((r) => r.status === "TRACKING").length} sub={(meta?.overdueAlive ?? 0) > 0 ? `${meta?.overdueAlive} episode lewat 24j menunggu finalisasi` : "episode pump yang masih alive"} tone={(meta?.overdueAlive ?? 0) > 0 ? "warn" : "up"} />
         <StatCard label={`SINYAL ${days} HARI`} value={meta?.totalInWindow ?? rows.length} sub={`${rows.length} baris detail dapat ditampilkan`} />
         <StatCard label="SENTUH +5% (24J)" value={rows.length ? `${hit5}/${rows.length}` : "—"} sub={rows.length ? `${((hit5 / rows.length) * 100).toFixed(1)}% dari detail tampil` : ""} />
         <StatCard label="MEDIAN PUNCAK 24J" value={signedPct(medianPeak, 1)} sub="bukan return exit" />

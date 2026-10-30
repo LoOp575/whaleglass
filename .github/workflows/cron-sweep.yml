@@ -1,12 +1,20 @@
 name: cron-sweep
 
 # Penabuh jantung sweep whaleglass (Task 37): engine request-driven, jadi
-# butuh dipanggil rutin. Tiap run = 3 panggilan /api/cron berjarak 50 dtk
-# (lewat throttle 15 dtk + rantai tick 25-50 dtk selesai) x rantai 3 tick =
-# ~36-72 koin per run -> ronda 522 koin tuntas dalam ~8-15 run (~20-60 mnt),
-# muat di window tangkap Pump Rate 90 mnt.
-# Catatan: scheduler GitHub best-effort (kadang telat 3-10 mnt saat ramai).
-# Kegagalan HTTP tidak ditelan: workflow harus merah bila cron/health gagal.
+# butuh dipanggil rutin. Tiap run = 5 panggilan /api/cron berjarak 45 dtk
+# (lewat throttle 15 dtk + rantai tick + finalisasi episode + backfill struk)
+# -> ronda 522 koin maju lebih jauh per run yang berhasil.
+#
+# Scheduler GitHub best-effort: pada repo privat, cron */2 sangat sering
+# ditunda sampai berjam-jam. Karena itu workflow ini dioptimalkan untuk
+# "sedikit run tapi tiap run berarti", bukan bergantung pada ritme 2 menit.
+#
+# Aturan gagal:
+# - /api/cron non-2xx (setelah retry) => run MERAH: mesin benar-benar rusak.
+# - /api/health status "down"          => run MERAH: DB/scanner mati.
+# - /api/health status "degraded"      => run HIJAU + warning: coverage kurang,
+#   bukan outage. Sebelumnya kondisi ini memerahkan hampir semua run sehingga
+#   kegagalan nyata tenggelam di antara alarm palsu.
 on:
   schedule:
     - cron: "*/2 * * * *"
@@ -21,28 +29,72 @@ concurrency:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 8
     env:
       WG_CRON_SECRET: ${{ secrets.WG_CRON_SECRET }}
+      BASE_URL: https://whaleglass.vercel.app
     steps:
-      - name: Sweep whaleglass (3 panggilan berjarak 50 dtk)
+      - name: Sweep whaleglass (5 panggilan berjarak 45 dtk)
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
           auth_args=()
           if [ -n "${WG_CRON_SECRET:-}" ]; then
             auth_args=(-H "Authorization: Bearer ${WG_CRON_SECRET}")
           fi
-          for i in 1 2 3; do
+
+          failures=0
+          for i in 1 2 3 4 5; do
             echo "--- panggilan $i $(date -u +%H:%M:%S) ---"
-            response="$(curl --fail-with-body -sS --max-time 65 \
-              "${auth_args[@]}" \
-              "https://whaleglass.vercel.app/api/cron")"
-            printf '%s\n' "${response:0:400}"
-            [ "$i" = "3" ] || sleep 50
+            ok=0
+            for attempt in 1 2 3; do
+              code=$(curl -sS -o /tmp/cron.out -w '%{http_code}' --max-time 65 \
+                "${auth_args[@]}" "${BASE_URL}/api/cron" || echo 000)
+              if [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then
+                ok=1
+                break
+              fi
+              echo "HTTP $code (percobaan $attempt) — ulangi dalam 10 dtk"
+              sleep 10
+            done
+            if [ "$ok" = "1" ]; then
+              head -c 400 /tmp/cron.out; echo
+            else
+              failures=$((failures + 1))
+              echo "::error::panggilan $i gagal setelah 3 percobaan"
+            fi
+            [ "$i" = "5" ] || sleep 45
           done
+
           echo "--- health scanner ---"
-          sleep 10
-          response="$(curl --fail-with-body -sS --max-time 30 \
-            "https://whaleglass.vercel.app/api/health")"
-          printf '%s\n' "${response:0:1000}"
+          sleep 5
+          code=$(curl -sS -o /tmp/health.out -w '%{http_code}' --max-time 30 \
+            "${BASE_URL}/api/health" || echo 000)
+          echo "HTTP $code"
+          head -c 1200 /tmp/health.out; echo
+
+          if [ "$code" = "000" ]; then
+            echo "::error::health endpoint tidak bisa dihubungi"
+            exit 1
+          fi
+          status=$(python3 - <<'PY'
+          import json
+          try:
+              print(json.load(open("/tmp/health.out")).get("status", "unknown"))
+          except Exception:
+              print("unknown")
+          PY
+          )
+          echo "status=$status"
+          if [ "$status" = "down" ]; then
+            echo "::error::scanner/DB down menurut /api/health"
+            exit 1
+          fi
+          if [ "$status" = "degraded" ]; then
+            echo "::warning::scanner degraded (coverage/heartbeat di bawah target) — bukan outage, cek /api/health"
+          fi
+          if [ "$failures" != "0" ]; then
+            echo "::error::$failures dari 5 panggilan cron gagal"
+            exit 1
+          fi
+          echo "selesai: $((5 - failures))/5 panggilan sukses"

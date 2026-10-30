@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { fmtPrice, fmtUsd } from "@/lib/market/format";
 import { usePolling } from "./usePolling";
 import { DataState, inputCls, panelCls, signedPct, StatCard, tdCls, thCls, ToolHeader } from "./ToolBits";
+import { symbolFromUserInput } from "@/lib/market/symbol";
 
 interface Bin {
   price: number;
@@ -93,8 +94,8 @@ export default function HeatmapTool({ onOpen, initialSymbol = "BTCUSDT" }: { onO
   }, [data]);
 
   const applySymbol = () => {
-    const clean = symbol.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (/^[A-Z0-9]{5,24}$/.test(clean)) setActiveSymbol(clean);
+    const clean = symbolFromUserInput(symbol);
+    if (clean) setActiveSymbol(clean);
   };
 
   return (

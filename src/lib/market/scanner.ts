@@ -21,10 +21,11 @@ import {
   getWhaleRatio,
   isBanned,
   probeBinance,
+  type BulkTicker,
 } from "./binance";
 import { emitAlert, memCool } from "./alerts";
 import { GATE_MIN_AGE_DAYS, GATE_MIN_VOL24_USD, GATE_THRESHOLD_PCT, SEED } from "./constants";
-import { ensureWsFeed } from "./wsfeed";
+import { ensureWsFeed, tapeRestStep } from "./wsfeed";
 import {
   mergeSnapHistory,
   pushPump,
@@ -33,7 +34,7 @@ import {
   store,
   type Snap,
 } from "./store";
-import { bornEpisode, canBorn, lifecycleStep } from "./episode";
+import { bornEpisode, canBorn, lifecycleStep, type LifecycleStepOptions } from "./episode";
 import { tgFlush, tgQueueBorn, tgQueueSurvived } from "./telegram";
 import { mfiShadowLog, moneyFlow15m } from "./mfi";
 import { analyzeTakerFlow } from "./flow";
@@ -490,11 +491,24 @@ async function refreshHeat(): Promise<void> {
   h.prevAt = at;
 }
 
-async function scanSymbol(symbol: string): Promise<boolean> {
+async function scanSymbol(symbol: string, bulkTicker?: BulkTicker): Promise<boolean> {
   const st = store();
   try {
+    // Tick sudah mengambil bulk ticker untuk lifecycle/heat. Memakainya lagi
+    // di sini menghemat satu request Binance per simbol; fallback per-simbol
+    // tetap ada bila bulk tidak segar atau simbol belum masuk bulk.
+    const bulkTk = bulkTicker
+      ? {
+          symbol,
+          price: bulkTicker.price,
+          ch24: bulkTicker.ch24,
+          high24: bulkTicker.high24,
+          low24: bulkTicker.low24,
+          quoteVol: bulkTicker.quoteVol,
+        }
+      : null;
     const [tk, wr, crr, oi] = await Promise.all([
-      getTicker(symbol),
+      bulkTk ? Promise.resolve(bulkTk) : getTicker(symbol),
       getWhaleRatio(symbol, "5m", 2),
       getCrowdRatio(symbol, "5m", 2),
       getOiHist(symbol, "5m", 2),
@@ -632,7 +646,10 @@ async function scanSymbol(symbol: string): Promise<boolean> {
   }
 }
 
-export async function tickOnce(maxBatch = BATCH): Promise<boolean> {
+export async function tickOnce(
+  maxBatch = BATCH,
+  lifecycleOpts: LifecycleStepOptions = {}
+): Promise<boolean> {
   const st = store();
   if (st.sweeping) return false;
   if (Date.now() - st.lastTick < 15_000) return false; // throttle tick request-driven
@@ -644,14 +661,23 @@ export async function tickOnce(maxBatch = BATCH): Promise<boolean> {
   st.sweeping = true;
   st.lastTick = Date.now();
   let leaseRenewedAt = Date.now();
+  let bulkTickers = new Map<string, BulkTicker>();
   try {
     // Episode lifecycle berjalan INDEPENDENT dari ban scanner — hanya butuh DB
     // + bulk ticker (endpoint ticker/24hr sering lolos saat ban per-endpoint).
-    // Transisi (eliminated/survived) tidak boleh tertahan ban.
+    // Transisi (eliminated/survived) tidak boleh tertahan ban, tetapi juga
+    // tidak boleh menyedot seluruh tick sebelum ronda simbol dimulai.
     try {
       const bulk = await getTickersBulk();
+      bulkTickers = bulk;
       if (bulk.size) {
-        const lc = await lifecycleStep(bulk);
+        const lc = await lifecycleStep(bulk, {
+          maxFinalScans: 4,
+          maxPeriodicScans: 3,
+          maxLiveBreachChecks: 12,
+          maxDurationMs: 15_000,
+          ...lifecycleOpts,
+        });
         // SURVIVED 🛡 → antre kabar ke Telegram (dikirim di tgFlush akhir tick).
         // ELIMINATED sengaja tidak dikirim — biar feed HP tetap bersih.
         for (const s of lc.survived) tgQueueSurvived(s);
@@ -732,6 +758,11 @@ export async function tickOnce(maxBatch = BATCH): Promise<boolean> {
     }
     await flushResults(true);
     if (persisted) await writeScannerHeartbeat(persisted, batch.length);
+    // Di Vercel WS tape mati secara default. Gerakkan fallback REST dari
+    // tick scanner juga, bukan hanya saat seseorang membuka /api/tape;
+    // fungsi ini mempunyai throttle internal dan berhenti sendiri saat WS
+    // benar-benar hidup. Likuidasi force-order tetap butuh collector WS.
+    await tapeRestStep().catch(() => {});
     if (SERVERLESS) {
       // serverless: tidak ada interval prune — sisipkan berkala di tick
       g.__wg_ticks = (g.__wg_ticks ?? 0) + 1;
@@ -755,7 +786,18 @@ export async function tickOnce(maxBatch = BATCH): Promise<boolean> {
  * Berhenti dini bila tick tak membuahkan kerja (ban/throttle/sweeping) —
  * hindari bakar siklus sia-sia. Return jumlah tick yang benar-benar jalan.
  */
-export async function tickChain(maxTicks = 3, budgetMs = 35_000): Promise<number> {
+export interface TickChainOptions {
+  /** Batch simbol per tick (default 12 untuk cron). */
+  maxBatch?: number;
+  /** Batas pekerjaan lifecycle per tick; cron boleh memberi kuota lebih besar. */
+  lifecycle?: LifecycleStepOptions;
+}
+
+export async function tickChain(
+  maxTicks = 3,
+  budgetMs = 35_000,
+  opts: TickChainOptions = {}
+): Promise<number> {
   const t0 = Date.now();
   let worked = 0;
   for (let n = 0; n < maxTicks; n++) {
@@ -763,11 +805,37 @@ export async function tickChain(maxTicks = 3, budgetMs = 35_000): Promise<number
     const st = store();
     const wait = 15_000 - (Date.now() - st.lastTick); // tunggu throttle habis
     if (wait > 0) await new Promise((r) => setTimeout(r, Math.min(wait, 16_000)));
-    const did = await tickOnce(12).catch(() => false);
+    const did = await tickOnce(opts.maxBatch ?? 12, opts.lifecycle ?? {}).catch(() => false);
     if (!did) break;
     worked++;
   }
   return worked;
+}
+
+/**
+ * Penuntasan backlog episode yang sudah melewati 24 jam. Dipisahkan dari
+ * tick biasa supaya cron dapat memberi kuota lebih besar tanpa membuat
+ * setiap request pengguna membayar biaya finalisasi.
+ */
+export async function finalizeEpisodeBacklog(
+  maxScans = 30,
+  budgetMs = 20_000
+): Promise<{ survived: number; scanned: number }> {
+  const bulk = await getTickersBulk().catch(() => new Map<string, BulkTicker>());
+  if (!bulk.size) return { survived: 0, scanned: 0 };
+  const before = await db.pumpEpisode
+    .count({ where: { state: "alive", bornTs: { lte: Math.floor(Date.now() / 1000) - 24 * 3600 } } })
+    .catch(() => 0);
+  const lc = await lifecycleStep(bulk, {
+    maxFinalScans: Math.max(0, Math.floor(maxScans)),
+    maxPeriodicScans: 10,
+    maxLiveBreachChecks: 20,
+    maxDurationMs: budgetMs,
+  }).catch(() => ({ survived: [] }));
+  const after = await db.pumpEpisode
+    .count({ where: { state: "alive", bornTs: { lte: Math.floor(Date.now() / 1000) - 24 * 3600 } } })
+    .catch(() => before);
+  return { survived: lc.survived.length, scanned: Math.max(0, before - after) };
 }
 
 async function prune() {

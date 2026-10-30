@@ -330,7 +330,7 @@ export default function TokenView({
     let disposed = false;
     let pullInFlight = false;
     let pull: (() => Promise<void>) | null = null;
-    const sym = symbol.toLowerCase();
+    const sym = encodeURIComponent(symbol.toLowerCase());
 
     const startPolling = () => {
       if (poll || disposed) return;
@@ -339,7 +339,7 @@ export default function TokenView({
         if (disposed || pullInFlight || document.visibilityState !== "visible") return;
         pullInFlight = true;
         try {
-          const r = await fetch(`/api/ticker?symbol=${symbol}`, { cache: "no-store" });
+          const r = await fetch(`/api/ticker?symbol=${encodeURIComponent(symbol)}`, { cache: "no-store" });
           if (!r.ok) return;
           const d = await r.json();
           if (!disposed && d.price) setLive({ price: d.price, ch: d.ch24 });

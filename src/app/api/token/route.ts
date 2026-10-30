@@ -13,6 +13,7 @@ import { analyzeTakerFlow } from "@/lib/market/flow";
 import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 import { store } from "@/lib/market/store";
 import { db } from "@/lib/db";
+import { normalizeBinanceSymbol } from "@/lib/market/symbol";
 
 export const dynamic = "force-dynamic";
 
@@ -126,8 +127,7 @@ async function dbHistories(sym: string) {
 
 export async function GET(req: NextRequest) {
   kickScanner();
-  const rawSym = (req.nextUrl.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
-  const sym = /^[A-Z0-9]{5,24}$/.test(rawSym) ? rawSym : "BTCUSDT";
+  const sym = normalizeBinanceSymbol(req.nextUrl.searchParams.get("symbol"), "BTCUSDT") ?? "BTCUSDT";
   const jar = await cookies();
   const isPro = !!verifyProCookie(jar.get(PRO_COOKIE)?.value);
 

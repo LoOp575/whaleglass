@@ -158,6 +158,22 @@ export type BreachScan =
   | { kind: "unavailable" };
 
 /**
+ * Timestamp close candle 1m terakhir yang dapat diverifikasi pada sebuah
+ * deadline. Episode dapat lahir pada detik sembarang, sedangkan candle 1m
+ * selalu tutup pada batas menit. Jadi window yang berakhir 10:00:30 hanya
+ * mempunyai close terverifikasi sampai 10:00:00; candle 10:00-10:01 baru
+ * tutup setelah window berakhir dan tidak boleh menentukan survival.
+ */
+export function requiredBreachThroughTs(untilTs: number): number {
+  return Math.floor(untilTs / 60) * 60;
+}
+
+/** Apakah scan clear sudah mencakup semua close 1m di dalam window? */
+export function breachScanCompletesWindow(scan: BreachScan, untilTs: number): boolean {
+  return scan.kind === "clear" && scan.through >= requiredBreachThroughTs(untilTs);
+}
+
+/**
  * Inti murni rekonstruksi breach (mudah diuji): hanya candle 1m yang sudah
  * tutup, berurutan tanpa celah, dan berada dalam window episode yang boleh
  * menyatakan clear/breach. Celah data selalu unavailable (fail-closed).
@@ -209,6 +225,15 @@ async function scanClosedBreach(
   const now = Math.floor(Date.now() / 1000);
   const end = Math.min(untilTs, now);
   if (end <= e.bornTs) return { kind: "clear", through: end };
+
+  // Checkpoint yang sudah mencapai close 1m terakhir di window tidak perlu
+  // meminta Binance lagi. Tanpa short-circuit ini, panggilan berikutnya
+  // hanya menerima candle yang tutup setelah deadline, tersaring semua,
+  // lalu episode macet sebagai unavailable selamanya.
+  const requiredThrough = requiredBreachThroughTs(end);
+  if (fromTs >= requiredThrough) {
+    return { kind: "clear", through: Math.max(fromTs, requiredThrough) };
+  }
 
   const startMinute = Math.floor(fromTs / 60) * 60;
   const limit = Math.min(
@@ -307,6 +332,27 @@ async function shouldEliminate(
  * aturan sama) vs harga live (bulk ticker — 1 request dibagi semua caller).
  * Dipanggil dari tickOnce di sandbox (interval) & Vercel (request-driven).
  */
+const gFinalAttempt = globalThis as unknown as {
+  __wg_ep_final_attempt?: Map<string, number>; // breachKey → epoch detik percobaan final terakhir
+};
+
+function finalAttemptMap(): Map<string, number> {
+  return (gFinalAttempt.__wg_ep_final_attempt ??= new Map());
+}
+
+export interface LifecycleStepOptions {
+  /** Batasi evaluasi ke simbol tertentu (dipakai test terisolasi). */
+  onlySymbols?: string[];
+  /** Maksimum episode melewati 24 jam yang difinalisasi per tick. */
+  maxFinalScans?: number;
+  /** Maksimum rekonstruksi historis berkala per tick. */
+  maxPeriodicScans?: number;
+  /** Maksimum episode live di bawah ambang yang dicek close 1m-nya per tick. */
+  maxLiveBreachChecks?: number;
+  /** Anggaran waktu lunak; pekerjaan mahal berhenti ditambah setelah terlampaui. */
+  maxDurationMs?: number;
+}
+
 /** Episode yang barusan dinyatakan SURVIVED di tick ini (bahan notif). */
 export interface SurvivedEvent {
   symbol: string;
@@ -316,32 +362,86 @@ export interface SurvivedEvent {
 }
 
 export async function lifecycleStep(
-  bulk: Map<string, { price: number }>
+  bulk: Map<string, { price: number }>,
+  opts: LifecycleStepOptions = {}
 ): Promise<{ survived: SurvivedEvent[] }> {
-  const now = Math.floor(Date.now() / 1000);
+  const startedAtMs = Date.now();
+  const now = Math.floor(startedAtMs / 1000);
   const alive = await aliveMap();
   const survived: SurvivedEvent[] = [];
   if (!alive.size) return { survived };
 
-  const verified = breachVerifiedMap();
-  // Rekonstruksi berkala dibatasi 3 episode/tick (checkpoint paling tua
-  // dahulu). Episode yang live-nya sedang di bawah ambang dan episode yang
-  // mencapai 24 jam selalu dipindai tanpa menunggu giliran berkala ini.
+  const clampLimit = (value: number | undefined, fallback: number) =>
+    Math.max(0, Math.min(50, Math.floor(value ?? fallback) || 0));
+  const maxFinalScans = clampLimit(opts.maxFinalScans, 4);
+  const maxPeriodicScans = clampLimit(opts.maxPeriodicScans, 3);
+  const maxLiveBreachChecks = clampLimit(opts.maxLiveBreachChecks, 12);
+  const maxDurationMs = Math.max(0, Math.floor(opts.maxDurationMs ?? 15_000) || 0);
+  const budgetExceeded = () =>
+    maxDurationMs > 0 && Date.now() - startedAtMs >= maxDurationMs;
+
+  const allowed = opts.onlySymbols ? new Set(opts.onlySymbols) : null;
+  const entries = [...alive].filter(([, e]) => !allowed || allowed.has(e.symbol));
+  const finalAttempts = finalAttemptMap();
+  const requiredFor = (e: EpisodeRec) =>
+    requiredBreachThroughTs(e.bornTs + EP_SURVIVE_SEC);
+
+  // Finalisasi episode yang sudah melewati 24 jam harus antre. Versi lama
+  // memindai semuanya secara serial sebelum scanner boleh mulai; ratusan
+  // backlog dapat menghabiskan seluruh budget serverless dan lease scanner.
+  // Episode yang checkpoint-nya sudah lengkap didahulukan, lalu percobaan
+  // paling lama dan celah verifikasi terkecil agar backlog berputar adil.
+  const finalDue = new Set(
+    entries
+      .filter(([, e]) => now - e.bornTs >= EP_SURVIVE_SEC)
+      .sort(([ka, a], [kb, b]) => {
+        const aReady = breachCheckpoint(a) >= requiredFor(a) ? 0 : 1;
+        const bReady = breachCheckpoint(b) >= requiredFor(b) ? 0 : 1;
+        if (aReady !== bReady) return aReady - bReady;
+        const aAttempt = finalAttempts.get(breachKey(a)) ?? 0;
+        const bAttempt = finalAttempts.get(breachKey(b)) ?? 0;
+        if (aAttempt !== bAttempt) return aAttempt - bAttempt;
+        const aGap = requiredFor(a) - breachCheckpoint(a);
+        const bGap = requiredFor(b) - breachCheckpoint(b);
+        if (aGap !== bGap) return aGap - bGap;
+        return a.bornTs - b.bornTs || ka.localeCompare(kb);
+      })
+      .slice(0, maxFinalScans)
+      .map(([key]) => key)
+  );
+
+  // Rekonstruksi berkala dibatasi per tick (checkpoint paling tua dahulu).
+  // Harga live di bawah ambang tidak lagi otomatis memicu rekonstruksi
+  // penuh; close 1m terbaru dicek dahulu pada antrean liveBreachDue.
   const periodicDue = new Set(
-    [...alive]
+    entries
       .filter(([, e]) => {
         if (now - e.bornTs >= EP_SURVIVE_SEC) return false;
         const t = bulk.get(e.symbol);
-        if (!t || !(t.price > 0) || t.price < e.alertPrice * EP_ELIM_FACTOR) return false;
-        const through = Math.max(
-          e.bornTs,
-          e.verifiedThroughTs ?? 0,
-          verified.get(breachKey(e)) ?? 0
-        );
-        return now - through >= 5 * 60;
+        if (!t || !(t.price > 0)) return false;
+        return now - breachCheckpoint(e) >= 5 * 60;
       })
       .sort((a, b) => breachCheckpoint(a[1]) - breachCheckpoint(b[1]))
-      .slice(0, 3)
+      .slice(0, maxPeriodicScans)
+      .map(([key]) => key)
+  );
+
+  const liveBreachDue = new Set(
+    entries
+      .filter(([, e]) => {
+        if (now - e.bornTs >= EP_SURVIVE_SEC) return false;
+        const t = bulk.get(e.symbol);
+        return !!t && t.price > 0 && t.price < e.alertPrice * EP_ELIM_FACTOR;
+      })
+      .sort((a, b) => {
+        const depth = (e: EpisodeRec) => {
+          const price = bulk.get(e.symbol)?.price ?? e.alertPrice;
+          const threshold = e.alertPrice * EP_ELIM_FACTOR;
+          return threshold > 0 ? (threshold - price) / threshold : 0;
+        };
+        return depth(b[1]) - depth(a[1]) || breachCheckpoint(a[1]) - breachCheckpoint(b[1]);
+      })
+      .slice(0, maxLiveBreachChecks)
       .map(([key]) => key)
   );
 
@@ -353,6 +453,10 @@ export async function lifecycleStep(
   ): Promise<void> => {
     if (!(await endEpisode(key, "eliminated", endTs))) return;
     elimMap().delete(key);
+    // Backlog historis (lewat 2 jam dari deadline) tidak perlu shadow MFI:
+    // satu request kline per episode hanya memperlambat penuntasan tanpa
+    // menambah nilai observasi.
+    if (now - endTs > 2 * 3600) return;
     const flow = await moneyFlow15m(e.symbol);
     await mfiShadowLog("elim", {
       symbol: e.symbol,
@@ -372,37 +476,49 @@ export async function lifecycleStep(
     const deadline = e.bornTs + EP_SURVIVE_SEC;
 
     if (age >= EP_SURVIVE_SEC) {
+      if (!finalDue.has(key) || budgetExceeded()) continue;
+      finalAttempts.set(breachKey(e), Math.floor(Date.now() / 1000));
       // Jangan klaim SURVIVED hanya karena umur tercapai: seluruh window
       // harus bebas close 1m di bawah ambang, termasuk saat scanner mati.
+      // Kelengkapan dinilai terhadap close 1m terakhir yang berada di dalam
+      // window, bukan terhadap detik deadline yang tidak selaras menit.
       const scan = await reconstructBreach(e, deadline);
       if (scan.kind === "breach") {
+        finalAttempts.delete(breachKey(e));
         await eliminate(key, e, scan.ts, scan.price);
         continue;
       }
-      if (scan.kind !== "clear" || scan.through < deadline) continue;
+      if (!breachScanCompletesWindow(scan, deadline)) continue;
 
       const t = bulk.get(e.symbol);
+      const fresh = now - deadline <= 2 * 3600;
       if (await endEpisode(key, "survived", deadline)) {
         elimMap().delete(key);
+        finalAttempts.delete(breachKey(e));
         const price = t && t.price > 0 ? t.price : null;
-        survived.push({
-          symbol: e.symbol,
-          source: e.source,
-          alertPrice: e.alertPrice,
-          price,
-        });
-        const flow = await moneyFlow15m(e.symbol);
-        await mfiShadowLog("survived", {
-          symbol: e.symbol,
-          source: e.source,
-          alertPrice: e.alertPrice,
-          price,
-          mfi: flow.mfi,
-          cmf: flow.cmf,
-          signalId: e.signalId || undefined,
-          episodeId: e.id || undefined,
-          ...(now > deadline ? { lagSec: now - deadline } : {}),
-        });
+        // Notifikasi dan shadow log hanya untuk finalisasi tepat waktu.
+        // Backlog lama tidak boleh membanjiri Telegram atau menambah request
+        // kline satu per episode.
+        if (fresh) {
+          survived.push({
+            symbol: e.symbol,
+            source: e.source,
+            alertPrice: e.alertPrice,
+            price,
+          });
+          const flow = await moneyFlow15m(e.symbol);
+          await mfiShadowLog("survived", {
+            symbol: e.symbol,
+            source: e.source,
+            alertPrice: e.alertPrice,
+            price,
+            mfi: flow.mfi,
+            cmf: flow.cmf,
+            signalId: e.signalId || undefined,
+            episodeId: e.id || undefined,
+            ...(now > deadline ? { lagSec: now - deadline } : {}),
+          });
+        }
       }
       continue;
     }
@@ -411,27 +527,32 @@ export async function lifecycleStep(
     if (!t || !(t.price > 0)) continue; // harga tak tersedia — cek tick berikutnya
 
     if (t.price < e.alertPrice * EP_ELIM_FACTOR) {
-      const scan = await reconstructBreach(e, now);
-      if (scan.kind === "breach") {
-        await eliminate(key, e, scan.ts, scan.price);
-        continue;
-      }
-      // Scan historis belum menemukan close breach. shouldEliminate tetap
-      // memeriksa close terbaru dan fallback dua-tick bila kline tak tersedia.
+      if (!liveBreachDue.has(key) || budgetExceeded()) continue;
+      // Kematian tunggal ditentukan oleh CLOSE 1m terakhir. Cek itu dahulu
+      // (murah dan menentukan untuk breach yang sedang terjadi), lalu pakai
+      // kuota rekonstruksi berkala untuk breach historis yang sudah pulih.
       if (await shouldEliminate(key, e.symbol, e.alertPrice, t.price)) {
         await eliminate(key, e, now, t.price);
+        continue;
+      }
+      if (periodicDue.has(key) && !budgetExceeded()) {
+        const scan = await reconstructBreach(e, now);
+        if (scan.kind === "breach") await eliminate(key, e, scan.ts, scan.price);
       }
       continue;
     }
 
     elimMap().delete(key);
-    if (periodicDue.has(key)) {
+    if (periodicDue.has(key) && !budgetExceeded()) {
       const scan = await reconstructBreach(e, now);
       if (scan.kind === "breach") await eliminate(key, e, scan.ts, scan.price);
     }
   }
 
-  await shadowHourly(alive).catch(() => {});
+  // Jaga peta percobaan finalisasi tidak tumbuh tanpa batas pada proses
+  // panjang; episode yang sudah selesai tidak perlu diingat.
+  if (finalAttempts.size > 5_000) finalAttempts.clear();
+  if (!budgetExceeded()) await shadowHourly(new Map(entries)).catch(() => {});
   return { survived };
 }
 
