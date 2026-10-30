@@ -117,17 +117,24 @@ function GroupCard({ g, meta }: { g: GroupStat; meta: { label: string; accent: s
         <span className="text-[11px] font-bold tracking-[0.14em]" style={{ color: meta.accent }}>
           {meta.label}
         </span>
-        <span className="ml-auto text-[10px] text-[#7E887E]">{g.resolved ?? g.total} struk resolved</span>
+        <span className="ml-auto text-[10px] text-[#7E887E]">
+          {n}{g.eligible != null ? `/${g.eligible}` : ""} eligible resolved
+        </span>
       </div>
       <div className="mt-3 flex items-end gap-2">
         <span className="text-4xl font-bold tabular-nums leading-none" style={{ color: meta.accent }}>
-          {g.total ? `${g.winRate.toFixed(0)}%` : "—"}
+          {n ? `${g.winRate.toFixed(0)}%` : "—"}
         </span>
         <span className="pb-0.5 text-[10px] text-[#8A928A]">
-          sentuh target{g.total ? ` · ${g.wins}/${g.total}` : ""}
+          sentuh target{n ? ` · ${g.wins}/${n} resolved` : ""}
           {ci ? ` · KI95% ${ci[0].toFixed(0)}–${ci[1].toFixed(0)}%` : ""}
         </span>
       </div>
+      {(g.unresolved ?? 0) > 0 && (
+        <div className="mt-2 block rounded border border-[#5A4A22] bg-[#17130A] px-2 py-1 text-[10px] text-[#D8C48A]">
+          ⚠ {g.unresolved} sinyal eligible belum resolved — persentase di atas hanya dari {n} receipt resolved.
+        </div>
+      )}
       {lowSample && (
         <div className="mt-2 inline-block rounded border border-[#E0A23A]/40 bg-[#E0A23A]/10 px-2 py-0.5 text-[10px] font-semibold text-[#E0A23A]">
           Sampel kecil (n={n}) — belum konklusif
@@ -207,8 +214,10 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
           cherry-picking. Struk individual bisa dibuka dari ikon 🧾 di Pump Catcher &amp; panel alert.
         </p>
         <div className="mt-2 text-[11px] text-[#7E887E]">
-          Window {sb?.windowDays ?? 7} hari · {sb?.resolvedTotal ?? 0} struk resolved · scoreboard backfill bertahap
-          via cron · auto-refresh 30 dtk
+          Window {sb?.windowDays ?? 7} hari · {sb?.resolvedTotal ?? 0}
+          {sb?.eligibleTotal != null ? `/${sb.eligibleTotal}` : ""} eligible resolved
+          {sb?.unresolvedTotal ? ` · ${sb.unresolvedTotal} menunggu receipt` : ""} · scoreboard backfill
+          bertahap via cron · auto-refresh 30 dtk
         </div>
       </div>
 
@@ -246,7 +255,9 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
               <thead className="text-[#7E887E]">
                 <tr>
                   <th className="py-1 pr-3 font-medium">Tipe</th>
+                  <th className="py-1 pr-3 font-medium">Eligible</th>
                   <th className="py-1 pr-3 font-medium">Resolved</th>
+                  <th className="py-1 pr-3 font-medium">Belum</th>
                   <th className="py-1 pr-3 font-medium">Sentuh target</th>
                   <th className="py-1 pr-3 font-medium">Median akhir</th>
                   <th className="py-1 pr-3 font-medium">Median lawan</th>
