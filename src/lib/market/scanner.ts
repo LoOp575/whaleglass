@@ -826,16 +826,29 @@ export async function finalizeEpisodeBacklog(
   const before = await db.pumpEpisode
     .count({ where: { state: "alive", bornTs: { lte: Math.floor(Date.now() / 1000) - 24 * 3600 } } })
     .catch(() => 0);
-  const lc = await lifecycleStep(bulk, {
-    maxFinalScans: Math.max(0, Math.floor(maxScans)),
-    maxPeriodicScans: 10,
-    maxLiveBreachChecks: 20,
-    maxDurationMs: budgetMs,
-  }).catch(() => ({ survived: [] }));
+  // Dijalankan dalam beberapa gelombang kecil agar lane bulk tetap terisi
+  // tanpa menembus batas rate-limit Binance.
+  const total = Math.max(0, Math.floor(maxScans));
+  const wave = 12;
+  let survived = 0;
+  const t0 = Date.now();
+  for (let done = 0; done < total; done += wave) {
+    if (Date.now() - t0 >= budgetMs) break;
+    const lc = await lifecycleStep(bulk, {
+      maxFinalScans: Math.min(wave, total - done),
+      maxPeriodicScans: 0,
+      maxLiveBreachChecks: 0,
+      maxDurationMs: Math.max(1_000, budgetMs - (Date.now() - t0)),
+    }).catch(() => ({ survived: [] }));
+    survived += lc.survived.length;
+    // Bila Binance sedang banned, lifecycleStep tidak melakukan apa pun;
+    // berhenti agar sisa budget tidak terbakar sia-sia.
+    if (isBanned()) break;
+  }
   const after = await db.pumpEpisode
     .count({ where: { state: "alive", bornTs: { lte: Math.floor(Date.now() / 1000) - 24 * 3600 } } })
     .catch(() => before);
-  return { survived: lc.survived.length, scanned: Math.max(0, before - after) };
+  return { survived, scanned: Math.max(0, before - after) };
 }
 
 async function prune() {

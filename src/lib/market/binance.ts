@@ -131,6 +131,96 @@ async function fapi<T>(path: string, tries = 2): Promise<T> {
   throw lastErr instanceof Error ? lastErr : new Error("binance failed");
 }
 
+/**
+ * Lane "bulk" untuk pekerjaan yang memang membutuhkan banyak kline sekaligus
+ * (mis. finalisasi backlog episode 24 jam). Antrean utama sengaja serial
+ * dengan jeda 400 ms agar aman untuk trafik pengguna; lane ini memakai
+ * konkurensi kecil + jeda 250 ms, tetap jauh di bawah batas Binance
+ * (klines limit>1000 = weight 10, 2400 weight/menit => maks ~240 req/menit).
+ */
+const gBulkLane = globalThis as unknown as {
+  __wg_bulk_lane?: { inflight: number; lastAt: number };
+};
+
+const BULK_MAX_INFLIGHT = 3;
+const BULK_GAP_MS = 250;
+
+async function bulkSlot(): Promise<void> {
+  const lane = (gBulkLane.__wg_bulk_lane ??= { inflight: 0, lastAt: 0 });
+  while (lane.inflight >= BULK_MAX_INFLIGHT) await sleep(40);
+  const wait = lane.lastAt + BULK_GAP_MS - Date.now();
+  if (wait > 0) await sleep(wait);
+  lane.lastAt = Date.now();
+  lane.inflight += 1;
+}
+
+async function fapiBulk<T>(path: string, tries = 3): Promise<T> {
+  const q = path.indexOf("?");
+  const encodedPath =
+    q >= 0 ? `${path.slice(0, q)}?${new URLSearchParams(path.slice(q + 1)).toString()}` : path;
+  let lastErr: unknown;
+  for (let i = 0; i < tries; i++) {
+    if (isBanned()) throw new Error("binance banned");
+    await bulkSlot();
+    const lane = (gBulkLane.__wg_bulk_lane ??= { inflight: 0, lastAt: 0 });
+    try {
+      const res = await fetch(FAPI + encodedPath, {
+        headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
+        signal: AbortSignal.timeout(20_000),
+        cache: "no-store",
+      });
+      if (res.status === 418 || res.status === 429) {
+        let until = Date.now() + 180_000;
+        try {
+          const body = (await res.json()) as { msg?: string };
+          const m = body.msg?.match(/banned until (\d+)/);
+          if (m) until = parseInt(m[1], 10);
+        } catch { /* keep default */ }
+        if (until > (g.__wg_bannedUntil ?? 0)) g.__wg_bannedUntil = until;
+        throw new Error(`binance rate-limited until ${until}`);
+      }
+      if (!res.ok) throw new Error(`binance ${res.status} ${encodedPath}`);
+      return (await res.json()) as T;
+    } catch (e) {
+      lastErr = e;
+      if (String((e as Error).message).includes("banned")) break;
+      await sleep(800 * (i + 1));
+    } finally {
+      lane.inflight = Math.max(0, lane.inflight - 1);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("binance bulk failed");
+}
+
+/** Kline startTime lewat lane bulk (khusus pekerjaan massal, bukan request user). */
+export function getKlinesFromBulk(
+  symbol: string,
+  interval: string,
+  startTimeSec: number,
+  limit = 300
+): Promise<Kline[]> {
+  const key = `klfb:${symbol}:${interval}:${startTimeSec}:${limit}`;
+  const hit = memo.get(key);
+  if (hit && Date.now() - hit.t < 60_000) return Promise.resolve(hit.data as Kline[]);
+  return dedupeInFlight(key, async () => {
+    const rows = await fapiBulk<(string | number)[][]>(
+      `/fapi/v1/klines?symbol=${symbol}&interval=${interval}&startTime=${startTimeSec * 1000}&limit=${limit}`
+    );
+    const klines = rows.map((k) => ({
+      time: Math.floor(Number(k[0]) / 1000),
+      open: parseFloat(String(k[1])),
+      high: parseFloat(String(k[2])),
+      low: parseFloat(String(k[3])),
+      close: parseFloat(String(k[4])),
+      volume: parseFloat(String(k[5])),
+      quote: parseFloat(String(k[7])),
+      takerBuyBase: parseFloat(String(k[9])),
+    }));
+    memo.set(key, { t: Date.now(), data: klines });
+    return klines;
+  });
+}
+
 export function isBanned(): boolean {
   return (g.__wg_bannedUntil ?? 0) > Date.now();
 }
