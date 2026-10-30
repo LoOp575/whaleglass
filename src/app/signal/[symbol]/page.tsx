@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Home from "../../page";
+import { encodeBinanceSymbol, normalizeBinanceSymbol } from "@/lib/market/symbol";
 
 function cleanSymbol(raw: string): string {
-  const symbol = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  return /^[A-Z0-9]{5,24}$/.test(symbol) ? symbol : "BTCUSDT";
+  return normalizeBinanceSymbol(raw, "BTCUSDT") ?? "BTCUSDT";
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ symbol: string }> }): Promise<Metadata> {

@@ -4,6 +4,7 @@ import { getFundingHistory, getKlines, getOiHistLong } from "@/lib/market/binanc
 import { buildCvdSeries, estimateNetLongShort } from "@/lib/market/tools";
 import { tapeSnapshot } from "@/lib/market/wsfeed";
 import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
+import { normalizeBinanceSymbol } from "@/lib/market/symbol";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -24,8 +25,7 @@ const OI_PERIOD: Record<string, string> = {
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
-  const rawSymbol = (sp.get("symbol") || "BTCUSDT").toUpperCase();
-  const symbol = /^[A-Z0-9]{5,24}$/.test(rawSymbol) ? rawSymbol : "BTCUSDT";
+  const symbol = normalizeBinanceSymbol(sp.get("symbol"), "BTCUSDT") ?? "BTCUSDT";
   const rawInterval = sp.get("interval") || "15m";
   const interval = INTERVALS.has(rawInterval) ? rawInterval : "15m";
   const parsedLimit = parseInt(sp.get("limit") || "192", 10) || 192;

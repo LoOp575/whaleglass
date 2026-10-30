@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { after } from "next/server";
-import { tickChain } from "@/lib/market/scanner";
+import { finalizeEpisodeBacklog, tickChain } from "@/lib/market/scanner";
 import { backfillStep } from "@/lib/market/receipt";
 import { store } from "@/lib/market/store";
 import { bannedUntil, isBanned } from "@/lib/market/binance";
@@ -10,12 +10,18 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Endpoint untuk external cron (cron-job.org / UptimeRobot / GitHub Actions).
- * Panggil GET /api/cron tiap 1-2 menit supaya sweep berjalan tanpa trafik pengunjung.
- * 12 simbol per tick — respon INSTAN dan tick berantai (maks 3 tick / ~36 koin)
- * jalan via after() dalam batas maxDuration: satu panggilan tetap memajukan
- * ronda walaupun pemanggil berikutnya bolong (Task 37).
- * Sekalian backfill struk (receipt) untuk scoreboard track record.
+ * Endpoint untuk external cron (GitHub Actions / cron-job.org / UptimeRobot).
+ *
+ * Satu panggilan menjalankan, berurutan di dalam after():
+ *  1. tickChain — beberapa tick scanner (12 simbol/tick) supaya ronda maju
+ *     walau pemanggil berikutnya bolong (Task 37).
+ *  2. finalizeEpisodeBacklog — menuntaskan episode yang sudah lewat 24 jam
+ *     (survived/eliminated). Kuota di sini lebih besar daripada tick biasa
+ *     agar backlog besar tidak menyandera tick pengguna.
+ *  3. backfillStep — struk receipt untuk scoreboard track record.
+ *
+ * Urutan serial penting: tick dan finalisasi sama-sama menulis episode, dan
+ * menjalankan keduanya paralel hanya menambah kontensi lease/DB.
  *
  * Keamanan transisi: tanpa WG_CRON_SECRET endpoint mempertahankan perilaku
  * lama. Setelah secret yang sama dipasang di server dan pemanggil cron,
@@ -32,16 +38,33 @@ export async function GET(req: NextRequest) {
   }
 
   const st = store();
+  const work = (async () => {
+    // Finalisasi backlog lebih dulu: tanpa ini episode lama menyandera feed,
+    // scoreboard, dan notifikasi. Anggaran total dijaga di bawah maxDuration
+    // 60 dtk supaya tidak dipotong di tengah jalan.
+    const finalize = await finalizeEpisodeBacklog(40, 12_000).catch(() => ({
+      survived: 0,
+      scanned: 0,
+    }));
+    const ticks = await tickChain(3, 26_000, {
+      maxBatch: 12,
+      lifecycle: {
+        maxFinalScans: 6,
+        maxPeriodicScans: 4,
+        maxLiveBreachChecks: 16,
+        maxDurationMs: 10_000,
+      },
+    }).catch(() => 0);
+    const backfilled = await backfillStep(6).catch(() => 0);
+    return { ticks, finalize, backfilled };
+  })();
+
   try {
-    after(() => tickChain(3).catch(() => {}));
+    after(() => work.then(() => undefined));
   } catch {
     /* di luar request scope — abaikan */
   }
-  try {
-    after(() => backfillStep(10).catch(() => {}));
-  } catch {
-    /* di luar request scope — abaikan */
-  }
+
   return NextResponse.json({
     ok: true,
     chained: true,
@@ -53,4 +76,12 @@ export async function GET(req: NextRequest) {
     bannedUntil: isBanned() ? bannedUntil() : null,
     ts: Math.floor(Date.now() / 1000),
   });
+}
+
+/**
+ * Laporan hasil kerja panggilan cron sebelumnya tidak tersedia lintas
+ * instance serverless; /api/health tetap menjadi sumber observabilitas.
+ */
+export async function POST(req: NextRequest) {
+  return GET(req);
 }

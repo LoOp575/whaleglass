@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTicker } from "@/lib/market/binance";
+import { normalizeBinanceSymbol } from "@/lib/market/symbol";
 
 export const dynamic = "force-dynamic";
 
 /** Single-symbol ticker (used as live-price fallback when WS is blocked). */
 export async function GET(req: NextRequest) {
-  const rawSymbol = (req.nextUrl.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
-  const symbol = /^[A-Z0-9]{5,24}$/.test(rawSymbol) ? rawSymbol : "BTCUSDT";
+  const symbol = normalizeBinanceSymbol(req.nextUrl.searchParams.get("symbol"), "BTCUSDT") ?? "BTCUSDT";
   try {
     const t = await getTicker(symbol);
     return NextResponse.json(t);

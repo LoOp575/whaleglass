@@ -2,22 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { getTickersBulk } from "@/lib/market/binance";
-import { receiptForRow, type ReceiptData } from "@/lib/market/receipt";
+import { receiptForRow, recentReceiptForRow, type ReceiptData } from "@/lib/market/receipt";
 import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 import { kickScanner } from "@/lib/market/scanner";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-function parseOutcome(raw: string): ReceiptData | null {
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw) as ReceiptData & { err?: number };
-    return !value.err && Array.isArray(value.series) ? value : null;
-  } catch {
-    return null;
-  }
-}
 
 function dipFromReceipt(r: ReceiptData | null): number | null {
   if (!r) return null;
@@ -48,22 +38,34 @@ export async function GET(req: NextRequest) {
     isPro = false;
   }
 
-  const signals = await db.pumpSignal.findMany({
-    where: { ts: { gte: since }, ...(source ? { source } : {}) },
-    orderBy: { ts: "desc" },
-    take: 500,
-    select: {
-      id: true,
-      symbol: true,
-      source: true,
-      ts: true,
-      price: true,
-      low24: true,
-      high24: true,
-      risePct: true,
-      outcome: true,
-    },
-  }).catch(() => []);
+  const freshCut = now - 24 * 3600;
+  const baseWhere = { ts: { gte: since }, ...(source ? { source } : {}) };
+  const visibleWhere = isPro
+    ? baseWhere
+    : { ...baseWhere, ts: { gte: since, lte: freshCut } };
+  const [totalInWindow, lockedFreshCount, signals] = await Promise.all([
+    db.pumpSignal.count({ where: baseWhere }).catch(() => 0),
+    isPro
+      ? Promise.resolve(0)
+      : db.pumpSignal.count({ where: { ...baseWhere, ts: { gte: since, gt: freshCut } } }).catch(() => 0),
+    db.pumpSignal.findMany({
+      where: visibleWhere,
+      orderBy: { ts: "desc" },
+      take: limit,
+      select: {
+        id: true,
+        symbol: true,
+        source: true,
+        ts: true,
+        price: true,
+        low24: true,
+        high24: true,
+        risePct: true,
+        outcome: true,
+        createdAt: true,
+      },
+    }).catch(() => []),
+  ]);
   const ids = signals.map((s) => s.id);
   const episodes = ids.length
     ? await db.pumpEpisode.findMany({
@@ -74,19 +76,10 @@ export async function GET(req: NextRequest) {
   const episodeBySignal = new Map(episodes.map((e) => [e.signalId, e]));
   const bulk = await getTickersBulk().catch(() => new Map());
 
-  const freshCut = now - 24 * 3600;
-  const lockedCount = isPro ? 0 : signals.filter((s) => s.ts > freshCut).length;
-  const visible = (isPro ? signals : signals.filter((s) => s.ts <= freshCut)).slice(0, limit);
-
+  const visible = signals;
   const outcomes = new Map<string, ReceiptData | null>();
-  for (const s of visible) outcomes.set(s.id, parseOutcome(s.outcome));
-  // Fill a small number of missing receipts per request; the cron backfill
-  // remains responsible for the long tail and avoids a Binance request storm.
-  let fills = 0;
   for (const s of visible) {
-    if (outcomes.get(s.id) || fills >= 6) continue;
-    fills += 1;
-    const computed = await receiptForRow("pump", {
+    outcomes.set(s.id, recentReceiptForRow("pump", {
       id: s.id,
       symbol: s.symbol,
       price: s.price,
@@ -94,9 +87,28 @@ export async function GET(req: NextRequest) {
       side: "long",
       outcome: s.outcome,
       source: s.source,
-    }).catch(() => ({ err: 1 as const }));
-    outcomes.set(s.id, "series" in computed ? computed : null);
+      createdAt: s.createdAt,
+    }, { scheduleRefresh: false }));
   }
+  // Fill/refresh hanya sedikit receipt per request; backfill cron menangani
+  // long tail agar halaman ini tidak memicu badai request Binance. Receipt
+  // running basi sengaja null di atas sampai refresh selesai.
+  const missing = visible.filter((s) => !outcomes.get(s.id)).slice(0, 6);
+  await Promise.all(
+    missing.map(async (s) => {
+      const computed = await receiptForRow("pump", {
+        id: s.id,
+        symbol: s.symbol,
+        price: s.price,
+        ts: s.ts,
+        side: "long",
+        outcome: s.outcome,
+        source: s.source,
+        createdAt: s.createdAt,
+      }).catch(() => ({ err: 1 as const }));
+      outcomes.set(s.id, "series" in computed ? computed : null);
+    })
+  );
 
   const rows = visible.map((s) => {
     const receipt = outcomes.get(s.id) ?? null;
@@ -127,9 +139,18 @@ export async function GET(req: NextRequest) {
     };
   });
 
-  const activeNow = await db.pumpEpisode.count({
-    where: { state: "alive", ...(source ? { source } : {}) },
-  }).catch(() => rows.filter((r) => r.status === "TRACKING").length);
+  const [activeNow, overdueAlive] = await Promise.all([
+    db.pumpEpisode.count({
+      where: { state: "alive", ...(source ? { source } : {}) },
+    }).catch(() => rows.filter((r) => r.status === "TRACKING").length),
+    db.pumpEpisode.count({
+      where: {
+        state: "alive",
+        bornTs: { lte: now - 24 * 3600 },
+        ...(source ? { source } : {}),
+      },
+    }).catch(() => 0),
+  ]);
 
   return NextResponse.json({
     rows,
@@ -137,9 +158,10 @@ export async function GET(req: NextRequest) {
       days,
       source: source ?? "all",
       pro: isPro,
-      lockedFreshCount: lockedCount,
-      totalInWindow: signals.length,
+      lockedFreshCount,
+      totalInWindow,
       activeNow,
+      overdueAlive,
       updated: now,
       note: "Peak/dip in this log use the existing 24h receipt window. Open a signal detail for the longer path since the alert.",
     },

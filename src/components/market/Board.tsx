@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { fmtPrice, fmtUsd, timeAgo } from "@/lib/market/format";
+import { symbolFromUserInput } from "@/lib/market/symbol";
 import { usePolling } from "./usePolling";
 
 export interface BoardRow {
@@ -363,10 +364,8 @@ export default function Board({ onOpen }: { onOpen: (sym: string) => void }) {
   ];
 
   const openTypedToken = () => {
-    const raw = q.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (!raw) return;
-    const typedSymbol = raw.endsWith("USDT") ? raw : `${raw}USDT`;
-    if (/^[A-Z0-9]{5,24}$/.test(typedSymbol)) onOpen(typedSymbol);
+    const typedSymbol = symbolFromUserInput(q);
+    if (typedSymbol) onOpen(typedSymbol);
   };
 
   return (

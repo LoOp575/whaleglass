@@ -9,7 +9,16 @@ import assert from "node:assert/strict";
 import { longPctFromRatio } from "../src/lib/market/binance";
 import { analyzeTakerFlow, medianNumber } from "../src/lib/market/flow";
 import { computeCmf20, computeMfi14 } from "../src/lib/market/mfi";
-import { findClosedBreach } from "../src/lib/market/episode";
+import {
+  encodeBinanceSymbol,
+  normalizeBinanceSymbol,
+  symbolFromUserInput,
+} from "../src/lib/market/symbol";
+import {
+  breachScanCompletesWindow,
+  findClosedBreach,
+  requiredBreachThroughTs,
+} from "../src/lib/market/episode";
 import {
   aggregateOrderBookBins,
   buildCvdSeries,
@@ -118,6 +127,37 @@ test("rekonstruksi episode menemukan close 1m breach dan menolak celah data", ()
   assert.deepEqual(findClosedBreach([mk(0, 99), mk(2, 101)], opts), {
     kind: "unavailable",
   });
+});
+
+test("simbol Binance Unicode dipertahankan dan di-encode untuk URL", () => {
+  const symbol = "币安人生USDT";
+  assert.equal(normalizeBinanceSymbol(symbol), symbol);
+  assert.equal(normalizeBinanceSymbol(encodeURIComponent(symbol)), symbol);
+  assert.equal(symbolFromUserInput("币安人生"), symbol);
+  assert.equal(symbolFromUserInput("btc/usdt"), "BTCUSDT");
+  assert.equal(encodeBinanceSymbol(symbol), "%E5%B8%81%E5%AE%89%E4%BA%BA%E7%94%9FUSDT");
+  assert.equal(normalizeBinanceSymbol("BTC USDT?x=1", "BTCUSDT"), "BTCUSDT");
+});
+
+test("deadline episode tidak selaras menit selesai pada close 1m terakhir di window", () => {
+  const bornTs = 1_800_000_030; // detik :30
+  const start = bornTs - 30;
+  const deadline = bornTs + 24 * 3600;
+  const lastClosedMinute = start + 24 * 3600;
+
+  assert.equal(requiredBreachThroughTs(deadline), lastClosedMinute);
+  assert.equal(
+    breachScanCompletesWindow({ kind: "clear", through: lastClosedMinute }, deadline),
+    true
+  );
+  assert.equal(
+    breachScanCompletesWindow({ kind: "clear", through: lastClosedMinute - 60 }, deadline),
+    false
+  );
+  assert.equal(
+    breachScanCompletesWindow({ kind: "unavailable" }, deadline),
+    false
+  );
 });
 
 test("tool suite: ratio, funding APR, liquidation, PnL, dan position sizing", () => {

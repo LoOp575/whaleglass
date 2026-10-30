@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Home from "../../page";
+import { encodeBinanceSymbol, normalizeBinanceSymbol } from "@/lib/market/symbol";
 
 function cleanSymbol(raw: string): string {
   const symbol = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -11,7 +12,7 @@ export async function generateMetadata({ params }: { params: Promise<{ symbol: s
   return {
     title: `${symbol} Chart — Volume, OI, Funding, CVD | WhaleGlass`,
     description: `Chart multi-timeframe ${symbol} dengan harga live, volume, whale/crowd positioning, open interest, funding history, CVD, dan estimasi net long/short.`,
-    alternates: { canonical: `/charts/${symbol}` },
+    alternates: { canonical: `/charts/${encodeBinanceSymbol(symbol)}` },
   };
 }
 

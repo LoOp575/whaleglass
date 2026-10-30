@@ -5,6 +5,7 @@ import { aggregateOrderBookBins, estimateLiquidationClusters } from "@/lib/marke
 import { tapeSnapshot } from "@/lib/market/wsfeed";
 import { kickScanner } from "@/lib/market/scanner";
 import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
+import { normalizeBinanceSymbol } from "@/lib/market/symbol";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,8 +24,7 @@ function roundUsd(v: number) {
 export async function GET(req: NextRequest) {
   kickScanner();
   const sp = req.nextUrl.searchParams;
-  const rawSymbol = (sp.get("symbol") || "BTCUSDT").toUpperCase();
-  const symbol = /^[A-Z0-9]{5,24}$/.test(rawSymbol) ? rawSymbol : "BTCUSDT";
+  const symbol = normalizeBinanceSymbol(sp.get("symbol"), "BTCUSDT") ?? "BTCUSDT";
   const rangeKey = (sp.get("range") || "24h") as keyof typeof RANGES;
   const range = RANGES[rangeKey] ?? RANGES["24h"];
 

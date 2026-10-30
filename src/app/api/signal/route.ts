@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getKlinesFrom, getTicker } from "@/lib/market/binance";
 import { summarizeSignalPath } from "@/lib/market/tools";
 import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
+import { normalizeBinanceSymbol } from "@/lib/market/symbol";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,8 +21,7 @@ function chooseInterval(ageSec: number): { interval: string; limit: number; seco
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const id = sp.get("id") || "";
-  const rawSymbol = (sp.get("symbol") || "").toUpperCase();
-  const symbol = /^[A-Z0-9]{5,24}$/.test(rawSymbol) ? rawSymbol : "";
+  const symbol = normalizeBinanceSymbol(sp.get("symbol")) ?? "";
   const requestedTs = parseInt(sp.get("ts") || "0", 10) || 0;
   const now = Math.floor(Date.now() / 1000);
 

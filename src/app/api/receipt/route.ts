@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { kickScanner } from "@/lib/market/scanner";
 import { computeReceipt, receiptForRow, type ReceiptData, type ReceiptKind } from "@/lib/market/receipt";
 import { db } from "@/lib/db";
+import { isValidBinanceSymbol, normalizeBinanceSymbol } from "@/lib/market/symbol";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,7 @@ export async function GET(req: NextRequest) {
       // id tidak ketemu → jatuh ke params bila lengkap
     }
 
-    const symbol = (sp.get("symbol") || "").toUpperCase();
+    const symbol = normalizeBinanceSymbol(sp.get("symbol")) ?? "";
     const price = parseFloat(sp.get("price") || "0");
     const ts = parseInt(sp.get("ts") || "0", 10);
     const side = sp.get("side") || "long";

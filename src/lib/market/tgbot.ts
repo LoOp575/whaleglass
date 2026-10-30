@@ -24,6 +24,7 @@ import { fmtPrice, fmtUsd } from "./format";
 import { alertsEnabled, setAlertsEnabled, tgSendTo, tgTyping } from "./telegram";
 import { EP_SURVIVE_SEC } from "./episode";
 import { aiChat } from "@/lib/ai";
+import { symbolFromUserInput } from "./symbol";
 
 const TG_CHAT = process.env.TELEGRAM_CHAT_ID ?? "";
 const SITE = "https://whaleglass.vercel.app";
@@ -53,9 +54,7 @@ function ageLabel(m: number): string {
 }
 
 function validSymbol(s: string): string | null {
-  const up = s.toUpperCase().replace(/^\$/, "");
-  const sym = up.endsWith("USDT") ? up : `${up}USDT`;
-  return /^[A-Z0-9]{5,20}$/.test(sym) ? sym : null;
+  return symbolFromUserInput(s.toUpperCase().replace(/^\$/, ""));
 }
 
 // ---------------------------------------------------------------------------

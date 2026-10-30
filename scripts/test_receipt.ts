@@ -7,7 +7,12 @@
  */
 import assert from "node:assert/strict";
 import { db } from "../src/lib/db";
-import { receiptForRow, type ReceiptData } from "../src/lib/market/receipt";
+import {
+  recentReceiptForRow,
+  receiptForRow,
+  RECEIPT_RECENT_TTL_SEC,
+  type ReceiptData,
+} from "../src/lib/market/receipt";
 
 const originalFetch = globalThis.fetch;
 const now = Math.floor(Date.now() / 1000);
@@ -82,7 +87,42 @@ async function main() {
     assert.ok(fetchCalls >= 1);
     console.log("✓ outcome persisten hasil komputasi bersamaan valid");
 
-    console.log("\n2 test lolos");
+    // Feed publik tidak boleh menyajikan receipt running basi sebagai fakta.
+    const mkRow = (outcome: unknown) => ({
+      id: testId,
+      symbol: "TESTUSDT",
+      price: 100,
+      ts: base,
+      side: "long",
+      source: "catcher",
+      outcome: JSON.stringify(outcome),
+    });
+    const running = {
+      ...first,
+      status: "running" as const,
+      computedAt: Date.now(),
+    };
+    assert.ok(
+      recentReceiptForRow("pump", mkRow(running), { scheduleRefresh: false }),
+      "running yang masih segar boleh disajikan"
+    );
+    const stale = {
+      ...running,
+      computedAt: Date.now() - (RECEIPT_RECENT_TTL_SEC + 60) * 1000,
+    };
+    assert.equal(
+      recentReceiptForRow("pump", mkRow(stale), { scheduleRefresh: false }),
+      null,
+      "running basi wajib disembunyikan sampai dihitung ulang"
+    );
+    const resolved = { ...first, status: "resolved" as const, computedAt: Date.now() - 3_600_000 };
+    assert.ok(
+      recentReceiptForRow("pump", mkRow(resolved), { scheduleRefresh: false }),
+      "receipt resolved selalu boleh disajikan"
+    );
+    console.log("✓ receipt running basi disembunyikan, resolved tetap tampil");
+
+    console.log("\n3 test lolos");
   } finally {
     globalThis.fetch = originalFetch;
     await db.pumpSignal.deleteMany({ where: { id: testId } }).catch(() => {});

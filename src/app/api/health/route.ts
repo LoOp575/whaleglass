@@ -15,7 +15,7 @@ export async function GET() {
   const st = store();
 
   try {
-    const [latestSnap, symbols15m, symbols60m, heartbeat, aliveEpisodes, latestAlert] =
+    const [latestSnap, symbols15m, symbols60m, heartbeat, aliveEpisodes, overdueEpisodes, latestAlert] =
       await Promise.all([
         db.snapshot.findFirst({ orderBy: { ts: "desc" }, select: { ts: true, symbol: true } }),
         db.snapshot.groupBy({
@@ -34,6 +34,9 @@ export async function GET() {
           select: { ts: true, meta: true },
         }),
         db.pumpEpisode.count({ where: { state: "alive" } }),
+        db.pumpEpisode.count({
+          where: { state: "alive", bornTs: { lte: now - 24 * 3600 } },
+        }),
         db.alert.findFirst({ orderBy: { ts: "desc" }, select: { ts: true, type: true } }),
       ]);
 
@@ -74,10 +77,22 @@ export async function GET() {
           ? "degraded"
           : "down";
 
+    // Alasan eksplisit supaya monitoring bisa membedakan outage, cron bolong,
+    // dan backlog finalisasi tanpa menebak dari satu angka.
+    const reasons: string[] = [];
+    if (latestSnapshotAgeSec === null) reasons.push("belum ada snapshot sama sekali");
+    else if (latestSnapshotAgeSec > 30 * 60) reasons.push(`snapshot terbaru ${Math.round(latestSnapshotAgeSec / 60)} menit lalu`);
+    else if (latestSnapshotAgeSec > 10 * 60) reasons.push(`snapshot terbaru ${latestSnapshotAgeSec} dtk lalu (>10 menit)`);
+    if (totalSymbols < 50) reasons.push("denominator watchlist belum diketahui");
+    if ((coverage15mPct ?? 0) < 5) reasons.push(`coverage 15m ${coverage15mPct ?? 0}% (<5%)`);
+    if ((coverage60mPct ?? 0) < 50) reasons.push(`coverage 60m ${coverage60mPct ?? 0}% (<50%)`);
+    if (overdueEpisodes > 0) reasons.push(`${overdueEpisodes} episode lewat 24 jam belum difinalisasi`);
+
     return NextResponse.json(
       {
         ok: status === "ok",
         status,
+        reasons,
         ts: now,
         db: "ok",
         scanner: {
@@ -92,6 +107,7 @@ export async function GET() {
           heartbeatTs: heartbeat?.ts ?? null,
           heartbeatAgeSec,
           aliveEpisodes,
+          overdueEpisodes,
           latestAlertTs: latestAlert?.ts ?? null,
           latestAlertType: latestAlert?.type ?? null,
         },
