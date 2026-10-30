@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
         maxDurationMs: 10_000,
       },
     }).catch(() => 0);
-    const backfilled = await backfillStep(6).catch(() => 0);
+    const backfilled = await backfillStep(24).catch(() => 0);
     return { ticks, finalize, backfilled };
   })();
 
