@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
   const days = [1, 7, 30].includes(daysRaw) ? daysRaw : 30;
   const limit = Math.max(1, Math.min(parseInt(sp.get("limit") || "125", 10) || 125, 250));
   const sourceRaw = sp.get("source") || "all";
-  const source = ["catcher", "gate", "rate", "rate2"].includes(sourceRaw) ? sourceRaw : null;
+  const source = ["catcher", "gate", "gate2", "rate", "rate2"].includes(sourceRaw) ? sourceRaw : null;
   const now = Math.floor(Date.now() / 1000);
   const since = now - days * 24 * 3600;
 

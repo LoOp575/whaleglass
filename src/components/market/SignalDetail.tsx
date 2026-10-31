@@ -126,7 +126,7 @@ export default function SignalDetail({
     <div className="space-y-4">
       <button type="button" onClick={onBack} className="text-xs text-[#8A928A] hover:text-white">← Kembali ke log sinyal</button>
       <ToolHeader
-        eyebrow={`PUMP SIGNAL · ${s.source === "rate2" ? "PUMP RATE V2" : s.source === "rate" ? "PUMP RATE V1" : s.source.toUpperCase()} · ${s.status}`}
+        eyebrow={`PUMP SIGNAL · ${s.source === "rate2" ? "PUMP RATE V2" : s.source === "rate" ? "PUMP RATE V1" : s.source === "gate2" ? "PUMP GATE FLOW" : s.source === "gate" ? "PUMP GATE" : s.source.toUpperCase()} · ${s.status}`}
         title={`${s.symbol} pump signal`}
         description={`Terdeteksi ${timeAgo(s.ts)} pada ${new Date(s.ts * 1000).toLocaleString("id-ID")} setelah naik ${signedPct(s.riseFromLowPct, 1)} dari low rolling 24 jam. Jalur di bawah direkonstruksi dari candle ${data.interval}.`}
       >

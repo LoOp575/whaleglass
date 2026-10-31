@@ -40,6 +40,7 @@ import { mfiShadowLog, moneyFlow15m } from "./mfi";
 import { analyzeTakerFlow } from "./flow";
 import { pumprateStep } from "./pumprate";
 import { pumprateV2Step } from "./pumprate-v2";
+import { gateFlowStep } from "./gateflow";
 import { after } from "next/server";
 
 /** Vercel serverless: tanpa interval — ticks digerakkan request via after(). */
@@ -351,7 +352,10 @@ async function evalAlerts(snap: Snap) {
   // Net taker flow: outlier delta taker pada candle 15m terakhir yang
   // sudah tutup. Ini tekanan beli/jual agregat, bukan bukti satu wallet.
   try {
-    const { klines, stale } = await getKlines(snap.symbol, "15m", 96);
+    // 192 candle: Pump Rate cukup 96, tetapi gate2 butuh 96 candle statistik
+    // SEBELUM candle spike + jendela pindai 8 candle. Satu fetch untuk semua
+    // lintasan (weight kline 96→192 naik 1→2, masih jauh di bawah limit).
+    const { klines, stale } = await getKlines(snap.symbol, "15m", 192);
     const now = Math.floor(Date.now() / 1000);
     const closed = klines.filter((x) => x.time + 900 <= now);
     if (closed.length >= 32) {
@@ -388,6 +392,13 @@ async function evalAlerts(snap: Snap) {
     // PUMP RATE V2 adalah lintasan eksperimen terpisah. Ia memakai array
     // kline yang sama dan tidak mengubah keputusan v1 di atas.
     await pumprateV2Step(snap.symbol, klines, stale, {
+      detectedTs: snap.ts,
+      detectedPrice: snap.price,
+    });
+    // PUMP GATE FLOW (source "gate2"): spike jual ≥3× median → MFI<30 →
+    // reclaim beli ≥60% dalam ≤45 mnt. Gate lama (rise 2%) tetap berjalan
+    // sebagai kontrol; keduanya lintasan independen.
+    await gateFlowStep(snap.symbol, klines, stale, {
       detectedTs: snap.ts,
       detectedPrice: snap.price,
     });

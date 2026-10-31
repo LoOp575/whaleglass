@@ -14,6 +14,17 @@ import { mfiNeedsRefresh, mfiLive, mfiDisplay } from "@/lib/market/mfi";
 import { GATE_MIN_VOL24_USD, GATE_MIN_AGE_DAYS, GATE_THRESHOLD_PCT } from "@/lib/market/constants";
 import { PR_MAX_LATE_SEC } from "@/lib/market/pumprate";
 import { PR2_MAX_LATE_SEC, PR2_MIN_SCORE } from "@/lib/market/pumprate-v2";
+import {
+  GF_COOLDOWN_SEC,
+  GF_MAX_CHASE,
+  GF_MFI_MAX,
+  GF_MIN_AGE_DAYS,
+  GF_MIN_VOL24_USD,
+  GF_RECLAIM,
+  GF_SELL_MULT,
+  GF_WAIT,
+  GF_Z_TIER_UP,
+} from "@/lib/market/gateflow";
 import { db } from "@/lib/db";
 import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 
@@ -49,6 +60,20 @@ interface RateV2Meta {
   reasons: string[];
 }
 
+/** Rincian setup Pump Gate flow (source gate2) dari TrackEvent "gateflow". */
+interface GateFlowMeta {
+  tier: "WATCH" | "ALERT" | "HOT";
+  tierUp: boolean;
+  mfi: number;
+  zBuy: number;
+  zSell: number;
+  sellMult: number;
+  ratio: number;
+  regainPct: number;
+  lagCandles: number;
+  lagSec: number;
+}
+
 interface PumpRow extends Omit<PumpSig, "price" | "low24" | "high24"> {
   price: number | null; // null = ditahan server untuk tamu (baris fresh terkunci)
   low24: number | null;
@@ -66,6 +91,7 @@ interface PumpRow extends Omit<PumpSig, "price" | "low24" | "high24"> {
   mfi: number | null; // MFI 15m LIVE (cache 10 mnt) — pengamat, bukan hakim
   mfiBorn: number | null; // MFI 15m saat episode lahir (TrackEvent mfi_shadow)
   rateV2: RateV2Meta | null; // fitur/skor lahir khusus source=rate2
+  gateFlow: GateFlowMeta | null; // rincian setup khusus source=gate2
 }
 
 // Feed ini tidak memakai outcome. Select eksplisit mencegah JSON outcome
@@ -90,7 +116,8 @@ export async function GET(req: Request) {
   kickScanner();
   const url = new URL(req.url);
   const src = url.searchParams.get("source");
-  const source = src === "gate" || src === "rate" || src === "rate2" ? src : "catcher";
+  const source =
+    src === "gate" || src === "gate2" || src === "rate" || src === "rate2" ? src : "catcher";
   const st = store();
   const cut = Math.floor(Date.now() / 1000);
   const since = cut - 48 * 3600;
@@ -129,6 +156,7 @@ export async function GET(req: Request) {
       mfi: null, // diisi blok MFI di bawah (live cache)
       mfiBorn: null, // diisi blok MFI di bawah (TrackEvent born)
       rateV2: null, // diisi TrackEvent pumprate_v2 untuk source=rate2
+      gateFlow: null, // diisi TrackEvent gateflow untuk source=gate2
     };
   };
 
@@ -295,6 +323,42 @@ export async function GET(req: Request) {
     } catch { /* skor n/a — feed tetap hidup */ }
   }
 
+  // Rincian setup Pump Gate flow — pola sama dengan rate2: TrackEvent, nol migrasi.
+  if (source === "gate2") {
+    try {
+      const evs = await db.trackEvent.findMany({
+        where: { name: "gateflow", ts: { gte: since - 600 } },
+        orderBy: { ts: "desc" },
+        select: { meta: true },
+        take: 2000,
+      });
+      const bySignal = new Map<string, GateFlowMeta>();
+      for (const e of evs) {
+        try {
+          const m = JSON.parse(e.meta) as Partial<GateFlowMeta> & {
+            p?: string;
+            signalId?: string;
+          };
+          if (m.p !== "born" || !m.signalId || bySignal.has(m.signalId)) continue;
+          if (typeof m.mfi !== "number" || typeof m.tier !== "string") continue;
+          bySignal.set(m.signalId, {
+            tier: m.tier === "HOT" || m.tier === "ALERT" ? m.tier : "WATCH",
+            tierUp: m.tierUp === true,
+            mfi: Number(m.mfi),
+            zBuy: Number(m.zBuy ?? 0),
+            zSell: Number(m.zSell ?? 0),
+            sellMult: Number(m.sellMult ?? 0),
+            ratio: Number(m.ratio ?? 0),
+            regainPct: Number(m.regainPct ?? 0),
+            lagCandles: Number(m.lagCandles ?? 0),
+            lagSec: Number(m.lagSec ?? 0),
+          });
+        } catch { /* meta rusak — lewati */ }
+      }
+      for (const r of rows) r.gateFlow = r.id ? bySignal.get(r.id) ?? null : null;
+    } catch { /* rincian n/a — feed tetap hidup */ }
+  }
+
   // ---- Paywall server-side (tier "PRO tease") ---------------------------
   // Sinyal fresh (<24 jam) adalah produk berbayar: untuk tamu, simbol +
   // harga + id struk DITAHAN DI SERVER — bukan sekadar diblur di browser
@@ -326,18 +390,21 @@ export async function GET(req: Request) {
             mfi: null,
             mfiBorn: null,
             rateV2: null,
+            gateFlow: null,
           }
         : r
     );
   }
 
-  const [stats, duelCatcher, duelGate, duelRate, gate] = await Promise.all([
+  const [stats, duelCatcher, duelGate, duelGate2, duelRate, gate] = await Promise.all([
     episodeStats(48 * 3600, source),
     episodeStats(48 * 3600, "catcher"),
     episodeStats(48 * 3600, "gate"),
+    // Pembanding khusus menu gate2: gate klasik vs flow, 48 jam.
+    source === "gate2" ? episodeStats(48 * 3600, "gate") : Promise.resolve(null),
     // Panel duel hanya dipakai halaman v2; jangan bebani feed lain.
     source === "rate2" ? episodeStats(48 * 3600, "rate") : Promise.resolve(null),
-    source === "gate" ? gateWatch() : Promise.resolve(null),
+    source === "gate" || source === "gate2" ? gateWatch() : Promise.resolve(null),
   ]);
   const [dbNewestTs, dbScanned60m, watchlist] = await Promise.all([
     latestScanTs().catch(() => 0),
@@ -357,7 +424,9 @@ export async function GET(req: Request) {
       threshold:
         source === "gate"
           ? GATE_THRESHOLD_PCT
-          : source === "rate"
+          : source === "gate2"
+            ? 0
+            : source === "rate"
             ? 1.5
             : source === "rate2"
               ? PR2_MIN_SCORE
@@ -370,6 +439,22 @@ export async function GET(req: Request) {
             ? PR2_MAX_LATE_SEC / 60
             : undefined,
       minScore: source === "rate2" ? PR2_MIN_SCORE : undefined,
+      // Konfigurasi lintasan gate2 — ditampilkan di UI supaya user tahu apa
+      // yang sedang diuji, bukan angka yang disembunyikan di kode.
+      gateFlow:
+        source === "gate2"
+          ? {
+              sellMult: GF_SELL_MULT,
+              mfiMax: GF_MFI_MAX,
+              reclaimPct: Math.round(GF_RECLAIM * 100),
+              maxChasePct: Math.round(GF_MAX_CHASE * 10000) / 100,
+              waitMin: GF_WAIT * 15,
+              zTierUp: GF_Z_TIER_UP,
+              cooldownMin: GF_COOLDOWN_SEC / 60,
+              minVolUsd: GF_MIN_VOL24_USD,
+              minAgeDays: GF_MIN_AGE_DAYS,
+            }
+          : undefined,
       gate: { minVolUsd: GATE_MIN_VOL24_USD, minAgeDays: GATE_MIN_AGE_DAYS },
       scanned,
       scannedWindowSec: 3600,
@@ -390,6 +475,8 @@ export async function GET(req: Request) {
       episodes: stats, // { alive, eliminated, survived } dalam 48 jam (lintasan ini)
       hidden,
       duel: { catcher: duelCatcher, gate: duelGate }, // statistik kedua lintasan
+      duelGate2:
+        source === "gate2" && duelGate2 ? { classic: duelGate2, flow: stats } : undefined,
       pumpRateDuel: duelRate ? { v1: duelRate, v2: stats } : undefined, // head-to-head 48 jam
     },
   });
