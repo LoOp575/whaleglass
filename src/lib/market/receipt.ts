@@ -535,6 +535,20 @@ function emptyGroup(): GroupStat {
   };
 }
 
+/** Sumber pump yang sah untuk scoreboard (gate2 = Pump Gate flow). */
+export function isPumpSource(s: string): s is keyof typeof GROUP_BY_SOURCE {
+  return s === "catcher" || s === "gate" || s === "rate" || s === "rate2" || s === "gate2";
+}
+
+/** Pemetaan sumber → grup scoreboard. */
+export const GROUP_BY_SOURCE = {
+  catcher: "pump",
+  gate: "pump_gate",
+  rate: "pump_rate",
+  rate2: "pump_rate_v2",
+  gate2: "pump_gate2",
+} as const;
+
 export interface Scoreboard {
   windowDays: number;
   generatedAt: number;
@@ -543,6 +557,7 @@ export interface Scoreboard {
     pump_gate: GroupStat;
     pump_rate: GroupStat;
     pump_rate_v2: GroupStat;
+    pump_gate2: GroupStat;
     whale_long: GroupStat;
     whale_short: GroupStat;
   };
@@ -561,6 +576,7 @@ export async function scoreboard(): Promise<Scoreboard> {
     pump_gate: emptyGroup(),
     pump_rate: emptyGroup(),
     pump_rate_v2: emptyGroup(),
+    pump_gate2: emptyGroup(),
     whale_long: emptyGroup(),
     whale_short: emptyGroup(),
   };
@@ -644,6 +660,7 @@ export async function scoreboard(): Promise<Scoreboard> {
       pump_gate: [],
       pump_rate: [],
       pump_rate_v2: [],
+      pump_gate2: [],
       whale_long: [],
       whale_short: [],
     };
@@ -657,16 +674,8 @@ export async function scoreboard(): Promise<Scoreboard> {
     for (const p of pumps) {
       const v = parseOutcome(p.outcome);
       if (!v || isErr(v) || v.status !== "resolved") continue;
-      const source =
-        p.source === "gate" || p.source === "rate" || p.source === "rate2" ? p.source : "catcher";
-      const key =
-        source === "gate"
-          ? "pump_gate"
-          : source === "rate"
-            ? "pump_rate"
-            : source === "rate2"
-              ? "pump_rate_v2"
-              : "pump";
+      const source = isPumpSource(p.source) ? p.source : "catcher";
+      const key = GROUP_BY_SOURCE[source];
       const row = toStatRow(p.symbol, p.ts, v as ReceiptData);
       rowsOf[key].push(row);
       pushType(`pump:${source}`, row, 5);
@@ -730,18 +739,8 @@ export async function scoreboard(): Promise<Scoreboard> {
         : null;
     };
     for (const row of pumpCounts) {
-      const source =
-        row.source === "gate" || row.source === "rate" || row.source === "rate2"
-          ? row.source
-          : "catcher";
-      const key =
-        source === "gate"
-          ? "pump_gate"
-          : source === "rate"
-            ? "pump_rate"
-            : source === "rate2"
-              ? "pump_rate_v2"
-              : "pump";
+      const source = isPumpSource(row.source) ? row.source : "catcher";
+      const key = GROUP_BY_SOURCE[source];
       const count = row._count._all;
       applyEligible(groups[key], groups[key].eligible + count);
       const typeKey = `pump:${source}`;

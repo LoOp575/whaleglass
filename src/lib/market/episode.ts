@@ -46,8 +46,12 @@ export const RULE_VERSION = 2;
 /** Batas epoch (detik) episode v2 — lahir setelah ini = aturan v2 (±±10 menit, lihat worklog). */
 export const RULES_V2_TS = 1792502639;
 
-/** Sumber episode/sinyal sah. rate = Pump Rate v1; rate2 = lintasan duel v2. */
-export const PUMP_SOURCES = ["catcher", "gate", "rate", "rate2"] as const;
+/**
+ * Sumber episode/sinyal sah.
+ * catcher = 3% semua koin · gate = 2% + gate kualitas (kontrol)
+ * rate = Pump Rate v1 · rate2 = Pump Rate v2 · gate2 = Pump Gate flow (baru)
+ */
+export const PUMP_SOURCES = ["catcher", "gate", "rate", "rate2", "gate2"] as const;
 export type PumpSource = (typeof PUMP_SOURCES)[number];
 
 export interface EpisodeRec {

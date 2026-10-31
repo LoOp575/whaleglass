@@ -98,7 +98,7 @@ export default function PumpLog({
           <button key={d} type="button" onClick={() => setDays(d)} aria-pressed={days === d} className={`rounded border px-2.5 py-2 text-[11px] ${days === d ? "border-[#96E75B]/50 bg-[#96E75B]/10 text-[#96E75B]" : "border-[#2A302A] text-[#8A928A]"}`}>{d} hari</button>
         ))}
         <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Sumber sinyal" className="rounded border border-[#2A302A] bg-[#0E110E] px-2 py-2 text-[11px]">
-          <option value="all">Semua detector</option><option value="catcher">Pump Catcher</option><option value="gate">Pump Gate</option><option value="rate">Pump Rate v1</option><option value="rate2">Pump Rate v2</option>
+          <option value="all">Semua detector</option><option value="catcher">Pump Catcher</option><option value="gate">Pump Gate (klasik)</option><option value="gate2">Pump Gate Flow</option><option value="rate">Pump Rate v1</option><option value="rate2">Pump Rate v2</option>
         </select>
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status sinyal" className="rounded border border-[#2A302A] bg-[#0E110E] px-2 py-2 text-[11px]">
           <option value="all">Semua status</option><option value="TRACKING">TRACKING</option><option value="CLOSED">CLOSED</option>
@@ -117,7 +117,7 @@ export default function PumpLog({
               <tbody>
                 {view.map((r) => (
                   <tr key={r.id} onClick={() => onOpenSignal({ id: r.id, symbol: r.symbol })} className="cursor-pointer border-t border-[#1A1E1A] hover:bg-[#141814]">
-                    <td className={tdCls}><b>{r.symbol}</b><div className="text-[10px] font-normal text-[#7E887E]">{r.source === "rate2" ? "Pump Rate v2" : r.source === "rate" ? "Pump Rate v1" : r.source} · {new Date(r.ts * 1000).toLocaleString("id-ID")}</div></td>
+                    <td className={tdCls}><b>{r.symbol}</b><div className="text-[10px] font-normal text-[#7E887E]">{r.source === "rate2" ? "Pump Rate v2" : r.source === "rate" ? "Pump Rate v1" : r.source === "gate2" ? "Pump Gate Flow" : r.source === "gate" ? "Pump Gate" : r.source} · {new Date(r.ts * 1000).toLocaleString("id-ID")}</div></td>
                     <td className={tdCls}>{timeAgo(r.ts).replace(" lalu", "")}</td>
                     <td className={tdCls}><span className={`rounded border px-1.5 py-0.5 text-[10px] ${r.status === "TRACKING" ? "border-[#96E75B]/40 bg-[#96E75B]/10 text-[#96E75B]" : "border-[#2A302A] text-[#8A928A]"}`}>{r.episodeState?.toUpperCase() ?? r.status}</span></td>
                     <td className={`${tdCls} text-right tabular-nums`}>{signedPct(r.riseFromLowPct, 1)}</td>

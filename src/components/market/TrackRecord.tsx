@@ -41,6 +41,7 @@ interface Scoreboard {
     pump_gate: GroupStat;
     pump_rate: GroupStat;
     pump_rate_v2?: GroupStat;
+    pump_gate2?: GroupStat;
     whale_long: GroupStat;
     whale_short: GroupStat;
   };
@@ -84,6 +85,11 @@ const GROUP_META: Record<string, { label: string; accent: string; desc: string }
     label: "PUMP GATE 🧪",
     accent: "#F2F5F2",
     desc: "Eksperimen: pump ≥2% tapi hanya koin lolos gate (vol 24j ≥ $1M + umur ≥ 10 hari) · target +5% dalam 24 jam",
+  },
+  pump_gate2: {
+    label: "PUMP GATE FLOW 🧪",
+    accent: "#F0A85B",
+    desc: "Lintasan baru: spike jual ≥3× median + MFI<30 → pembeli menyerap ≥60% dalam ≤45 menit + close berbalik (anti-chase +1%) · target +5% dalam 24 jam",
   },
   pump_rate: {
     label: "PUMP RATE V1 ⚡",
@@ -221,11 +227,14 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-6">
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
         {sb ? (
           <>
             <GroupCard g={sb.groups.pump} meta={GROUP_META.pump} />
             <GroupCard g={sb.groups.pump_gate} meta={GROUP_META.pump_gate} />
+            {sb.groups.pump_gate2 && (sb.groups.pump_gate2.eligible ?? sb.groups.pump_gate2.total) > 0 && (
+              <GroupCard g={sb.groups.pump_gate2} meta={GROUP_META.pump_gate2} />
+            )}
             <GroupCard g={sb.groups.pump_rate} meta={GROUP_META.pump_rate} />
             {sb.groups.pump_rate_v2 && (
               <GroupCard g={sb.groups.pump_rate_v2} meta={GROUP_META.pump_rate_v2} />
@@ -317,7 +326,7 @@ export default function TrackRecord({ onOpen }: { onOpen: (sym: string) => void 
                   </button>
                   <span className={it.kind === "pump" ? "text-[#E7C75B]" : it.side === "short" ? "text-[#F2555A]" : "text-[#96E75B]"}>
                     {it.kind === "pump"
-                      ? `${it.source === "rate2" ? "PUMP RATE V2" : it.source === "rate" ? "PUMP RATE V1" : it.source === "gate" ? "PUMP GATE" : "PUMP CATCHER"} +${it.risePct?.toFixed(1) ?? "?"}%`
+                      ? `${it.source === "rate2" ? "PUMP RATE V2" : it.source === "rate" ? "PUMP RATE V1" : it.source === "gate2" ? "PUMP GATE FLOW" : it.source === "gate" ? "PUMP GATE" : "PUMP CATCHER"} +${it.risePct?.toFixed(1) ?? "?"}%`
                       : `${(it.type ?? "alert").replaceAll("_", " ").toUpperCase()} · ${it.side === "short" ? "SHORT" : "LONG"}`}
                   </span>
                   <span className="text-[#7E887E]">alert @ {it.refPrice}</span>

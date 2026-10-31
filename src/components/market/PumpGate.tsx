@@ -37,6 +37,18 @@ interface PumpRow {
   ageDays: number | null;
   mfi: number | null; // MFI 15m live (pengamat) — null = n/a
   mfiBorn: number | null; // MFI saat episode lahir
+  gateFlow?: {
+    tier: "WATCH" | "ALERT" | "HOT";
+    tierUp: boolean;
+    mfi: number;
+    zBuy: number;
+    zSell: number;
+    sellMult: number;
+    ratio: number;
+    regainPct: number;
+    lagCandles: number;
+    lagSec: number;
+  } | null;
 }
 
 interface EpStats {
@@ -58,6 +70,18 @@ interface PumpMeta {
   episodes?: EpStats;
   hidden?: number;
   duel?: { catcher: EpStats; gate: EpStats };
+  duelGate2?: { classic: EpStats; flow: EpStats };
+  gateFlow?: {
+    sellMult: number;
+    mfiMax: number;
+    reclaimPct: number;
+    maxChasePct: number;
+    waitMin: number;
+    zTierUp: number;
+    cooldownMin: number;
+    minVolUsd: number;
+    minAgeDays: number;
+  };
 }
 
 function fmtAge(d: number): string {
@@ -127,6 +151,9 @@ export default function PumpGate({
   const [struk, setStruk] = useState<string | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ok" | "error">("loading");
   const [reloadKey, setReloadKey] = useState(0);
+  // Dua lintasan berdampingan: "gate" (kontrol, rise 2%) dan "gate2" (baru,
+  // flow absorption). Gate lama tidak pernah dimatikan selama uji.
+  const [lane, setLane] = useState<"gate" | "gate2">("gate");
 
   useEffect(() => {
     track("pricing_view", "pump-gate");
@@ -135,7 +162,7 @@ export default function PumpGate({
   usePolling(
     async (signal) => {
       try {
-        const r = await fetch("/api/pump?source=gate", { cache: "no-store", signal });
+        const r = await fetch(`/api/pump?source=${lane}`, { cache: "no-store", signal });
         if (!r.ok) throw new Error(`pump ${r.status}`);
         const d = await r.json();
         if (signal.aborted) return;
@@ -149,7 +176,7 @@ export default function PumpGate({
       }
     },
     20_000,
-    [reloadKey]
+    [reloadKey, lane]
   );
 
   const duel = meta?.duel;
@@ -164,6 +191,29 @@ export default function PumpGate({
           </Badge>
           <span className="text-sm font-bold text-[#F2F5F2]">Pump Gate</span>
         </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(
+            [
+              { id: "gate" as const, label: "GATE KLASIK · kontrol" },
+              { id: "gate2" as const, label: "GATE FLOW · baru" },
+            ]
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setLane(t.id)}
+              aria-pressed={lane === t.id}
+              className={`rounded border px-2.5 py-1 text-[10px] font-bold tracking-[0.08em] transition-colors ${
+                lane === t.id
+                  ? "border-[#E7C75B] bg-[#E7C75B] text-[#070807]"
+                  : "border-[#2A302A] text-[#8A928A] hover:border-[#E7C75B]/60 hover:text-[#E7C75B]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {lane === "gate" ? (
         <details className="mt-2">
           <summary className="cursor-pointer text-xs font-semibold text-[#8A928A]">Cara membaca &amp; hipotesis eksperimen ini</summary>
           <p className="mt-2 font-sans text-sm text-[#C9CEC6] leading-relaxed">
@@ -182,6 +232,30 @@ export default function PumpGate({
           di server); yang tampil hanya % kenaikan + umurnya.
         </p>
         </details>
+        ) : (
+        <details className="mt-2" open>
+          <summary className="cursor-pointer text-xs font-semibold text-[#8A928A]">Rumus lintasan baru (flow absorption) — apa yang diukur</summary>
+          <p className="mt-2 font-sans text-sm text-[#C9CEC6] leading-relaxed">
+          Lintasan ini <b className="text-[#96E75B]">tidak</b> menunggu harga naik dulu. Yang dicari:
+          penjual sudah kehabisan tenaga, lalu pembeli agresif masuk. Empat syarat di TF 15 menit —
+          <b className="text-[#E7C75B]"> (1)</b> volume jual satu candle ≥ {meta?.gateFlow?.sellMult ?? 3}× median
+          24 jam koin itu sendiri (bukan ambang dolar, supaya adil untuk koin besar dan kecil);
+          <b className="text-[#E7C75B]"> (2)</b> MFI(14) di candle itu &lt; {meta?.gateFlow?.mfiMax ?? 30} (oversold);
+          <b className="text-[#E7C75B]"> (3)</b> dalam ≤ {meta?.gateFlow?.waitMin ?? 45} menit sesudahnya volume beli
+          ≥ {meta?.gateFlow?.reclaimPct ?? 60}% dari volume jual tadi;
+          <b className="text-[#E7C75B]"> (4)</b> harga close berbalik naik tapi belum lari &gt; {meta?.gateFlow?.maxChasePct ?? 1}% (anti-chase).
+          Tier WATCH/ALERT/HOT mengikuti kedalaman MFI (30/20/10); Z-score volume beli hanya menaikkan tier
+          bila ≥ {meta?.gateFlow?.zTierUp ?? 2} — <b>skor, bukan gerbang</b>.
+          Cooldown {meta?.gateFlow?.cooldownMin ?? 120} menit. Gate klasik tetap berjalan sebagai kontrol,
+          jadi kedua lintasan bisa dibandingkan di Track Record.
+          <br />
+          <span className="text-[#8A928A]">Bukti simulasi (86 koin, 5 hari, 1m asli): target +5% dalam 24 jam tercapai
+          57,7% vs 29,6% untuk koin yang sama di hari yang sama (lift 1,95×, n=26 → margin lebar). Di 2 jam
+          hampir tidak ada yang menyentuh +5% — ini radar 24 jam, bukan alat scalping. Tanpa syarat MFI,
+          pola ini justru <b className="text-[#F2555A]">di bawah</b> koin sembarang, jadi MFI bukan hiasan.</span>
+          </p>
+        </details>
+        )}
         <div className="mt-2 text-[11px] text-[#7E887E]">
           Watchlist {meta?.watchlist ?? "…"} token ·{" "}
           {meta?.gateWatch
@@ -252,8 +326,9 @@ export default function PumpGate({
               {rows.length === 0 && loadState === "ok" && (
                 <tr>
                   <td colSpan={10} className="py-10 text-center text-[#8A928A] text-sm">
-                    Belum ada alert lolos gate. Koin berkualitas yang naik ≥ {meta?.threshold ?? 2}% dari low
-                    24 jam akan muncul di sini.
+                    {lane === "gate2"
+                      ? "Belum ada setup flow-absorption. Syaratnya: spike jual ≥3× median + MFI<30 + pembeli menyerap ≥60% dalam 45 menit."
+                      : `Belum ada alert lolos gate. Koin berkualitas yang naik ≥ ${meta?.threshold ?? 2}% dari low 24 jam akan muncul di sini.`}
                   </td>
                 </tr>
               )}
@@ -308,6 +383,27 @@ export default function PumpGate({
                       <Badge className="ml-2 bg-[#96E75B] text-[#070807] hover:bg-[#96E75B] font-bold text-[10px]">
                         {rowLocked ? "PRO · BARU" : "BARU"}
                       </Badge>
+                    )}
+                    {r.gateFlow && (
+                      <Badge
+                        className={`ml-2 border bg-transparent font-bold text-[10px] ${
+                          r.gateFlow.tier === "HOT"
+                            ? "border-[#96E75B]/60 text-[#96E75B] hover:bg-[#96E75B]/10"
+                            : r.gateFlow.tier === "ALERT"
+                              ? "border-[#E7C75B]/60 text-[#E7C75B] hover:bg-[#E7C75B]/10"
+                              : "border-[#3A423A] text-[#8A928A] hover:bg-[#3A423A]/20"
+                        }`}
+                        title="Kedalaman MFI saat candle jual: WATCH <30 · ALERT <20 · HOT <10"
+                      >
+                        {r.gateFlow.tier}
+                        {r.gateFlow.tierUp ? " · beli kuat" : ""}
+                      </Badge>
+                    )}
+                    {r.gateFlow && !rowLocked && (
+                      <div className="mt-0.5 font-sans text-[10px] font-normal text-[#7E887E]">
+                        MFI {Math.round(r.gateFlow.mfi)} · jual {r.gateFlow.sellMult.toFixed(1)}× median ·
+                        beli {Math.round(r.gateFlow.ratio * 100)}% · pantul +{r.gateFlow.regainPct.toFixed(2)}%
+                      </div>
                     )}
                   </td>
                   <td className="py-2.5 px-3 text-right tabular-nums text-[#96E75B] font-semibold">
