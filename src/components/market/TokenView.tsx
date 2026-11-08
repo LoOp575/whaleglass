@@ -15,6 +15,7 @@ import { fmtPrice, fmtUsd, pricePrecision, timeAgo } from "@/lib/market/format";
 import { track } from "./usePro";
 import { usePolling } from "./usePolling";
 import AiBrief from "./AiBrief";
+import { calculateWmsd, type WmsdPoint } from "@/lib/market/wmsd";
 
 interface Kline {
   time: number;
@@ -260,6 +261,9 @@ export default function TokenView({
   const crowdRef = useRef<ISeriesApi<"Line"> | null>(null);
   const midRef = useRef<ISeriesApi<"Line"> | null>(null);
   const oiRef = useRef<ISeriesApi<"Area"> | null>(null);
+  const wmsdRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const [wmsdEnabled, setWmsdEnabled] = useState(true);
+  const [wmsdLatest, setWmsdLatest] = useState<WmsdPoint | null>(null);
   const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const hasDataRef = useRef(false);
   const loadInFlightRef = useRef(false);
@@ -277,6 +281,7 @@ export default function TokenView({
   const priceEl = useRef<HTMLDivElement>(null);
   const ratioEl = useRef<HTMLDivElement>(null);
   const oiEl = useRef<HTMLDivElement>(null);
+  const wmsdEl = useRef<HTMLDivElement>(null);
   const chartsRef = useRef<IChartApi[]>([]);
 
   const load = useCallback(
@@ -395,7 +400,7 @@ export default function TokenView({
   // pengguna ter-reset. Sekarang rentang waktu yang sedang dilihat disimpan
   // dan dipulihkan setelah setData.)
   useEffect(() => {
-    if (!priceEl.current || !ratioEl.current || !oiEl.current) return;
+    if (!priceEl.current || !ratioEl.current || !oiEl.current || !wmsdEl.current) return;
     const w = priceEl.current.clientWidth || priceEl.current.parentElement?.clientWidth || 600;
 
     const c1 = createChart(priceEl.current, baseOptions(w, 280));
@@ -441,13 +446,22 @@ export default function TokenView({
       priceLineVisible: false,
     });
 
+    const c4 = createChart(wmsdEl.current, baseOptions(w, 120));
+    const wmsd = c4.addHistogramSeries({
+      priceLineVisible: false,
+      lastValueVisible: true,
+      priceFormat: { type: "price", precision: 1, minMove: 0.1 },
+    });
+    c4.priceScale("right").applyOptions({ scaleMargins: { top: 0.12, bottom: 0.08 } });
+
     candleRef.current = candles;
     volumeRef.current = volume;
     whaleRef.current = whaleLine;
     crowdRef.current = crowdLine;
     midRef.current = midLine;
     oiRef.current = oi;
-    const charts = [c1, c2, c3];
+    wmsdRef.current = wmsd;
+    const charts = [c1, c2, c3, c4];
     chartsRef.current = charts;
 
     // Sinkronisasi pane menurut RENTANG WAKTU. Pane harga (15m) dan pane
@@ -486,6 +500,7 @@ export default function TokenView({
       crowdRef.current = null;
       midRef.current = null;
       oiRef.current = null;
+      wmsdRef.current = null;
       hasDataRef.current = false;
       liveCandleRef.current = null;
     };
@@ -499,7 +514,8 @@ export default function TokenView({
     const midLine = midRef.current;
     const oi = oiRef.current;
     const volume = volumeRef.current;
-    if (!data || !candles || !whaleLine || !crowdLine || !midLine || !oi || !volume) return;
+    const wmsd = wmsdRef.current;
+    if (!data || !candles || !whaleLine || !crowdLine || !midLine || !oi || !volume || !wmsd) return;
 
     const charts = chartsRef.current;
     // Cukup simpan rentang pane harga — sinkronisasi waktu akan meneruskannya
@@ -542,6 +558,18 @@ export default function TokenView({
       value: Number.isFinite(k.volume) && k.volume > 0 ? k.volume : 0,
       color: k.close >= k.open ? "rgba(150,231,91,0.45)" : "rgba(242,85,90,0.45)",
     })));
+
+    const wmsdRows = calculateWmsd(priceKlines.map((k) => ({ time: k.time, close: k.close })));
+    wmsd.setData(wmsdRows.map((point) => ({
+      time: point.time as UTCTimestamp,
+      value: point.score,
+      color: point.direction > 0
+        ? "rgba(150,231,91,0.72)"
+        : point.direction < 0
+          ? "rgba(242,85,90,0.72)"
+          : "rgba(138,146,138,0.55)",
+    })));
+    setWmsdLatest(wmsdRows.length ? wmsdRows[wmsdRows.length - 1] : null);
 
     const lastCandleTime = cleanKlines[cleanKlines.length - 1]?.time ?? 0;
     const markers =
@@ -861,6 +889,24 @@ export default function TokenView({
         <div ref={ratioEl} className="w-full" role="img" aria-label="Chart persen long whale vs crowd (skala 0–100%)" />
         <div className="text-[10px] tracking-[0.14em] text-[#8A928A] px-1 pt-2">OPEN INTEREST · NOTIONAL USD · {chartInterval === "1w" ? "1D (BATAS API OI)" : chartInterval.toUpperCase()}</div>
         <div ref={oiEl} className="w-full" role="img" aria-label="Chart open interest dalam notional USD" />
+        <div className="flex flex-wrap items-center gap-2 px-1 pt-2">
+          <div className="text-[10px] tracking-[0.14em] text-[#8A928A]">WMSD · WEIERSTRASS MULTISCALE STRUCTURE</div>
+          <div className="ml-auto flex items-center gap-2">
+            <span className="font-mono text-[10px] text-[#C9CEC6]">
+              {wmsdLatest ? `${wmsdLatest.score.toFixed(1)} / 100 · ${wmsdLatest.direction > 0 ? "ARAH NAIK" : wmsdLatest.direction < 0 ? "ARAH TURUN" : "NETRAL"}` : "MENUNGGU 129 CANDLE"}
+            </span>
+            <button
+              type="button"
+              aria-pressed={wmsdEnabled}
+              onClick={() => setWmsdEnabled((enabled) => !enabled)}
+              className={`rounded border px-2 py-1 text-[10px] ${wmsdEnabled ? "border-[#96E75B]/50 bg-[#96E75B]/10 text-[#96E75B]" : "border-[#2A302A] text-[#8A928A]"}`}
+            >
+              WMSD {wmsdEnabled ? "ON" : "OFF"}
+            </button>
+          </div>
+        </div>
+        <div ref={wmsdEl} className={wmsdEnabled ? "w-full" : "hidden"} role="img" aria-label={`WMSD structure score ${symbol} timeframe ${chartInterval}`} />
+        <p className="px-1 text-[10px] leading-relaxed text-[#647064]">Skor = R² regresi multiskala pada 128 return terakhir. Hijau/merah menunjukkan arah ekstrapolasi satu candle, bukan sinyal trading tervalidasi.</p>
       </div>
 
       {/* Indikator turunan timeframe aktif */}
