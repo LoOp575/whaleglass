@@ -15,6 +15,8 @@
  */
 import { db } from "@/lib/db";
 import { getKlinesFromBulk } from "./binance";
+import { isErr, parseOutcome } from "./receipt-parse";
+import type { OutcomeLike } from "./receipt-parse";
 
 export type ReceiptKind = "pump" | "whale";
 
@@ -214,27 +216,11 @@ export async function computeReceipt(input: ComputeInput): Promise<ReceiptData> 
 
 // ---------- cache DB ----------
 
-interface OutcomeLike {
-  err?: number;
-  computedAt?: number;
-  status?: string;
-}
+// Parser struk dipisah ke modul murni (tanpa DB) supaya bisa diuji & dipakai
+// ulang oleh audit akurasi.
+export { parseOutcome, isErr } from "./receipt-parse";
+export type { OutcomeLike } from "./receipt-parse";
 
-function parseOutcome(json: string): (ReceiptData & OutcomeLike) | null {
-  if (!json) return null;
-  try {
-    const v = JSON.parse(json) as ReceiptData & OutcomeLike;
-    if (v.err) return v; // penanda gagal permanen
-    if (!v.series || !v.refPrice || !v.computedAt) return null;
-    return v;
-  } catch {
-    return null;
-  }
-}
-
-function isErr(v: OutcomeLike | null): boolean {
-  return !!v && !!v.err;
-}
 
 function freshEnough(v: ReceiptData): boolean {
   if (v.status === "resolved") return true;
