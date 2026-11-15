@@ -37,6 +37,8 @@ export function loadSnapshot(book, snapshot, receivedAt = Date.now()) {
   book.lastReceivedAt = receivedAt;
   book.state = 'warming';
   book.reason = 'WAITING_FOR_BRIDGING_EVENT';
+  const structural = isBookStructurallyValid(book);
+  if (!structural.valid) throw new Error('Invalid REST snapshot: ' + structural.reason);
   return book;
 }
 
