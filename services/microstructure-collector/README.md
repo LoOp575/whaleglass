@@ -53,7 +53,24 @@ Feature definitions:
 - `microPrice = (bestAsk * bestBidQty + bestBid * bestAskQty) / (bestBidQty + bestAskQty)`. This is a weighted-mid baseline, not the full predictive Micro-Price model from Stoikov (2018).
 - `normalizedOfi = rollingSumOfi / rollingMeanTopDepth`, with event-level mean top depth over `--window-ms`. This is an explicit research normalization choice, not a universal OFI standard.
 
-The replay does not yet generate forward five-minute labels, transaction-cost-adjusted returns, model predictions, or backtest statistics. Those are separate research stages.
+The replay emits feature rows only. A separate label-builder creates forward-return targets without adding future values to the feature fields. It selects the first valid observation at or after `receivedAt + horizon`; if that observation arrives later than `--max-lag-ms`, the label is null rather than interpolated or silently stretched. The default horizon is 300,000 ms and default maximum observation lag is 1,000 ms. This is an observed-quote label, not a guaranteed executable fill price. Transaction-cost-adjusted returns, fitted predictions, and backtest statistics remain separate stages.
+
+## Five-minute forward labels
+
+After replay creates a feature NDJSON file, generate labels separately:
+
+```bash
+npm run label:microstructure -- --input ./data/microstructure/features-BTCUSDT.ndjson --output ./data/microstructure/labels-BTCUSDT-5m.ndjson --horizon-ms 300000 --max-lag-ms 1000
+```
+
+For each feature row at receive time `t), the target is:
+
+```
+target_time = t + 300000
+forward_return = ln(mid_at_first_observation_at_or_after_target_time / mid_at_t)
+```
+
+The first valid observation at or after the target is accepted only when its delay is at most `max-lag-ms`. Otherwise `forwardReturn` is `null`. The output retains the original feature columns and adds label metadata; future mid/return values are target fields only and must never be fed into model inputs. Rows must be sorted by `receivedAt`. The default 1,000 ms tolerance is a configurable data-quality gate, not a claim that every market has adequate quote density. The label is a future observed mid-price, not a tradable fill.
 
 ## Data integrity rules
 
