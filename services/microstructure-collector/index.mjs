@@ -198,6 +198,7 @@ function handleDepthEvent(event) {
     event.__receivedAt = receivedAt;
     buffer.push(event);
     if (buffer.length > 5000) buffer.splice(0, buffer.length - 5000);
+    if (book.state === 'stale' || book.state === 'invalid') requestSync(symbol);
     return;
   }
 
@@ -219,13 +220,7 @@ function connect() {
   ws.on('open', async () => {
     reconnectAttempt = 0;
     log('info', 'websocket_connected', { symbols: SYMBOLS, streams: WS_URL });
-    for (const symbol of SYMBOLS) {
-      try {
-        await syncBook(symbol);
-      } catch (error) {
-        log('error', 'initial_sync_failed', { symbol, error: String(error) });
-      }
-    }
+    for (const symbol of SYMBOLS) requestSync(symbol);
   });
   ws.on('message', (raw) => {
     try {
@@ -295,6 +290,7 @@ async function main() {
   setInterval(() => void flushEvents(), FLUSH_INTERVAL_MS);
   setInterval(() => {
     for (const book of books.values()) {
+      if (book.state !== 'valid' && buffers.get(book.symbol).length > 0) requestSync(book.symbol);
       if (book.state === 'valid' && book.lastReceivedAt && now() - book.lastReceivedAt > STALE_AFTER_MS) {
         book.state = 'stale';
         book.reason = 'DEPTH_STREAM_STALE';
