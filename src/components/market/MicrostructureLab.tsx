@@ -121,6 +121,8 @@ export default function MicrostructureLab() {
                 ["Historical L2 archive", "FORMAT ARSIP DIBUAT", "Gzip NDJSON dikelompokkan berdasarkan waktu event; arsip nyata belum terkumpul."],
                 ["Five-minute label builder", "CODE ADDED", "Target log-return 300 detik; observasi terlambat melewati toleransi diberi label null."],
                 ["Chronological split", "CODE ADDED", "Split waktu 60/20/20; label lintas batas dipurge dan embargo 5 menit."],
+                ["Model Duel + Cost", "CODE ADDED", "Empat model OLS; biaya wajib eksplisit; evaluasi validasi dan test menunggu data nyata."],
+                ["Momentum + Volatility", "FEATURE ADDED", "Fitur trailing 60 detik dari data masa lalu; volatilitas event-sampled."],
                 ["Data integrity monitor", "RULES DIIMPLEMENTASIKAN", "Sequence-gap, stale-feed, dan crossed-book checks; belum diuji live."],
               ].map(([name, status, detail]) => (
                 <div key={name} className="grid gap-1 py-3 sm:grid-cols-[190px_150px_1fr] sm:items-center">
@@ -188,14 +190,14 @@ export default function MicrostructureLab() {
             <table className="w-full min-w-[560px] text-left text-xs">
               <thead className="text-[10px] tracking-widest text-[#8A928A]"><tr><th className="py-3 pr-3">MODEL</th><th className="py-3 pr-3">FITUR</th><th className="py-3">STATUS</th></tr></thead>
               <tbody className="divide-y divide-[#283028] text-[#D8E5D4]">
-                <tr><td className="py-3 pr-3 font-bold">A</td><td className="py-3 pr-3">OFI only</td><td className="py-3 text-amber-300">Menunggu data</td></tr>
-                <tr><td className="py-3 pr-3 font-bold">B</td><td className="py-3 pr-3">Weighted mid-price only</td><td className="py-3 text-amber-300">Menunggu data</td></tr>
-                <tr><td className="py-3 pr-3 font-bold">C</td><td className="py-3 pr-3">OFI + weighted mid-price</td><td className="py-3 text-amber-300">Menunggu data</td></tr>
-                <tr><td className="py-3 pr-3 font-bold">D</td><td className="py-3 pr-3">C + momentum + volatility</td><td className="py-3 text-amber-300">Menunggu data</td></tr>
+                <tr><td className="py-3 pr-3 font-bold">A</td><td className="py-3 pr-3">OFI only</td><td className="py-3 text-emerald-300">CLI tersedia · data belum ada</td></tr>
+                <tr><td className="py-3 pr-3 font-bold">B</td><td className="py-3 pr-3">Weighted mid-price only</td><td className="py-3 text-emerald-300">CLI tersedia · data belum ada</td></tr>
+                <tr><td className="py-3 pr-3 font-bold">C</td><td className="py-3 pr-3">OFI + weighted mid-price</td><td className="py-3 text-emerald-300">CLI tersedia · data belum ada</td></tr>
+                <tr><td className="py-3 pr-3 font-bold">D</td><td className="py-3 pr-3">C + momentum + volatility</td><td className="py-3 text-emerald-300">CLI tersedia · data belum ada</td></tr>
               </tbody>
             </table>
           </div>
-          <p className={"mt-4 text-xs leading-5 " + muted}>Label 5 menit dan split kronologis kini memiliki CLI terpisah. Split default 60/20/20 berdasarkan waktu, mem-purge label yang melintasi batas, dan menerapkan embargo 5 menit. Tahap berikutnya adalah model fitting dan evaluasi setelah data riil tersedia, dengan biaya eksplisit serta metrik directional accuracy, precision per sisi, net expectancy, profit factor, Sharpe, maximum drawdown, turnover, fill ratio, slippage, dan sensitivitas biaya.</p>
+          <p className={"mt-4 text-xs leading-5 " + muted}>Model Duel kini memiliki CLI terpisah untuk membandingkan A (OFI), B (weighted-mid), C (gabungan), dan D (gabungan + momentum + volatilitas). Scaler dan koefisien hanya dipelajari dari Train. Biaya fee, slippage, spread, dan impact wajib diisi. Laporan Validasi dan Test akan dibuat setelah arsip nyata tersedia. Hasil proxy tetap bukan simulasi fill atau PnL akun.</p>
         </div>
       )}
 
