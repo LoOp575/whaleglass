@@ -103,7 +103,7 @@ npm run duel:microstructure -- \
   --min-trade-gap-ms 300000
 ```
 
-**The zero values above are placeholders for command syntax only, not recommended fee assumptions.** Replace every cost with measured exchange/account values or a documented conservative estimate before interpreting results. The CLI refuses to run if any cost field is omitted. Round-trip modeled cost is:
+**The zero values above are placeholders for command syntax only, not recommended fee assumptions.** Replace every cost with measured exchange/account values or a documented conservative estimate before interpreting results. The CLI refuses to run if any cost field is omitted. Define slippage excluding separately entered spread and impact, and define impact excluding any amount already included in slippage, otherwise costs will be double-counted. Round-trip modeled cost is:
 
 ```
 cost_bps = 2 * fee_per_side + 2 * slippage_per_side + spread_round_trip + impact_round_trip
