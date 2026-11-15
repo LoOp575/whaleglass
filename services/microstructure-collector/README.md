@@ -20,6 +20,7 @@ Run this worker with Node.js 22.4 or newer (the collector uses the native WebSoc
 MICRO_SYMBOLS=BTCUSDT,ETHUSDT
 MICRO_DB_URL=file:./microstructure-lab.db
 MICRO_HEALTH_PORT=8787
+MICRO_HEALTH_HOST=127.0.0.1
 ```
 
 For persistent shared status storage, set `MICRO_DB_URL` to a dedicated libSQL/Turso database URL and `MICRO_DB_AUTH_TOKEN` to its token. The collector accepts `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as fallbacks. Raw gzip files are written under `MICRO_DATA_DIR` and **must be placed on a persistent volume** in production. Do not use an ephemeral serverless filesystem for research archives.
@@ -47,5 +48,5 @@ Health/status: `GET /health` or `GET /status` on the configured health port.
 - Daily gzip archives grow continuously. Add retention, backup, free-disk monitoring, and archive upload/rotation policy before running long-term.
 - Gzip files contain concatenated gzip members with newline-delimited JSON records; use a multi-member gzip reader when replaying them.
 - The current service records order-book updates but does not yet compute OFI, Micro-Price, labels, or 5-minute entry outcomes.
-- The HTTP status endpoint is intended for a private network or authenticated proxy. Do not expose it publicly without access control.
+- The HTTP status endpoint binds to `127.0.0.1` by default. Only change `MICRO_HEALTH_HOST` to a private interface when needed; do not expose it publicly without authentication.
 - This code has not yet been run against live Binance streams or a configured database. Treat it as an implementation draft until tests and a paper-data soak test pass.
