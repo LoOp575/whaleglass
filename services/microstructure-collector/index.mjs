@@ -125,6 +125,7 @@ async function flushEvents() {
   if (flushRunning || pendingEvents.length === 0) return;
   flushRunning = true;
   const batch = pendingEvents.splice(0, 1000);
+  let persistedEvents = 0;
   try {
     const byDay = new Map();
     for (const event of batch) {
@@ -140,17 +141,13 @@ async function flushEvents() {
         receivedAt: e.receivedAt, event: JSON.parse(e.payload),
       })).join('\n') + '\n';
       const filePath = join(DATA_DIR, `depth-events-${day}.ndjson.gz`);
-      // Each group is appended once. If a later day fails, only uncommitted groups are re-queued.
-      try {
-        await appendFile(filePath, gzipSync(Buffer.from(lines)));
-      } catch (error) {
-        pendingEvents.unshift(...groups.slice(i).flatMap(([, remaining]) => remaining));
-        throw error;
-      }
+      // If a later day fails, already-appended groups are not replayed.
+      await appendFile(filePath, gzipSync(Buffer.from(lines)));
+      persistedEvents += events.length;
     }
   } catch (error) {
-    pendingEvents.unshift(...batch);
-    log('error', 'event_persist_failed', { error: String(error), pending: pendingEvents.length });
+    pendingEvents.unshift(...batch.slice(persistedEvents));
+    log('error', 'event_persist_failed', { error: String(error), persistedEvents, pending: pendingEvents.length });
   } finally {
     flushRunning = false;
   }
