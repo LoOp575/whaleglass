@@ -42,7 +42,6 @@ const output = createWriteStream(outputPath, { flags: 'w' });
 let cursor = 0;
 let labeled = 0;
 let unlabeled = 0;
-let lastTargetIndex = 0;
 
 for (let i = 0; i < rows.length; i += 1) {
   const row = rows[i];
@@ -62,7 +61,6 @@ for (let i = 0; i < rows.length; i += 1) {
       targetObservedAt = observedAt;
       targetLagMs = lag;
       labeled += 1;
-      lastTargetIndex = cursor;
     }
   }
   if (label === null) unlabeled += 1;
@@ -78,8 +76,9 @@ for (let i = 0; i < rows.length; i += 1) {
   if (!output.write(JSON.stringify(record) + String.fromCharCode(10))) await once(output, 'drain');
 }
 
+const finished = once(output, 'finish');
 output.end();
-await once(output, 'finish');
+await finished;
 console.log(JSON.stringify({
   input: inputPath,
   output: outputPath,
@@ -88,6 +87,5 @@ console.log(JSON.stringify({
   unlabeled,
   horizonMs,
   maxLagMs,
-  lastTargetIndex,
   labelDefinition: 'log(mid at first valid observation >= feature time + horizon) / feature mid',
 }));
