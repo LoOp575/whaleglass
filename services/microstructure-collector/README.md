@@ -72,6 +72,16 @@ forward_return = ln(mid_at_first_observation_at_or_after_target_time / mid_at_t)
 
 The first valid observation at or after the target is accepted only when its delay is at most `max-lag-ms`. Otherwise `forwardReturn` is `null`. The output retains the original feature columns and adds label metadata; future mid/return values are target fields only and must never be fed into model inputs. Rows must be sorted by `receivedAt`. The default 1,000 ms tolerance is a configurable data-quality gate, not a claim that every market has adequate quote density. The label is a future observed mid-price, not a tradable fill.
 
+## Chronological dataset split
+
+After labels are generated, split by elapsed time rather than random row shuffling:
+
+```bash
+npm run split:microstructure -- --input ./data/microstructure/labels-BTCUSDT-5m.ndjson --output ./data/microstructure/split-BTCUSDT-5m.ndjson --train-fraction 0.6 --validation-fraction 0.2 --embargo-ms 300000
+```
+
+The default is chronological 60/20/20. Training rows are purged when their forward target time reaches the validation boundary; validation rows are purged when their target reaches the test boundary. A 300,000 ms embargo after each boundary is applied by default. Rows with null or invalid labels are excluded from a split and counted. The output records each row's split or purge reason and prints counts. This is a dataset-preparation step only; it does not fit a model or report predictive performance.
+
 ## Data integrity rules
 
 - A book starts as `warming` and cannot be used for research features until a snapshot is bridged by a valid depth event.
