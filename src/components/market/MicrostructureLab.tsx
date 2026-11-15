@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-type LabTab = "overview" | "data" | "formulas" | "rules" | "experiments";
+type LabTab = "overview" | "data" | "formulas" | "rules" | "experiments" | "execution";
 
 const nav: { id: LabTab; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -10,6 +10,7 @@ const nav: { id: LabTab; label: string }[] = [
   { id: "formulas", label: "Formula Lab" },
   { id: "rules", label: "Entry Rules" },
   { id: "experiments", label: "Experiments" },
+  { id: "execution", label: "Execution Replay" },
 ];
 
 const panel = "rounded-xl border border-[#283028] bg-[#0E110E]";
@@ -180,6 +181,39 @@ export default function MicrostructureLab() {
           </div>
           <div className="mt-4 rounded-lg bg-[#080B08] p-4 font-mono text-sm leading-7 text-[#D8E5D4]">Edge LONG = R̂₅ₘ − C_LONG<br/>Edge SHORT = −R̂₅ₘ − C_SHORT<br/>Entry hanya jika Edge &gt; δ</div>
           <p className={"mt-3 text-xs leading-5 " + muted}>δ, stop distance, sizing, dan biaya harus ditentukan lewat validasi historis serta aturan risiko. Tidak ada eksekusi order pada modul ini.</p>
+        </div>
+      )}
+
+      {tab === "execution" && (
+        <div className={panel + " p-5"}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-bold text-white">Quote-side Execution Replay</h2>
+              <p className={"mt-2 max-w-3xl text-xs leading-5 " + muted}>
+                Lapisan evaluasi eksekusi terpisah. Menguji harga yang benar-benar tersedia di top-of-book setelah latency, bukan memakai mid sebagai harga fill.
+              </p>
+            </div>
+            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[10px] font-bold text-amber-300">CODE ADDED · NOT RUN</span>
+          </div>
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <div className="rounded-lg border border-[#303830] bg-[#090C09] p-4">
+              <div className="text-[10px] font-bold tracking-widest text-[#96E75B]">LONG</div>
+              <div className="mt-2 font-mono text-sm text-[#D8E5D4]">Entry = Ask(t + latency)</div>
+              <div className="mt-1 font-mono text-sm text-[#D8E5D4]">Exit = Bid(entry + 5m)</div>
+            </div>
+            <div className="rounded-lg border border-[#303830] bg-[#090C09] p-4">
+              <div className="text-[10px] font-bold tracking-widest text-[#96E75B]">SHORT</div>
+              <div className="mt-2 font-mono text-sm text-[#D8E5D4]">Entry = Bid(t + latency)</div>
+              <div className="mt-1 font-mono text-sm text-[#D8E5D4]">Exit = Ask(entry + 5m)</div>
+            </div>
+          </div>
+          <div className="mt-4 rounded-lg border border-[#303830] bg-[#090C09] p-4">
+            <div className="font-mono text-sm leading-7 text-[#D8E5D4]">Net bps = Directional log return − 2 × Fee − 2 × Slippage</div>
+            <p className={"mt-2 text-xs leading-5 " + muted}>Spread sudah tercermin dalam harga ask/bid saat masuk dan keluar. Jangan menguranginya lagi sebagai biaya terpisah. Impact, queue position, partial fill, dan market depth walking belum dimodelkan.</p>
+          </div>
+          <div className="mt-4 rounded-lg border border-amber-500/25 bg-amber-500/5 p-4 text-xs leading-5 text-amber-100">
+            Status: simulator menerima NDJSON yang berisi bestBid, bestAsk, dan kolom signal LONG/SHORT atau angka bertanda. Integrasi otomatis dengan prediksi Model Duel belum dibuat. Top-of-book touch bukan jaminan order terisi.
+          </div>
         </div>
       )}
 
