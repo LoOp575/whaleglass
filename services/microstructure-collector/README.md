@@ -127,6 +127,6 @@ The JSON report includes MAE, RMSE, directional accuracy, R-squared, trade count
 - Snapshot depth is capped at 1,000 levels per side by this first implementation. Levels outside the snapshot are not known until they change.
 - Daily gzip archives grow continuously. Add retention, backup, free-disk monitoring, and archive upload/rotation policy before running long-term.
 - Gzip files contain concatenated gzip members with newline-delimited JSON records; use a multi-member gzip reader when replaying them.
-- The collector records raw order-book updates. The offline replay computes event-level OFI and weighted-mid baseline features; forward labels, full predictive Micro-Price estimation, and 5-minute entry outcomes are not yet implemented.
+- The collector records raw order-book updates. Offline replay computes event-level OFI, weighted-mid baseline, and past-only 60-second momentum/realized-volatility features. Separate CLIs create forward labels, chronological splits, and four-model cost-aware research reports. Full predictive Micro-Price estimation, executable fill simulation, and live trading remain out of scope.
 - The HTTP status endpoint binds to `127.0.0.1` by default. Only change `MICRO_HEALTH_HOST` to a private interface when needed; do not expose it publicly without authentication.
 - This code has not yet been run against live Binance streams or a configured database. Treat it as an implementation draft until tests and a paper-data soak test pass.
