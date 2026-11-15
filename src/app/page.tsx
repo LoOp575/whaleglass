@@ -260,6 +260,14 @@ function HomeToolExplorer({
       description: "Receipt 24 jam, survival episode, dan scoreboard detektor WhaleGlass.",
       run: () => onOpenTab("track"),
     },
+    {
+      href: "/microstructure-lab",
+      glyph: "∿",
+      kicker: "RISET ORDER FLOW · 5 MENIT",
+      title: "Microstructure Lab",
+      description: "Laboratorium terpisah untuk OFI, Micro-Price, prediksi arah, dan pengujian entry lima menit.",
+      run: () => onOpenTab("micro"),
+    },
   ];
 
   return (
