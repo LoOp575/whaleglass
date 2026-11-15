@@ -8,10 +8,17 @@ function arg(name, fallback = null) {
 }
 const inputPath = arg('input');
 const outputPath = arg('output', './data/microstructure/model-duel-report.json');
-const feeBpsPerSide = Number(arg('fee-bps-per-side'));
-const slippageBpsPerSide = Number(arg('slippage-bps-per-side'));
-const spreadBpsRoundTrip = Number(arg('spread-bps-round-trip'));
-const impactBpsRoundTrip = Number(arg('impact-bps-round-trip'));
+const rawFee = arg('fee-bps-per-side');
+const rawSlippage = arg('slippage-bps-per-side');
+const rawSpread = arg('spread-bps-round-trip');
+const rawImpact = arg('impact-bps-round-trip');
+if ([rawFee, rawSlippage, rawSpread, rawImpact].some((v) => v === null)) {
+  throw new Error('All cost assumptions are required: --fee-bps-per-side, --slippage-bps-per-side, --spread-bps-round-trip, --impact-bps-round-trip. Use 0 only when explicitly justified.');
+}
+const feeBpsPerSide = Number(rawFee);
+const slippageBpsPerSide = Number(rawSlippage);
+const spreadBpsRoundTrip = Number(rawSpread);
+const impactBpsRoundTrip = Number(rawImpact);
 const minEdgeBps = Number(arg('min-edge-bps', '0'));
 const ridge = Number(arg('ridge', '1e-8'));
 const minTradeGapMs = Number(arg('min-trade-gap-ms', '300000'));
