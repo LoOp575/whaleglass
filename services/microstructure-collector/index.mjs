@@ -12,6 +12,7 @@ const WS_URL = 'wss://fstream.binance.com/stream?streams=' +
 const REST_BASE = process.env.BINANCE_FUTURES_REST_URL || 'https://fapi.binance.com';
 const SNAPSHOT_LIMIT = Math.min(1000, Math.max(100, Number(process.env.MICRO_SNAPSHOT_LIMIT || 1000)));
 const HEALTH_PORT = Number(process.env.MICRO_HEALTH_PORT || 8787);
+const HEALTH_HOST = process.env.MICRO_HEALTH_HOST || '127.0.0.1';
 const FLUSH_INTERVAL_MS = 500;
 const MAX_PENDING_EVENTS = 25000;
 const SNAPSHOT_INTERVAL_MS = 60000;
@@ -280,7 +281,7 @@ function startHealthServer() {
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(payload));
   });
-  server.listen(HEALTH_PORT, '0.0.0.0', () => log('info', 'health_server_listening', { port: HEALTH_PORT }));
+  server.listen(HEALTH_PORT, HEALTH_HOST, () => log('info', 'health_server_listening', { host: HEALTH_HOST, port: HEALTH_PORT }));
   return server;
 }
 
