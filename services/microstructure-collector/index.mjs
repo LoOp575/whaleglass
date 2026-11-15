@@ -156,7 +156,7 @@ async function syncBook(symbol) {
   // (U <= snapshot ID <= u); subsequent events are chained by pu.
   let start = buffer.findIndex((event) => {
     const U = Number(event.U), u = Number(event.u), pu = Number(event.pu);
-    return u >= book.lastUpdateId && U <= book.lastUpdateId;
+    return u > book.lastUpdateId && U <= book.lastUpdateId;
   });
 
   if (start < 0) {
