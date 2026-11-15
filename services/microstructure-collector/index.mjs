@@ -1,6 +1,8 @@
 import { createClient } from '@libsql/client';
 import WebSocket from 'ws';
-import { readFile } from 'node:fs/promises';
+import { readFile, appendFile, mkdir } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
+import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { createBookState, loadSnapshot, applyFuturesDepthEvent, bookSummary } from './book.mjs';
 
@@ -13,7 +15,8 @@ const SNAPSHOT_LIMIT = Math.min(1000, Math.max(100, Number(process.env.MICRO_SNA
 const HEALTH_PORT = Number(process.env.MICRO_HEALTH_PORT || 8787);
 const FLUSH_INTERVAL_MS = 500;
 const MAX_PENDING_EVENTS = 25000;
-const SNAPSHOT_INTERVAL_MS = 5000;
+const SNAPSHOT_INTERVAL_MS = 60000;
+const DATA_DIR = process.env.MICRO_DATA_DIR || './data/microstructure';
 const STALE_AFTER_MS = 3000;
 
 const dbUrl = process.env.MICRO_DB_URL || process.env.TURSO_DATABASE_URL || 'file:./db/microstructure-lab.db';
@@ -34,6 +37,7 @@ const now = () => Date.now();
 const log = (level, message, extra = {}) => console.log(JSON.stringify({ ts: new Date().toISOString(), level, message, ...extra }));
 
 async function initDatabase() {
+  await mkdir(DATA_DIR, { recursive: true });
   const sql = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
   for (const statement of sql.split(';').map((s) => s.trim()).filter(Boolean)) {
     await db.execute(statement);
@@ -120,13 +124,15 @@ async function flushEvents() {
   flushRunning = true;
   const batch = pendingEvents.splice(0, 1000);
   try {
-    const statements = batch.map((e) => ({
-      sql: `INSERT INTO micro_depth_events
-        (symbol,first_update_id,final_update_id,previous_final_update_id,event_time_ms,transaction_time_ms,received_at_ms,payload_json)
-        VALUES (?,?,?,?,?,?,?,?)`,
-      args: [e.symbol,e.U,e.u,e.pu,e.E,e.T,e.receivedAt,e.payload],
-    }));
-    await db.batch(statements, 'write');
+    const lines = batch.map((e) => JSON.stringify({
+      symbol: e.symbol, U: e.U, u: e.u, pu: e.pu, E: e.E, T: e.T,
+      receivedAt: e.receivedAt, event: JSON.parse(e.payload),
+    })).join('\\n') + '\\n';
+    const day = new Date().toISOString().slice(0, 10);
+    const filePath = join(DATA_DIR, `depth-events-${day}.ndjson.gz`);
+    // Appending gzip members keeps writes bounded; standard gunzip readers
+    // decode the concatenated members as one logical NDJSON stream.
+    await appendFile(filePath, gzipSync(Buffer.from(lines)));
   } catch (error) {
     pendingEvents.unshift(...batch);
     log('error', 'event_persist_failed', { error: String(error), pending: pendingEvents.length });
