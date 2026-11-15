@@ -152,11 +152,10 @@ async function syncBook(symbol) {
   loadSnapshot(book, snapshot, now());
 
   // Futures streams expose pu. The first usable update must bridge the snapshot
-  // (U <= snapshot ID <= u) or explicitly follow it (pu === snapshot ID).
+  // (U <= snapshot ID <= u); subsequent events are chained by pu.
   let start = buffer.findIndex((event) => {
     const U = Number(event.U), u = Number(event.u), pu = Number(event.pu);
-    return u >= book.lastUpdateId &&
-      ((U <= book.lastUpdateId && u >= book.lastUpdateId) || pu === book.lastUpdateId);
+    return u >= book.lastUpdateId && U <= book.lastUpdateId;
   });
 
   if (start < 0) {
