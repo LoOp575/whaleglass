@@ -64,3 +64,14 @@ test('rejects a crossed or locked book', () => {
   assert.equal(result.invalid, true);
   assert.equal(result.reason, 'CROSSED_OR_LOCKED_BOOK');
 });
+
+test('rejects a first event that starts after the snapshot boundary', () => {
+  const book = createBookState('BTCUSDT');
+  loadSnapshot(book, snapshot(), 1000);
+  const result = applyFuturesDepthEvent(book, {
+    U: 101, u: 102, pu: 100, E: 1100, T: 1090,
+    b: [], a: [],
+  }, 1110);
+  assert.equal(result.invalid, true);
+  assert.equal(result.reason, 'SNAPSHOT_EVENT_GAP');
+});
