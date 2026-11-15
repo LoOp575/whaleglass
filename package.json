@@ -17,9 +17,10 @@
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset",
     "collector:microstructure": "node services/microstructure-collector/index.mjs",
-    "test:microstructure": "node --test services/microstructure-collector/book.test.mjs services/microstructure-collector/ofi.test.mjs services/microstructure-collector/label-builder.test.mjs",
+    "test:microstructure": "node --test services/microstructure-collector/book.test.mjs services/microstructure-collector/ofi.test.mjs services/microstructure-collector/label-builder.test.mjs services/microstructure-collector/chronological-split.test.mjs",
     "replay:microstructure": "node services/microstructure-collector/replay.mjs",
-    "label:microstructure": "node services/microstructure-collector/label-builder.mjs"
+    "label:microstructure": "node services/microstructure-collector/label-builder.mjs",
+    "split:microstructure": "node services/microstructure-collector/chronological-split.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
