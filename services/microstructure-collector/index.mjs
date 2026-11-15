@@ -1,5 +1,4 @@
 import { createClient } from '@libsql/client';
-import WebSocket from 'ws';
 import { readFile, appendFile, mkdir } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
@@ -222,24 +221,25 @@ function handleDepthEvent(event) {
 
 function connect() {
   if (shuttingDown) return;
-  ws = new WebSocket(WS_URL, { perMessageDeflate: false });
-  ws.on('open', async () => {
+  if (!globalThis.WebSocket) throw new Error('Node.js 22.4+ with native WebSocket is required');
+  ws = new globalThis.WebSocket(WS_URL);
+  ws.addEventListener('open', () => {
     reconnectAttempt = 0;
     log('info', 'websocket_connected', { symbols: SYMBOLS, streams: WS_URL });
     for (const symbol of SYMBOLS) requestSync(symbol);
   });
-  ws.on('message', (raw) => {
+  ws.addEventListener('message', (messageEvent) => {
     try {
-      const message = JSON.parse(raw.toString());
+      const message = JSON.parse(String(messageEvent.data));
       const event = message.data || message;
       if (event.e === 'depthUpdate') handleDepthEvent(event);
     } catch (error) {
       log('error', 'websocket_message_error', { error: String(error) });
     }
   });
-  ws.on('error', (error) => log('error', 'websocket_error', { error: String(error) }));
-  ws.on('close', (code, reason) => {
-    log('warn', 'websocket_closed', { code, reason: reason.toString() });
+  ws.addEventListener('error', (error) => log('error', 'websocket_error', { error: String(error.message || error) }));
+  ws.addEventListener('close', (closeEvent) => {
+    log('warn', 'websocket_closed', { code: closeEvent.code, reason: closeEvent.reason });
     for (const book of books.values()) {
       book.state = 'invalid';
       book.reason = 'WEBSOCKET_DISCONNECTED';
@@ -274,7 +274,7 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   log('info', 'shutdown', { signal });
-  if (ws && ws.readyState === WebSocket.OPEN) ws.close();
+  if (ws && ws.readyState === globalThis.WebSocket.OPEN) ws.close();
   const deadline = Date.now() + 5000;
   while (pendingEvents.length && Date.now() < deadline) {
     await flushEvents();
