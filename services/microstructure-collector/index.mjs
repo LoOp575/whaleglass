@@ -18,7 +18,7 @@ const SNAPSHOT_INTERVAL_MS = 60000;
 const DATA_DIR = process.env.MICRO_DATA_DIR || './data/microstructure';
 const STALE_AFTER_MS = 3000;
 
-const dbUrl = process.env.MICRO_DB_URL || process.env.TURSO_DATABASE_URL || 'file:./db/microstructure-lab.db';
+const dbUrl = process.env.MICRO_DB_URL || process.env.TURSO_DATABASE_URL || 'file:./microstructure-lab.db';
 const dbToken = process.env.MICRO_DB_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN;
 const db = createClient({ url: dbUrl, ...(dbToken ? { authToken: dbToken } : {}) });
 
@@ -58,6 +58,7 @@ function queueEvent(symbol, event, receivedAt) {
     book.state = 'invalid';
     book.reason = 'STORAGE_BACKPRESSURE';
     book.gapCount += 1;
+    void persistStatus(book).catch((error) => log('error', 'status_persist_failed', { error: String(error) }));
     throw new Error('Storage queue limit reached; refusing to silently drop depth events');
   }
   pendingEvents.push({
@@ -76,6 +77,7 @@ function setInvalid(book, reason) {
   book.state = 'invalid';
   book.reason = reason;
   book.gapCount += 1;
+  void persistStatus(book).catch((error) => log('error', 'status_persist_failed', { error: String(error) }));
 }
 
 async function persistStatus(book) {
@@ -145,6 +147,7 @@ async function syncBook(symbol) {
   const buffer = buffers.get(symbol);
   book.state = 'warming';
   book.reason = 'FETCHING_SNAPSHOT';
+  await persistStatus(book);
   const snapshot = await fetchSnapshot(symbol);
   loadSnapshot(book, snapshot, now());
 
@@ -160,9 +163,11 @@ async function syncBook(symbol) {
     const newest = buffer.at(-1);
     if (!newest || Number(newest.U) <= book.lastUpdateId) {
       book.reason = 'WAITING_FOR_BRIDGING_EVENT';
+      await persistStatus(book);
       return false;
     }
     book.reason = 'SNAPSHOT_TOO_OLD_RETRY';
+    await persistStatus(book);
     return false;
   }
 
@@ -187,7 +192,13 @@ function requestSync(symbol) {
   if (syncInFlight.has(symbol) || shuttingDown) return;
   syncInFlight.add(symbol);
   void syncBook(symbol)
-    .catch((error) => log('error', 'resync_failed', { symbol, error: String(error) }))
+    .catch((error) => {
+      const book = books.get(symbol);
+      book.state = 'invalid';
+      book.reason = 'SNAPSHOT_FETCH_FAILED';
+      void persistStatus(book).catch((persistError) => log('error', 'status_persist_failed', { error: String(persistError) }));
+      log('error', 'resync_failed', { symbol, error: String(error) });
+    })
     .finally(() => syncInFlight.delete(symbol));
 }
 
@@ -243,6 +254,8 @@ function connect() {
     for (const book of books.values()) {
       book.state = 'invalid';
       book.reason = 'WEBSOCKET_DISCONNECTED';
+      buffers.get(book.symbol).length = 0;
+      void persistStatus(book).catch((error) => log('error', 'status_persist_failed', { error: String(error) }));
     }
     if (!shuttingDown) {
       const delay = Math.min(30000, 1000 * (2 ** Math.min(reconnectAttempt++, 5)));
