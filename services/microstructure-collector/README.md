@@ -13,11 +13,11 @@ Standalone, research-only collector for Binance USDⓈ-M Futures diff-depth even
 
 ## Run
 
-Install the root project dependencies, then set:
+Run this worker with Node.js 22.4 or newer (the collector uses the native WebSocket client). Install the root project dependencies, then set:
 
 ```bash
 MICRO_SYMBOLS=BTCUSDT,ETHUSDT
-MICRO_DB_URL=file:./db/microstructure-lab.db
+MICRO_DB_URL=file:./microstructure-lab.db
 MICRO_HEALTH_PORT=8787
 ```
 
@@ -38,7 +38,7 @@ Health/status: `GET /health` or `GET /status` on the configured health port.
 - A sequence gap, malformed update, crossed/locked book, stale stream, or storage backpressure invalidates the book.
 - Quantity is an absolute level quantity; zero removes a price level.
 - Price and quantity are retained as decimal strings in the book map and persisted payload. Numeric conversion is used only for comparisons and display checks, not to rewrite stored values.
-- Raw events are queued and batch-written. If the queue reaches its hard limit, the service invalidates the book instead of silently dropping data.
+- Raw events are queued and appended in bounded gzip-compressed NDJSON chunks. If the queue reaches its hard limit, the service invalidates the book instead of silently dropping data.
 
 ## Known limits before research use
 
