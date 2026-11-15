@@ -1,6 +1,7 @@
 import { createClient } from '@libsql/client';
 import WebSocket from 'ws';
 import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { createBookState, loadSnapshot, applyFuturesDepthEvent, bookSummary } from './book.mjs';
 
 const SYMBOLS = (process.env.MICRO_SYMBOLS || 'BTCUSDT,ETHUSDT')
@@ -27,6 +28,7 @@ let ws;
 let shuttingDown = false;
 let reconnectAttempt = 0;
 let flushRunning = false;
+const syncInFlight = new Set();
 
 const now = () => Date.now();
 const log = (level, message, extra = {}) => console.log(JSON.stringify({ ts: new Date().toISOString(), level, message, ...extra }));
@@ -176,6 +178,14 @@ async function syncBook(symbol) {
   return true;
 }
 
+function requestSync(symbol) {
+  if (syncInFlight.has(symbol) || shuttingDown) return;
+  syncInFlight.add(symbol);
+  void syncBook(symbol)
+    .catch((error) => log('error', 'resync_failed', { symbol, error: String(error) }))
+    .finally(() => syncInFlight.delete(symbol));
+}
+
 function handleDepthEvent(event) {
   const symbol = String(event.s || '').toUpperCase();
   const book = books.get(symbol);
@@ -199,7 +209,7 @@ function handleDepthEvent(event) {
     event.__receivedAt = receivedAt;
     buffer.push(event);
     log('warn', 'book_invalidated', { symbol, reason: result.reason, updateId: book.lastUpdateId });
-    void syncBook(symbol).catch((error) => log('error', 'resync_failed', { symbol, error: String(error) }));
+    requestSync(symbol);
   }
 }
 
@@ -241,7 +251,6 @@ function connect() {
 }
 
 function startHealthServer() {
-  const { createServer } = awaitImportHttp();
   const server = createServer((req, res) => {
     if (req.url !== '/health' && req.url !== '/status') {
       res.writeHead(404).end('not found');
@@ -258,11 +267,6 @@ function startHealthServer() {
   });
   server.listen(HEALTH_PORT, '0.0.0.0', () => log('info', 'health_server_listening', { port: HEALTH_PORT }));
   return server;
-}
-
-function awaitImportHttp() {
-  // Kept synchronous to avoid a second server dependency.
-  return { createServer: (await import('node:http')).createServer };
 }
 
 async function shutdown(signal) {
