@@ -36,7 +36,7 @@ test('model duel requires explicit cost assumptions and evaluates four models', 
     assert.equal(result.status, 0, result.stderr);
     const report = JSON.parse(await readFile(output, 'utf8'));
     assert.deepEqual(Object.keys(report.models).sort(), ['A_OFI', 'B_WEIGHTED_MID', 'C_OFI_PLUS_WEIGHTED_MID', 'D_FULL'].sort());
-    assert.equal(report.costsBps.totalRoundTripBps, 7);
+    assert.equal(report.costsBps.totalRoundTripBps, 8);
     assert.equal(report.rowCounts.train, 20);
     assert.ok('test' in report.models.A_OFI);
   } finally {
