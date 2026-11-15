@@ -1,21 +1,3 @@
-CREATE TABLE IF NOT EXISTS micro_depth_events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  symbol TEXT NOT NULL,
-  first_update_id INTEGER NOT NULL,
-  final_update_id INTEGER NOT NULL,
-  previous_final_update_id INTEGER NOT NULL,
-  event_time_ms INTEGER,
-  transaction_time_ms INTEGER,
-  received_at_ms INTEGER NOT NULL,
-  payload_json TEXT NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_micro_depth_events_symbol_update
-  ON micro_depth_events(symbol, final_update_id);
-
-CREATE INDEX IF NOT EXISTS idx_micro_depth_events_received
-  ON micro_depth_events(received_at_ms);
-
 CREATE TABLE IF NOT EXISTS micro_book_snapshots (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   symbol TEXT NOT NULL,
