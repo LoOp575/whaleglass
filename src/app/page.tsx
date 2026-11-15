@@ -31,6 +31,7 @@ type Tab =
   | "calculator"
   | "track"
   | "how"
+  | "micro"
   | "token"
   | "signal";
 type NavTab = Exclude<Tab, "token" | "signal">;
@@ -53,6 +54,7 @@ const NAV_TABS: NavTab[] = [
   "calculator",
   "track",
   "how",
+  "micro",
 ];
 const TAB_PATH: Record<NavTab, string> = {
   board: "/",
@@ -71,6 +73,7 @@ const TAB_PATH: Record<NavTab, string> = {
   calculator: "/calculator",
   track: "/track-record",
   how: "/cara-kerja",
+  micro: "/microstructure-lab",
 };
 const PATH_TAB = new Map(Object.entries(TAB_PATH).map(([tab, path]) => [path, tab as NavTab]));
 const BACK_LABEL: Record<ReturnTab, string> = {
@@ -90,6 +93,7 @@ const BACK_LABEL: Record<ReturnTab, string> = {
   calculator: "Kalkulator",
   track: "Track Record",
   how: "Cara Kerja",
+  micro: "Microstructure Lab",
   signal: "Detail Sinyal",
 };
 
@@ -111,6 +115,7 @@ const CryptoCalculator = dynamic(() => import("@/components/market/CryptoCalcula
 const PumpRateV2 = dynamic(() => import("@/components/market/PumpRateV2"), { loading: toolLoading("Pump Rate v2") });
 const PumpLog = dynamic(() => import("@/components/market/PumpLog"), { loading: toolLoading("Pump Log") });
 const SignalDetail = dynamic(() => import("@/components/market/SignalDetail"), { loading: toolLoading("Detail Sinyal") });
+const MicrostructureLab = dynamic(() => import("@/components/market/MicrostructureLab"), { loading: toolLoading("Microstructure Lab") });
 
 const TokenView = dynamic(() => import("@/components/market/TokenView"), {
   loading: () => (
@@ -254,6 +259,14 @@ function HomeToolExplorer({
       title: "Track Record",
       description: "Receipt 24 jam, survival episode, dan scoreboard detektor WhaleGlass.",
       run: () => onOpenTab("track"),
+    },
+    {
+      href: "/microstructure-lab",
+      glyph: "∿",
+      kicker: "RISET ORDER FLOW · 5 MENIT",
+      title: "Microstructure Lab",
+      description: "Laboratorium terpisah untuk OFI, Micro-Price, prediksi arah, dan pengujian entry lima menit.",
+      run: () => onOpenTab("micro"),
     },
   ];
 
@@ -424,6 +437,7 @@ export default function Home({
     { id: "calculator", label: "Kalkulator" },
     { id: "track", label: "Track Record" },
     { id: "how", label: "Cara Kerja" },
+    { id: "micro", label: "Microstructure Lab" },
   ];
 
   return (
@@ -533,6 +547,7 @@ export default function Home({
         {tab === "calculator" && <CryptoCalculator onOpen={openToken} />}
         {tab === "track" && <TrackRecord onOpen={openToken} />}
         {tab === "how" && <HowItWorks />}
+        {tab === "micro" && <MicrostructureLab />}
         {tab === "signal" && (
           <SignalDetail
             key={signalId ?? signalSymbol}
