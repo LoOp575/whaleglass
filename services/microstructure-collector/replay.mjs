@@ -50,6 +50,7 @@ book.reason = null;
 const window = createOfiWindow(windowMs);
 const startDay = new Date(Number(snapshotRow.received_at_ms)).toISOString().slice(0, 10);
 const endDay = new Date(to).toISOString().slice(0, 10);
+await mkdir(dataDir, { recursive: true });
 const dayFiles = (await readdir(dataDir))
   .filter((name) => /^depth-events-[0-9]{4}-[0-9]{2}-[0-9]{2}\.ndjson\.gz$/.test(name))
   .filter((name) => {
