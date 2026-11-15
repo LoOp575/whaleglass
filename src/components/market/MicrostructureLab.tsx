@@ -63,7 +63,7 @@ export default function MicrostructureLab() {
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Metric label="DATA FEED" value="NOT CONNECTED" note="Belum ada depth stream kontinu" />
             <Metric label="ORDER BOOK" value="SNAPSHOT ONLY" note="REST depth tersedia, bukan event stream" />
-            <Metric label="OFI ENGINE" value="NOT RUNNING" note="Menunggu rekonstruksi book berurutan" />
+            <Metric label="OFI REPLAY" value="CODE ADDED" note="Offline replay tersedia, belum dijalankan" />
             <Metric label="PREDICTION" value="NO SIGNAL" note="Belum ada prediksi atau backtest" />
           </div>
           <div className={panel + " p-5"}>
@@ -117,9 +117,9 @@ export default function MicrostructureLab() {
               {[
                 ["REST depth snapshot", "TERSEDIA", "getDepth() mengambil bid/ask snapshot dan cache 10 detik."],
                 ["aggTrade stream", "TERSEDIA TERBATAS", "Feed saat ini merekam cetakan besar pada daftar SEED, bukan seluruh tape."],
-                ["Diff depth stream", "BELUM DITEMUKAN", "Belum ada consumer @depth yang membangun book kontinu."],
-                ["Historical L2 archive", "BELUM DITEMUKAN", "Belum ada arsip event-level untuk replay OFI."],
-                ["Data integrity monitor", "BELUM ADA", "Perlu sequence-gap, stale-feed, duplicate, dan crossed-book checks."],
+                ["Diff depth collector", "IMPLEMENTASI DI BRANCH", "Worker @depth@100ms dan rekonstruksi book dibuat, belum live."],
+                ["Historical L2 archive", "FORMAT ARSIP DIBUAT", "Gzip NDJSON dan replay CLI tersedia; arsip nyata belum terkumpul."],
+                ["Data integrity monitor", "RULES DIIMPLEMENTASIKAN", "Sequence-gap, stale-feed, dan crossed-book checks; belum diuji live."],
               ].map(([name, status, detail]) => (
                 <div key={name} className="grid gap-1 py-3 sm:grid-cols-[190px_150px_1fr] sm:items-center">
                   <div className="text-sm font-semibold text-[#E7ECE7]">{name}</div>
@@ -140,14 +140,14 @@ export default function MicrostructureLab() {
           <div className={panel + " p-5"}>
             <div className="text-[10px] font-bold tracking-widest text-[#96E75B]">MODEL A · OFI</div>
             <h2 className="mt-2 font-bold text-white">Order Flow Imbalance</h2>
-            <div className="mt-4 rounded-lg bg-[#080B08] p-4 font-mono text-sm leading-7 text-[#D8E5D4]">OFI(t) = eᵇ(t) + eᵃ(t)<br/>NOFI(W) = Σ OFI(t) / (avg depth + ε)</div>
-            <p className={"mt-3 text-xs leading-5 " + muted}>Mengukur perubahan bersih kuantitas pada best bid dan best ask. Implementasi valid membutuhkan event depth berurutan, bukan snapshot jarang.</p>
+            <div className="mt-4 rounded-lg bg-[#080B08] p-4 font-mono text-sm leading-7 text-[#D8E5D4]">OFI(t) = eᵇ(t) + eᵃ(t)<br/>NOFI(W) = Σ OFI / mean top depth</div>
+            <p className={"mt-3 text-xs leading-5 " + muted}>Mengukur perubahan antrean best bid/ask per event. Replay offline sudah ditulis; hasil fitur belum diverifikasi dari stream nyata.</p>
           </div>
           <div className={panel + " p-5"}>
             <div className="text-[10px] font-bold tracking-widest text-[#96E75B]">MODEL B · MICRO-PRICE BASELINE</div>
             <h2 className="mt-2 font-bold text-white">Weighted Mid-Price</h2>
             <div className="mt-4 rounded-lg bg-[#080B08] p-4 font-mono text-sm leading-7 text-[#D8E5D4]">M = (Bid + Ask) / 2<br/>I = (Qb - Qa) / (Qb + Qa)<br/>WMP = M + (Ask - Bid) × I / 2</div>
-            <p className={"mt-3 text-xs leading-5 " + muted}>Dipakai sebagai pembanding sederhana. Ini bukan implementasi penuh model Micro-Price Stoikov.</p>
+            <p className={"mt-3 text-xs leading-5 " + muted}>Weighted-mid baseline sudah ditulis dalam replay. Ini bukan implementasi penuh model Micro-Price Stoikov dan belum diuji pada data nyata.</p>
           </div>
           <div className={panel + " p-5 lg:col-span-2"}>
             <h2 className="font-bold text-white">Target model directional</h2>
