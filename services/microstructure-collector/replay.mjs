@@ -62,6 +62,7 @@ const dayFiles = (await readdir(dataDir))
 await mkdir(dataDir, { recursive: true });
 const output = createWriteStream(outPath, { flags: 'w' });
 let seen = 0, emitted = 0, ignored = 0;
+const history = [];
 let previousReceivedAt = Number(snapshotRow.received_at_ms);
 
 for (const filename of dayFiles) {
@@ -94,6 +95,19 @@ for (const filename of dayFiles) {
     const after = topOfBookFeatures(book);
     const rolling = pushOfiWindow(window, receivedAt, flow.ofi, after.topDepth);
 
+    // Past-only 60-second features. Realized volatility is event-sampled
+    // and therefore must be interpreted with event-rate context.
+    const previousMid = history.length ? history[history.length - 1].mid : after.mid;
+    const eventReturn = Math.log(after.mid / previousMid);
+    history.push({ receivedAt, mid: after.mid, eventReturn });
+    const cutoff60s = receivedAt - 60000;
+    while (history.length > 1 && history[1].receivedAt <= cutoff60s) history.shift();
+    const anchor = history[0];
+    const momentum60s = anchor && anchor.receivedAt < receivedAt
+      ? Math.log(after.mid / anchor.mid)
+      : 0;
+    const volatility60s = Math.sqrt(history.reduce((sum, item) => sum + item.eventReturn * item.eventReturn, 0));
+
     if (receivedAt >= from) {
       const row = {
         symbol,
@@ -102,6 +116,8 @@ for (const filename of dayFiles) {
         receivedAt,
         updateId: Number(event.u),
         ...after,
+        momentum60s,
+        volatility60s,
         bidFlow: flow.bidFlow,
         askFlow: flow.askFlow,
         ofi: flow.ofi,
