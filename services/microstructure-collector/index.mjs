@@ -127,7 +127,7 @@ async function flushEvents() {
     const lines = batch.map((e) => JSON.stringify({
       symbol: e.symbol, U: e.U, u: e.u, pu: e.pu, E: e.E, T: e.T,
       receivedAt: e.receivedAt, event: JSON.parse(e.payload),
-    })).join('\\n') + '\\n';
+    })).join('\n') + '\n';
     const day = new Date().toISOString().slice(0, 10);
     const filePath = join(DATA_DIR, `depth-events-${day}.ndjson.gz`);
     // Appending gzip members keeps writes bounded; standard gunzip readers
