@@ -19,8 +19,8 @@ const SNAPSHOT_INTERVAL_MS = 60000;
 const DATA_DIR = process.env.MICRO_DATA_DIR || './data/microstructure';
 const STALE_AFTER_MS = 3000;
 
-const dbUrl = process.env.MICRO_DB_URL || process.env.TURSO_DATABASE_URL || 'file:./microstructure-lab.db';
-const dbToken = process.env.MICRO_DB_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN;
+const dbUrl = process.env.MICRO_DB_URL || 'file:./microstructure-lab.db';
+const dbToken = process.env.MICRO_DB_AUTH_TOKEN;
 const db = createClient({ url: dbUrl, ...(dbToken ? { authToken: dbToken } : {}) });
 
 const books = new Map(SYMBOLS.map((symbol) => [symbol, createBookState(symbol)]));
