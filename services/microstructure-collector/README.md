@@ -63,7 +63,7 @@ After replay creates a feature NDJSON file, generate labels separately:
 npm run label:microstructure -- --input ./data/microstructure/features-BTCUSDT.ndjson --output ./data/microstructure/labels-BTCUSDT-5m.ndjson --horizon-ms 300000 --max-lag-ms 1000
 ```
 
-For each feature row at receive time `t), the target is:
+For each feature row at receive time `t`, the target is:
 
 ```
 target_time = t + 300000
