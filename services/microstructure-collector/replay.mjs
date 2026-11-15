@@ -106,7 +106,7 @@ for (const filename of dayFiles) {
     const momentum60s = anchor && anchor.receivedAt < receivedAt
       ? Math.log(after.mid / anchor.mid)
       : 0;
-    const volatility60s = Math.sqrt(history.reduce((sum, item) => sum + item.eventReturn * item.eventReturn, 0));
+    const volatility60s = Math.sqrt(history.slice(1).reduce((sum, item) => sum + item.eventReturn * item.eventReturn, 0));
 
     if (receivedAt >= from) {
       const row = {
