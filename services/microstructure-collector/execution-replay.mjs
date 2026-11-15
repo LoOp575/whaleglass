@@ -1,6 +1,8 @@
 import { createReadStream, createWriteStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export function buildExecutionTrades(rows, options = {}) {
   const {
@@ -110,7 +112,7 @@ function arg(name, fallback = null) {
   return index >= 0 ? process.argv[index + 1] : fallback;
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const inputPath = arg('input');
   const outputPath = arg('output', './data/microstructure/execution-replay.json');
   if (!inputPath) throw new Error('Usage: node execution-replay.mjs --input scored-quotes.ndjson --fee-bps-per-side N [--signal-field signal]');
