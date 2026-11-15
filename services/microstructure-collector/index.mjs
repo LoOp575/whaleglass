@@ -115,7 +115,7 @@ async function persistSnapshot(book, force = false) {
     sql: `INSERT INTO micro_book_snapshots
       (symbol,last_update_id,event_time_ms,received_at_ms,bids_json,asks_json,valid,reason)
       VALUES (?,?,?,?,?,?,?,?)`,
-    args: [book.symbol,book.lastUpdateId,book.lastEventTime,now(),
+    args: [book.symbol,book.lastUpdateId,book.lastEventTime,book.lastReceivedAt ?? now(),
       JSON.stringify(bids),JSON.stringify(asks),valid ? 1 : 0,book.reason],
   });
   lastPersistedSnapshot.set(book.symbol, now());
@@ -126,15 +126,23 @@ async function flushEvents() {
   flushRunning = true;
   const batch = pendingEvents.splice(0, 1000);
   try {
-    const lines = batch.map((e) => JSON.stringify({
-      symbol: e.symbol, U: e.U, u: e.u, pu: e.pu, E: e.E, T: e.T,
-      receivedAt: e.receivedAt, event: JSON.parse(e.payload),
-    })).join('\n') + '\n';
-    const day = new Date().toISOString().slice(0, 10);
-    const filePath = join(DATA_DIR, `depth-events-${day}.ndjson.gz`);
-    // Appending gzip members keeps writes bounded; standard gunzip readers
-    // decode the concatenated members as one logical NDJSON stream.
-    await appendFile(filePath, gzipSync(Buffer.from(lines)));
+    const byDay = new Map();
+    for (const event of batch) {
+      const day = new Date(event.receivedAt).toISOString().slice(0, 10);
+      if (!byDay.has(day)) byDay.set(day, []);
+      byDay.get(day).push(event);
+    }
+    // Assign each event by its own receive timestamp, not the flush wall clock.
+    // This keeps midnight-crossing batches in the correct UTC archive.
+    for (const [day, events] of byDay) {
+      const lines = events.map((e) => JSON.stringify({
+        symbol: e.symbol, U: e.U, u: e.u, pu: e.pu, E: e.E, T: e.T,
+        receivedAt: e.receivedAt, event: JSON.parse(e.payload),
+      })).join('\n') + '\n';
+      const filePath = join(DATA_DIR, `depth-events-${day}.ndjson.gz`);
+      // Appending gzip members keeps writes bounded; gunzip decodes concatenated members.
+      await appendFile(filePath, gzipSync(Buffer.from(lines)));
+    }
   } catch (error) {
     pendingEvents.unshift(...batch);
     log('error', 'event_persist_failed', { error: String(error), pending: pendingEvents.length });
