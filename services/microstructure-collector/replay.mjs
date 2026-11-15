@@ -1,6 +1,6 @@
 import { createClient } from '@libsql/client';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, mkdir } from 'node:fs/promises';
 import { createGunzip } from 'node:zlib';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
@@ -58,6 +58,7 @@ const dayFiles = (await readdir(dataDir))
   })
   .sort();
 
+await mkdir(dataDir, { recursive: true });
 const output = createWriteStream(outPath, { flags: 'w' });
 let seen = 0, emitted = 0, ignored = 0;
 let previousReceivedAt = Number(snapshotRow.received_at_ms);
