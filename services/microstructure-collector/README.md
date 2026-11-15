@@ -8,7 +8,7 @@ Standalone, research-only collector for Binance USDⓈ-M Futures diff-depth even
 - Stream: `<symbol>@depth@100ms` on `wss://fstream.binance.com`.
 - Snapshot: `GET https://fapi.binance.com/fapi/v1/depth`.
 - Reconstructs a local book and validates Futures update continuity using `pu`.
-- Stores raw depth events, periodic book snapshots, and per-symbol validity status in isolated `micro_*` tables.
+- Archives raw depth events as daily gzip-compressed NDJSON files on a persistent worker volume.\n- Stores periodic book snapshots and per-symbol validity status in isolated `micro_*` tables.
 - Does not place orders and does not produce trading signals.
 
 ## Run
@@ -21,7 +21,7 @@ MICRO_DB_URL=file:./db/microstructure-lab.db
 MICRO_HEALTH_PORT=8787
 ```
 
-For persistent shared storage, set `MICRO_DB_URL` to the dedicated libSQL/Turso database URL and `MICRO_DB_AUTH_TOKEN` to its token. The collector accepts the existing `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` names as fallbacks, but a separate database is recommended for production isolation.
+For persistent shared status storage, set `MICRO_DB_URL` to a dedicated libSQL/Turso database URL and `MICRO_DB_AUTH_TOKEN` to its token. The collector accepts `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as fallbacks. Raw gzip files are written under `MICRO_DATA_DIR` and **must be placed on a persistent volume** in production. Do not use an ephemeral serverless filesystem for research archives.
 
 Start with:
 
@@ -43,7 +43,7 @@ Health/status: `GET /health` or `GET /status` on the configured health port.
 ## Known limits before research use
 
 - Snapshot depth is capped at 1,000 levels per side by this first implementation. Levels outside the snapshot are not known until they change.
-- The raw event table grows continuously. Add retention/partitioning and storage monitoring before running long-term.
+- Daily gzip archives grow continuously. Add retention, backup, free-disk monitoring, and archive upload/rotation policy before running long-term.\n- Gzip files contain concatenated gzip members with newline-delimited JSON records; use a multi-member gzip reader when replaying them.
 - The current service records order-book updates but does not yet compute OFI, Micro-Price, labels, or 5-minute entry outcomes.
 - The HTTP status endpoint is intended for a private network or authenticated proxy. Do not expose it publicly without access control.
 - This code has not yet been run against live Binance streams or a configured database. Treat it as an implementation draft until tests and a paper-data soak test pass.
