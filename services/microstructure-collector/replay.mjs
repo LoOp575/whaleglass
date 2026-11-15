@@ -106,7 +106,7 @@ for (const filename of dayFiles) {
         ofi: flow.ofi,
         ...rolling,
       };
-      if (!output.write(JSON.stringify(row) + '\\n')) {
+      if (!output.write(JSON.stringify(row) + String.fromCharCode(10))) {
         await new Promise((resolve) => output.once('drain', resolve));
       }
       emitted += 1;
