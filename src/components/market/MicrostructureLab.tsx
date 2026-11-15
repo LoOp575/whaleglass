@@ -63,7 +63,7 @@ export default function MicrostructureLab() {
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Metric label="DATA FEED" value="NOT CONNECTED" note="Belum ada depth stream kontinu" />
             <Metric label="ORDER BOOK" value="SNAPSHOT ONLY" note="REST depth tersedia, bukan event stream" />
-            <Metric label="OFI REPLAY" value="CODE ADDED" note="Offline replay tersedia, belum dijalankan" />
+            <Metric label="OFI REPLAY" value="CODE ADDED" note="Replay + builder label 5m tersedia, belum dijalankan" />
             <Metric label="PREDICTION" value="NO SIGNAL" note="Belum ada prediksi atau backtest" />
           </div>
           <div className={panel + " p-5"}>
@@ -118,7 +118,8 @@ export default function MicrostructureLab() {
                 ["REST depth snapshot", "TERSEDIA", "getDepth() mengambil bid/ask snapshot dan cache 10 detik."],
                 ["aggTrade stream", "TERSEDIA TERBATAS", "Feed saat ini merekam cetakan besar pada daftar SEED, bukan seluruh tape."],
                 ["Diff depth collector", "IMPLEMENTASI DI BRANCH", "Worker @depth@100ms dan rekonstruksi book dibuat, belum live."],
-                ["Historical L2 archive", "FORMAT ARSIP DIBUAT", "Gzip NDJSON dan replay CLI tersedia; arsip nyata belum terkumpul."],
+                ["Historical L2 archive", "FORMAT ARSIP DIBUAT", "Gzip NDJSON dikelompokkan berdasarkan waktu event; arsip nyata belum terkumpul."],
+                ["Five-minute label builder", "CODE ADDED", "Target log-return 300 detik; observasi terlambat melewati toleransi diberi label null."],
                 ["Data integrity monitor", "RULES DIIMPLEMENTASIKAN", "Sequence-gap, stale-feed, dan crossed-book checks; belum diuji live."],
               ].map(([name, status, detail]) => (
                 <div key={name} className="grid gap-1 py-3 sm:grid-cols-[190px_150px_1fr] sm:items-center">
@@ -193,7 +194,7 @@ export default function MicrostructureLab() {
               </tbody>
             </table>
           </div>
-          <p className={"mt-4 text-xs leading-5 " + muted}>Evaluasi: directional accuracy, precision per sisi, net expectancy, profit factor, Sharpe, maximum drawdown, turnover, fill ratio, slippage, dan sensitivitas biaya. Split waktu 60/20/20, tanpa shuffle dan tanpa look-ahead.</p>
+          <p className={"mt-4 text-xs leading-5 " + muted}>Label 5 menit kini dapat dibuat terpisah dari fitur: target memakai mid pertama pada atau setelah t+300 detik, dengan toleransi keterlambatan default 1 detik. Label null jika tidak ada observasi yang memenuhi batas. Evaluasi berikutnya: split waktu 60/20/20 dengan purge minimal 5 menit, biaya eksplisit, directional accuracy, precision per sisi, net expectancy, profit factor, Sharpe, maximum drawdown, turnover, fill ratio, slippage, dan sensitivitas biaya.</p>
         </div>
       )}
 
