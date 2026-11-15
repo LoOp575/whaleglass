@@ -1,4 +1,4 @@
-import { bestBidAsk } from './book.mjs';
+import { bestBidAsk, applyFuturesDepthEvent } from './book.mjs';
 
 const n = (value) => Number(value);
 
@@ -76,8 +76,6 @@ export function pushOfiWindow(window, timestamp, ofi, topDepth) {
 export function calculateEventFeatures(book, event, receivedAt, window) {
   const before = topOfBookFeatures(book);
   const previous = bestBidAsk(book);
-  const { applyFuturesDepthEvent } = globalThis.__microstructureBookFunctions || {};
-  if (!applyFuturesDepthEvent) throw new Error('Book event applier was not injected');
   const applied = applyFuturesDepthEvent(book, event, receivedAt);
   if (!applied.applied) return { applied, features: null };
   const after = topOfBookFeatures(book);
