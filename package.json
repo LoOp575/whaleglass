@@ -16,7 +16,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset",
-    "collector:microstructure": "node services/microstructure-collector/index.mjs"
+    "collector:microstructure": "node services/microstructure-collector/index.mjs",
+    "test:microstructure": "node --test services/microstructure-collector/book.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
