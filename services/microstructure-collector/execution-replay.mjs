@@ -36,6 +36,7 @@ export function buildExecutionTrades(rows, options = {}) {
   const trades = [];
   const skipped = { noSignal: 0, noEntryQuote: 0, noExitQuote: 0, overlapping: 0 };
   let lastExitAt = -Infinity;
+  let lastEntryAt = -Infinity;
   let entryCursor = 0;
   for (let i = 0; i < parsed.length; i += 1) {
     const signalRow = parsed[i];
@@ -50,7 +51,7 @@ export function buildExecutionTrades(rows, options = {}) {
     const entry = parsed[entryCursor];
     if (!entry || entry._timestamp - desiredEntryAt > maxEntryLagMs) { skipped.noEntryQuote += 1; continue; }
     const entryAt = entry._timestamp;
-    if (entryAt < lastExitAt || entryAt - lastExitAt < minTradeGapMs && lastExitAt !== -Infinity) {
+    if (entryAt < lastExitAt || entryAt - lastEntryAt < minTradeGapMs) {
       skipped.overlapping += 1;
       continue;
     }
@@ -73,6 +74,7 @@ export function buildExecutionTrades(rows, options = {}) {
       exitBid: exit._bid, exitAsk: exit._ask,
       holdMs: exit._timestamp - entryAt, grossBps, feeCostBps, slippageCostBps, netBps,
     });
+    lastEntryAt = entryAt;
     lastExitAt = exit._timestamp;
   }
   const net = trades.map((trade) => trade.netBps);
