@@ -10,7 +10,7 @@ Standalone, research-only collector for Binance USDⓈ-M Futures diff-depth even
 - Reconstructs a local book and validates Futures update continuity using `pu`.
 - Archives raw depth events as daily gzip-compressed NDJSON files on a persistent worker volume.
 - Stores periodic book snapshots and per-symbol validity status in isolated `micro_*` tables.
-- Does not place orders and does not produce trading signals.
+- Replays archived events deterministically into event-level OFI and top-of-book features.\n- Does not place orders and does not produce trading signals.
 
 ## Run
 
@@ -31,7 +31,7 @@ Start with:
 npm run collector:microstructure
 ```
 
-Health/status: `GET /health` or `GET /status` on the configured health port.
+Health/status: `GET /health` or `GET /status` on the configured health port.\n\n## Replay and features\n\nAfter raw archives and valid database snapshots exist, replay a time range using Unix epoch milliseconds:\n\n```bash\nnpm run replay:microstructure -- --symbol BTCUSDT --from 1794700800000 --to 1794704400000 --window-ms 60000\n```\n\nThe replay chooses the latest valid local-book snapshot at or before `--from`, then applies archived depth events in receive-time order. A sequence gap stops the replay; it is never patched or interpolated. The output is newline-delimited JSON with one row per applied depth event.\n\nFeature definitions:\n\n- `bidFlow` and `askFlow`: best-queue event contributions using the Cont-Kukanov-Stoikov OFI event definition.\n- `ofi = bidFlow + askFlow`.\n- `mid = (bestBid + bestAsk) / 2`.\n- `imbalance = (bestBidQty - bestAskQty) / (bestBidQty + bestAskQty)`.\n- `microPrice = (bestAsk * bestBidQty + bestBid * bestAskQty) / (bestBidQty + bestAskQty)`. This is a weighted-mid baseline, not the full predictive Micro-Price model from Stoikov (2018).\n- `normalizedOfi = rollingSumOfi / rollingMeanTopDepth`, with event-level mean top depth over `--window-ms`. This is an explicit research normalization choice, not a universal OFI standard.\n\nThe replay does not yet generate forward five-minute labels, transaction-cost-adjusted returns, model predictions, or backtest statistics. Those are separate research stages.
 
 ## Data integrity rules
 
@@ -47,6 +47,6 @@ Health/status: `GET /health` or `GET /status` on the configured health port.
 - Snapshot depth is capped at 1,000 levels per side by this first implementation. Levels outside the snapshot are not known until they change.
 - Daily gzip archives grow continuously. Add retention, backup, free-disk monitoring, and archive upload/rotation policy before running long-term.
 - Gzip files contain concatenated gzip members with newline-delimited JSON records; use a multi-member gzip reader when replaying them.
-- The current service records order-book updates but does not yet compute OFI, Micro-Price, labels, or 5-minute entry outcomes.
+- The collector records raw order-book updates. The offline replay computes event-level OFI and weighted-mid baseline features; forward labels, full predictive Micro-Price estimation, and 5-minute entry outcomes are not yet implemented.
 - The HTTP status endpoint binds to `127.0.0.1` by default. Only change `MICRO_HEALTH_HOST` to a private interface when needed; do not expose it publicly without authentication.
 - This code has not yet been run against live Binance streams or a configured database. Treat it as an implementation draft until tests and a paper-data soak test pass.
