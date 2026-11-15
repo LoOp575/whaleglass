@@ -94,8 +94,7 @@ export function applyFuturesDepthEvent(book, event, receivedAt = Date.now()) {
   // First event after a Futures snapshot must bridge its update ID. After
   // synchronization, pu must equal the final update ID of the previous event.
   const isFirstBridge = book.state !== 'valid' && (
-    (U <= book.lastUpdateId && u >= book.lastUpdateId) ||
-    pu === book.lastUpdateId
+    (U <= book.lastUpdateId && u >= book.lastUpdateId)
   );
   if (book.state !== 'valid' && !isFirstBridge) {
     return { applied: false, invalid: true, reason: 'SNAPSHOT_EVENT_GAP' };
