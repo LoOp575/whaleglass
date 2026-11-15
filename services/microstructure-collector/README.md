@@ -82,6 +82,37 @@ npm run split:microstructure -- --input ./data/microstructure/labels-BTCUSDT-5m.
 
 The default is chronological 60/20/20. Training rows are purged when their forward target time reaches the validation boundary; validation rows are purged when their target reaches the test boundary. A 300,000 ms embargo after each boundary is applied by default. Rows with null or invalid labels are excluded from a split and counted. The output records each row's split or purge reason and prints counts. This is a dataset-preparation step only; it does not fit a model or report predictive performance.
 
+## Cost-aware model duel
+
+The replay feature stream now includes two past-only inputs for Model D:
+
+- `momentum60s`: log return from the latest observed mid at or before the trailing 60-second anchor to the current mid.
+- `volatility60s`: square root of the sum of squared event-to-event log returns inside the trailing window. This is event-sampled realized volatility and is sensitive to update intensity; retain event-rate context and do not compare blindly across feeds.
+
+Run the four-model comparison after labels and chronological splits:
+
+```bash
+npm run duel:microstructure -- \
+  --input ./data/microstructure/split-BTCUSDT-5m.ndjson \
+  --output ./data/microstructure/model-duel-BTCUSDT.json \
+  --fee-bps-per-side 0 \
+  --slippage-bps-per-side 0 \
+  --spread-bps-round-trip 0 \
+  --impact-bps-round-trip 0 \
+  --min-edge-bps 0 \
+  --min-trade-gap-ms 300000
+```
+
+**The zero values above are placeholders for command syntax only, not recommended fee assumptions.** Replace every cost with measured exchange/account values or a documented conservative estimate before interpreting results. The CLI refuses to run if any cost field is omitted. Round-trip modeled cost is:
+
+```
+cost_bps = 2 * fee_per_side + 2 * slippage_per_side + spread_round_trip + impact_round_trip
+```
+
+The harness fits four OLS models with ridge regularization: A (normalized OFI), B (relative weighted-mid gap), C (A+B), and D (C+60-second momentum+60-second realized volatility). Feature scaling and coefficients are fitted on Train only. Validation and Test are held out. The entry proxy trades only when absolute predicted return exceeds modeled round-trip costs plus `min-edge-bps`. A per-symbol minimum entry gap defaults to 300,000 ms to avoid overlapping five-minute outcome windows.
+
+The JSON report includes MAE, RMSE, directional accuracy, R-squared, trade count, coverage, net win rate, mean/total gross and net bps, profit factor, and maximum drawdown. This is still a research proxy: labels use observed mid prices, not executable fills; the OLS output is not a probability; spread/slippage/impact are user-supplied assumptions; and event-sampled volatility depends on feed event rate. It does not simulate queue position, partial fills, funding, latency, or market impact beyond the explicit configured cost terms. Do not treat results as live PnL.
+
 ## Data integrity rules
 
 - A book starts as `warming` and cannot be used for research features until a snapshot is bridged by a valid depth event.
