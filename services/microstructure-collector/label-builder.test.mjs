@@ -26,7 +26,8 @@ test('labels use the first observation at or after the horizon and enforce max l
     assert.equal(labeled[0].targetObservedAt, 11000);
     assert.equal(labeled[0].targetLagMs, 0);
     assert.ok(Math.abs(labeled[0].forwardReturn - Math.log(102 / 100)) < 1e-12);
-    assert.equal(labeled[1].forwardReturn, null);
+    assert.ok(Math.abs(labeled[1].forwardReturn - Math.log(103 / 101)) < 1e-12);
+    assert.equal(labeled[1].targetLagMs, 1);
     assert.equal(labeled[2].forwardReturn, null);
     assert.equal(labeled[3].forwardReturn, null);
   } finally {
