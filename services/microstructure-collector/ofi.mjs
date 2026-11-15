@@ -73,28 +73,3 @@ export function pushOfiWindow(window, timestamp, ofi, topDepth) {
   };
 }
 
-export function calculateEventFeatures(book, event, receivedAt, window) {
-  const before = topOfBookFeatures(book);
-  const previous = bestBidAsk(book);
-  const applied = applyFuturesDepthEvent(book, event, receivedAt);
-  if (!applied.applied) return { applied, features: null };
-  const after = topOfBookFeatures(book);
-  const current = bestBidAsk(book);
-  const flow = eventOfi(previous, current);
-  const rolling = pushOfiWindow(window, receivedAt, flow.ofi, after.topDepth);
-  return {
-    applied,
-    features: {
-      symbol: book.symbol,
-      eventTime: Number(event.E) || null,
-      transactionTime: Number(event.T) || null,
-      receivedAt,
-      updateId: Number(event.u),
-      ...after,
-      bidFlow: flow.bidFlow,
-      askFlow: flow.askFlow,
-      ofi: flow.ofi,
-      ...rolling,
-    },
-  };
-}
