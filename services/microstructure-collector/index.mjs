@@ -175,6 +175,8 @@ async function syncBook(symbol) {
     const result = applyFuturesDepthEvent(book, event, event.__receivedAt || now());
     if (result.invalid) {
       setInvalid(book, result.reason);
+      buffer.length = 0;
+      buffer.push(...replay.slice(-1000));
       log('warn', 'book_resync_required', { symbol, reason: result.reason, updateId: book.lastUpdateId });
       return false;
     }
