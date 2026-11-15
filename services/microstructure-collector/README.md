@@ -23,7 +23,7 @@ MICRO_HEALTH_PORT=8787
 MICRO_HEALTH_HOST=127.0.0.1
 ```
 
-For persistent shared status storage, set `MICRO_DB_URL` to a dedicated libSQL/Turso database URL and `MICRO_DB_AUTH_TOKEN` to its token. The collector accepts `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as fallbacks. Raw gzip files are written under `MICRO_DATA_DIR` and **must be placed on a persistent volume** in production. Do not use an ephemeral serverless filesystem for research archives.
+For persistent status storage, explicitly set `MICRO_DB_URL` to a **dedicated** libSQL/Turso database URL and `MICRO_DB_AUTH_TOKEN` to its token. The collector does not fall back to WhaleGlass's existing `TURSO_DATABASE_URL`, preventing accidental writes into the current application database. Raw gzip files are written under `MICRO_DATA_DIR` and **must be placed on a persistent volume** in production. Do not use an ephemeral serverless filesystem for research archives.
 
 Start with:
 
