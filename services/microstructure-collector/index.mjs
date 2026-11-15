@@ -132,16 +132,21 @@ async function flushEvents() {
       if (!byDay.has(day)) byDay.set(day, []);
       byDay.get(day).push(event);
     }
-    // Assign each event by its own receive timestamp, not the flush wall clock.
-    // This keeps midnight-crossing batches in the correct UTC archive.
-    for (const [day, events] of byDay) {
+    const groups = [...byDay.entries()];
+    for (let i = 0; i < groups.length; i += 1) {
+      const [day, events] = groups[i];
       const lines = events.map((e) => JSON.stringify({
         symbol: e.symbol, U: e.U, u: e.u, pu: e.pu, E: e.E, T: e.T,
         receivedAt: e.receivedAt, event: JSON.parse(e.payload),
       })).join('\n') + '\n';
       const filePath = join(DATA_DIR, `depth-events-${day}.ndjson.gz`);
-      // Appending gzip members keeps writes bounded; gunzip decodes concatenated members.
-      await appendFile(filePath, gzipSync(Buffer.from(lines)));
+      // Each group is appended once. If a later day fails, only uncommitted groups are re-queued.
+      try {
+        await appendFile(filePath, gzipSync(Buffer.from(lines)));
+      } catch (error) {
+        pendingEvents.unshift(...groups.slice(i).flatMap(([, remaining]) => remaining));
+        throw error;
+      }
     }
   } catch (error) {
     pendingEvents.unshift(...batch);
