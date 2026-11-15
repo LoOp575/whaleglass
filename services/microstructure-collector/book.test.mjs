@@ -59,7 +59,7 @@ test('rejects a crossed or locked book', () => {
   loadSnapshot(book, snapshot(), 1000);
   const result = applyFuturesDepthEvent(book, {
     U: 99, u: 101, pu: 98, E: 1100, T: 1090,
-    b: [['100.00', '0'], ['101.00', '1']], a: [['101.00', '0']],
+    b: [['100.00', '0'], ['101.00', '1']], a: [['101.00', '1']],
   }, 1110);
   assert.equal(result.invalid, true);
   assert.equal(result.reason, 'CROSSED_OR_LOCKED_BOOK');
