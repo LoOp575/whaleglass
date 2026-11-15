@@ -120,6 +120,7 @@ export default function MicrostructureLab() {
                 ["Diff depth collector", "IMPLEMENTASI DI BRANCH", "Worker @depth@100ms dan rekonstruksi book dibuat, belum live."],
                 ["Historical L2 archive", "FORMAT ARSIP DIBUAT", "Gzip NDJSON dikelompokkan berdasarkan waktu event; arsip nyata belum terkumpul."],
                 ["Five-minute label builder", "CODE ADDED", "Target log-return 300 detik; observasi terlambat melewati toleransi diberi label null."],
+                ["Chronological split", "CODE ADDED", "Split waktu 60/20/20; label lintas batas dipurge dan embargo 5 menit."],
                 ["Data integrity monitor", "RULES DIIMPLEMENTASIKAN", "Sequence-gap, stale-feed, dan crossed-book checks; belum diuji live."],
               ].map(([name, status, detail]) => (
                 <div key={name} className="grid gap-1 py-3 sm:grid-cols-[190px_150px_1fr] sm:items-center">
@@ -194,7 +195,7 @@ export default function MicrostructureLab() {
               </tbody>
             </table>
           </div>
-          <p className={"mt-4 text-xs leading-5 " + muted}>Label 5 menit kini dapat dibuat terpisah dari fitur: target memakai mid pertama pada atau setelah t+300 detik, dengan toleransi keterlambatan default 1 detik. Label null jika tidak ada observasi yang memenuhi batas. Evaluasi berikutnya: split waktu 60/20/20 dengan purge minimal 5 menit, biaya eksplisit, directional accuracy, precision per sisi, net expectancy, profit factor, Sharpe, maximum drawdown, turnover, fill ratio, slippage, dan sensitivitas biaya.</p>
+          <p className={"mt-4 text-xs leading-5 " + muted}>Label 5 menit dan split kronologis kini memiliki CLI terpisah. Split default 60/20/20 berdasarkan waktu, mem-purge label yang melintasi batas, dan menerapkan embargo 5 menit. Tahap berikutnya adalah model fitting dan evaluasi setelah data riil tersedia, dengan biaya eksplisit serta metrik directional accuracy, precision per sisi, net expectancy, profit factor, Sharpe, maximum drawdown, turnover, fill ratio, slippage, dan sensitivitas biaya.</p>
         </div>
       )}
 
