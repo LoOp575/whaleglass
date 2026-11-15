@@ -10,7 +10,8 @@ Standalone, research-only collector for Binance USDⓈ-M Futures diff-depth even
 - Reconstructs a local book and validates Futures update continuity using `pu`.
 - Archives raw depth events as daily gzip-compressed NDJSON files on a persistent worker volume.
 - Stores periodic book snapshots and per-symbol validity status in isolated `micro_*` tables.
-- Replays archived events deterministically into event-level OFI and top-of-book features.\n- Does not place orders and does not produce trading signals.
+- Replays archived events deterministically into event-level OFI and top-of-book features.
+- Does not place orders and does not produce trading signals.
 
 ## Run
 
@@ -31,7 +32,28 @@ Start with:
 npm run collector:microstructure
 ```
 
-Health/status: `GET /health` or `GET /status` on the configured health port.\n\n## Replay and features\n\nAfter raw archives and valid database snapshots exist, replay a time range using Unix epoch milliseconds:\n\n```bash\nnpm run replay:microstructure -- --symbol BTCUSDT --from 1794700800000 --to 1794704400000 --window-ms 60000\n```\n\nThe replay chooses the latest valid local-book snapshot at or before `--from`, then applies archived depth events in receive-time order. A sequence gap stops the replay; it is never patched or interpolated. The output is newline-delimited JSON with one row per applied depth event.\n\nFeature definitions:\n\n- `bidFlow` and `askFlow`: best-queue event contributions using the Cont-Kukanov-Stoikov OFI event definition.\n- `ofi = bidFlow + askFlow`.\n- `mid = (bestBid + bestAsk) / 2`.\n- `imbalance = (bestBidQty - bestAskQty) / (bestBidQty + bestAskQty)`.\n- `microPrice = (bestAsk * bestBidQty + bestBid * bestAskQty) / (bestBidQty + bestAskQty)`. This is a weighted-mid baseline, not the full predictive Micro-Price model from Stoikov (2018).\n- `normalizedOfi = rollingSumOfi / rollingMeanTopDepth`, with event-level mean top depth over `--window-ms`. This is an explicit research normalization choice, not a universal OFI standard.\n\nThe replay does not yet generate forward five-minute labels, transaction-cost-adjusted returns, model predictions, or backtest statistics. Those are separate research stages.
+Health/status: `GET /health` or `GET /status` on the configured health port.
+
+## Replay and features
+
+After raw archives and valid database snapshots exist, replay a time range using Unix epoch milliseconds:
+
+```bash
+npm run replay:microstructure -- --symbol BTCUSDT --from 1794700800000 --to 1794704400000 --window-ms 60000
+```
+
+The replay chooses the latest valid local-book snapshot at or before `--from`, then applies archived depth events in receive-time order. A sequence gap stops the replay; it is never patched or interpolated. The output is newline-delimited JSON with one row per applied depth event.
+
+Feature definitions:
+
+- `bidFlow` and `askFlow`: best-queue event contributions using the Cont-Kukanov-Stoikov OFI event definition.
+- `ofi = bidFlow + askFlow`.
+- `mid = (bestBid + bestAsk) / 2`.
+- `imbalance = (bestBidQty - bestAskQty) / (bestBidQty + bestAskQty)`.
+- `microPrice = (bestAsk * bestBidQty + bestBid * bestAskQty) / (bestBidQty + bestAskQty)`. This is a weighted-mid baseline, not the full predictive Micro-Price model from Stoikov (2018).
+- `normalizedOfi = rollingSumOfi / rollingMeanTopDepth`, with event-level mean top depth over `--window-ms`. This is an explicit research normalization choice, not a universal OFI standard.
+
+The replay does not yet generate forward five-minute labels, transaction-cost-adjusted returns, model predictions, or backtest statistics. Those are separate research stages.
 
 ## Data integrity rules
 
