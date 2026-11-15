@@ -36,7 +36,9 @@ export async function GET(request: NextRequest) {
     const bestAsk = asks[0]?.[0];
     const bestAskQty = asks[0]?.[1];
 
-    if (![bestBid, bestBidQty, bestAsk, bestAskQty].every(Number.isFinite) ||
+    if (typeof bestBid !== "number" || typeof bestBidQty !== "number" ||
+        typeof bestAsk !== "number" || typeof bestAskQty !== "number" ||
+        ![bestBid, bestBidQty, bestAsk, bestAskQty].every(Number.isFinite) ||
         bestBid <= 0 || bestAsk <= bestBid || bestBidQty < 0 || bestAskQty < 0) {
       return NextResponse.json({ ok: false, symbol, error: "Invalid or crossed order book snapshot." }, { status: 502 });
     }
