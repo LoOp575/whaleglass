@@ -8,7 +8,7 @@ const cdf=(x:number,m:number,s:number)=>s>0?0.5*(1+erf((x-m)/(s*Math.SQRT2))):(x
 export function fokkerPlanckForecast(raw:number[],horizonBars=4,z=1.959963984540054):ProbabilityForecast|null {
  const xs=finite(raw); if(xs.length<20||!Number.isInteger(horizonBars)||horizonBars<1)return null;
  const drift=avg(xs),diffusion=variance(xs,drift),mu=drift*horizonBars,sigma=Math.sqrt(diffusion*horizonBars);
- return {driftPerBar:drift,diffusionPerBar:diffusion,horizonBars,meanReturn:mu,standardDeviation:sigma,probabilityUp:sigma?1-cdf(0,mu,sigma):(mu>0?1:0),probabilityDown:sigma?cdf(0,mu,sigma):(mu<0?1:0),lowerQuantile:mu-z*sigma,upperQuantile:mu+z*sigma,observations:xs.length};
+ return {driftPerBar:drift,diffusionPerBar:diffusion,horizonBars,meanReturn:mu,standardDeviation:sigma,probabilityUp:sigma?1-cdf(0,mu,sigma):(mu>0?1:mu<0?0:0.5),probabilityDown:sigma?cdf(0,mu,sigma):(mu<0?1:mu>0?0:0.5),lowerQuantile:mu-z*sigma,upperQuantile:mu+z*sigma,observations:xs.length};
 }
 export function kendallTau(x:number[],y:number[]):number|null {
  const n=Math.min(x.length,y.length); if(n<20)return null; let c=0,d=0;
