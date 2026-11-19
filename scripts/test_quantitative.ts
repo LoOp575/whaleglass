@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import {buildCorrelationGraph,estimateClayton,fokkerPlanckForecast,kendallTau,openInterestChange,summarizeOrderFlow,zScoreAnomalies} from "../src/lib/quantitative/analytics";
+const x=Array.from({length:80},(_,i)=>Math.sin(i*.3)+i*.002),y=x.map((v,i)=>v*.8+Math.cos(i*.17)*.1);
+const fp=fokkerPlanckForecast(x.map((v,i)=>i?Math.log(Math.abs(v)+2)-Math.log(Math.abs(x[i-1])+2):0),4);
+assert.ok(fp);assert.ok(Math.abs(fp.probabilityUp+fp.probabilityDown-1)<1e-9);assert.equal(fokkerPlanckForecast([.1,.2]),null);
+assert.ok((kendallTau(x,y)??0)>0);assert.ok(estimateClayton(x,y)?.theta);
+const graph=buildCorrelationGraph({A:x,B:y,C:x.map(v=>-v)},.5);assert.equal(graph.nodes,3);assert.ok(graph.edges.length>=2);
+const flow=summarizeOrderFlow([{price:10,qty:2,takerBuyer:true},{price:10,qty:1,takerBuyer:false}],[{price:9,quantity:10}],[{price:11,quantity:5}]);assert.equal(flow.buyNotional,20);assert.equal(flow.sellNotional,10);assert.ok((flow.bookImbalance??0)>0);
+assert.equal(openInterestChange([100,110,125]),25);assert.equal(openInterestChange([100]),null);
+assert.equal(zScoreAnomalies({volume:[10,11,9,10,12,10,11,100]},3)[0].abnormal,true);
+console.log("Quantitative analytics tests passed.");
