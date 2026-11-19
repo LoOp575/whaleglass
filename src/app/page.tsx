@@ -32,6 +32,7 @@ type Tab =
   | "track"
   | "how"
   | "micro"
+  | "quant"
   | "token"
   | "signal";
 type NavTab = Exclude<Tab, "token" | "signal">;
@@ -55,6 +56,7 @@ const NAV_TABS: NavTab[] = [
   "track",
   "how",
   "micro",
+  "quant",
 ];
 const TAB_PATH: Record<NavTab, string> = {
   board: "/",
@@ -74,6 +76,7 @@ const TAB_PATH: Record<NavTab, string> = {
   track: "/track-record",
   how: "/cara-kerja",
   micro: "/microstructure-lab",
+  quant: "/quantitative-intelligence",
 };
 const PATH_TAB = new Map(Object.entries(TAB_PATH).map(([tab, path]) => [path, tab as NavTab]));
 const BACK_LABEL: Record<ReturnTab, string> = {
@@ -94,6 +97,7 @@ const BACK_LABEL: Record<ReturnTab, string> = {
   track: "Track Record",
   how: "Cara Kerja",
   micro: "Microstructure Lab",
+  quant: "Quantitative Intelligence",
   signal: "Detail Sinyal",
 };
 
@@ -116,6 +120,7 @@ const PumpRateV2 = dynamic(() => import("@/components/market/PumpRateV2"), { loa
 const PumpLog = dynamic(() => import("@/components/market/PumpLog"), { loading: toolLoading("Pump Log") });
 const SignalDetail = dynamic(() => import("@/components/market/SignalDetail"), { loading: toolLoading("Detail Sinyal") });
 const MicrostructureLab = dynamic(() => import("@/components/market/MicrostructureLab"), { loading: toolLoading("Microstructure Lab") });
+const QuantitativeIntelligence = dynamic(() => import("@/components/market/QuantitativeIntelligence"), { loading: toolLoading("Quantitative Intelligence") });
 
 const TokenView = dynamic(() => import("@/components/market/TokenView"), {
   loading: () => (
@@ -267,6 +272,14 @@ function HomeToolExplorer({
       title: "Microstructure Lab",
       description: "Laboratorium terpisah untuk OFI, Micro-Price, prediksi arah, dan pengujian entry lima menit.",
       run: () => onOpenTab("micro"),
+    },
+    {
+      href: "/quantitative-intelligence",
+      glyph: "∑",
+      kicker: "QUANTITATIVE RESEARCH · 6 ENGINES",
+      title: "Quantitative Intelligence",
+      description: "Probabilitas Fokker-Planck, tail risk, jaringan aset, order flow, open interest, dan deteksi anomali.",
+      run: () => onOpenTab("quant"),
     },
   ];
 
@@ -438,6 +451,7 @@ export default function Home({
     { id: "track", label: "Track Record" },
     { id: "how", label: "Cara Kerja" },
     { id: "micro", label: "Microstructure Lab" },
+    { id: "quant", label: "Quant Intelligence" },
   ];
 
   return (
@@ -548,6 +562,7 @@ export default function Home({
         {tab === "track" && <TrackRecord onOpen={openToken} />}
         {tab === "how" && <HowItWorks />}
         {tab === "micro" && <MicrostructureLab />}
+        {tab === "quant" && <QuantitativeIntelligence />}
         {tab === "signal" && (
           <SignalDetail
             key={signalId ?? signalSymbol}
