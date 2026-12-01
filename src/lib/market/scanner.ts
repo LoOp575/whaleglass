@@ -271,7 +271,7 @@ async function writeScannerHeartbeat(scanned: number, batchSize: number): Promis
   }
 }
 
-async function evalAlerts(snap: Snap) {
+async function evalAlerts(snap: Snap, market: Awaited<ReturnType<typeof getKlines>>) {
   const st = store();
   const h = [...(st.hist.get(snap.symbol) ?? [])].sort((a, b) => a.ts - b.ts);
   const bucketTs = Math.floor(snap.ts / 300) * 300;
@@ -355,7 +355,7 @@ async function evalAlerts(snap: Snap) {
     // 192 candle: Pump Rate cukup 96, tetapi gate2 butuh 96 candle statistik
     // SEBELUM candle spike + jendela pindai 8 candle. Satu fetch untuk semua
     // lintasan (weight kline 96→192 naik 1→2, masih jauh di bawah limit).
-    const { klines, stale } = await getKlines(snap.symbol, "15m", 192);
+    const { klines, stale } = market;
     const now = Math.floor(Date.now() / 1000);
     const closed = klines.filter((x) => x.time + 900 <= now);
     if (closed.length >= 32) {
@@ -383,18 +383,6 @@ async function evalAlerts(snap: Snap) {
         }
       }
     }
-    // PUMP RATE (lintasan ketiga): MFI<30 → 2 candle senyap → candle bakar
-    // ≥+1.5% vol ≥2× MA20 — NOL request tambahan (numpang kline 15m di atas).
-    await pumprateStep(snap.symbol, klines, stale, {
-      detectedTs: snap.ts,
-      detectedPrice: snap.price,
-    });
-    // PUMP RATE V2 adalah lintasan eksperimen terpisah. Ia memakai array
-    // kline yang sama dan tidak mengubah keputusan v1 di atas.
-    await pumprateV2Step(snap.symbol, klines, stale, {
-      detectedTs: snap.ts,
-      detectedPrice: snap.price,
-    });
     // PUMP GATE FLOW (source "gate2"): spike jual ≥3× median → MFI<30 →
     // reclaim beli ≥60% dalam ≤45 mnt. Gate lama (rise 2%) tetap berjalan
     // sebagai kontrol; keduanya lintasan independen.
@@ -525,10 +513,26 @@ async function scanSymbol(symbol: string, bulkTicker?: BulkTicker): Promise<bool
       getOiHist(symbol, "5m", 2),
     ]);
     st.ticker.set(symbol, tk);
+    const scanTs = Math.floor(Date.now() / 1000);
+
+    // Pump Rate berdiri sendiri: deteksi berbasis Kline 15m tidak boleh
+    // terblokir ketika endpoint Whale/Crowd Ratio kosong atau stale.
+    // Satu fetch Kline dipakai bersama lintasan Pump Rate dan alert lain.
+    const market = await getKlines(symbol, "15m", 192).catch(() => null);
+    if (market) {
+      await pumprateStep(symbol, market.klines, market.stale, {
+        detectedTs: scanTs,
+        detectedPrice: tk.price,
+      });
+      await pumprateV2Step(symbol, market.klines, market.stale, {
+        detectedTs: scanTs,
+        detectedPrice: tk.price,
+      });
+    }
+
     if (!wr.length || !crr.length) return false;
     const wrLast = wr[wr.length - 1];
     const crLast = crr[crr.length - 1];
-    const scanTs = Math.floor(Date.now() / 1000);
     // Ratio 5m dan harga live tidak boleh diam-diam dicampur bila salah
     // satunya basi atau kedua seri tidak sejajar waktunya.
     if (
@@ -568,7 +572,7 @@ async function scanSymbol(symbol: string, bulkTicker?: BulkTicker): Promise<bool
 
     // Di serverless, promise fire-and-forget dapat dibekukan setelah respon
     // selesai. Evaluasi alert harus menjadi bagian dari tick yang di-await.
-    await evalAlerts(snap).catch(() => {});
+    if (market) await evalAlerts(snap, market).catch(() => {});
 
     // Pump Catcher + Pump Gate: rise dari rolling 24h low per lintasan
     // (catcher 3% semua koin; gate 2% hanya koin lolos gate kualitas)
