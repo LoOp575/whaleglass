@@ -1,14 +1,9 @@
 /**
  * GET /api/ai/brief?symbol=XXX — "Bedah AI": LLM menyusun data live WhaleGlass
- * menjadi brief 4-6 kalimat (Task 16).
+ * menjadi brief 4-6 kalimat.
  *
- * Prinsip dari diskusi:
- *  - ANTI-HALUSINASI ketat: prompt melarang angka di luar DATA yang disuntik;
- *    semua angka sudah di-format server-side dari sumber Binance langsung.
- *  - LLM = mulut, bukan otak. Tidak ada keputusan trading — hanya narasi.
- *  - Gate Pro (cookie wg_pro — pola /api/token): fitur Pro.
- *  - Cache 5 menit per koin (hemat kuota, anti-spam klik).
- *  - Env AI belum diset → {ok:false, reason:"ai-not-configured"} — rapi.
+ * AI provider chain: OpenRouter primary -> Xiaomi MiMo Flash fallback
+ * -> stale cache jika kedua provider gagal.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
@@ -25,37 +20,37 @@ import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
 import { normalizeBinanceSymbol } from "@/lib/market/symbol";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60; // LLM free + retry backoff butuh anggaran waktu luas
+export const maxDuration = 60;
 
 const CACHE_TTL_MS = 15 * 60_000;
 const STALE_TTL_MS = 24 * 3600_000;
 const CACHE_MAX = 60;
-const gCache = globalThis as unknown as { __wg_ai_brief?: Map<string, { at: number; brief: string }> };
 
-function cacheGetFresh(symbol: string): string | null {
-  const c = (gCache.__wg_ai_brief ??= new Map());
-  const hit = c.get(symbol);
-  if (!hit) return null;
-  if (Date.now() - hit.at > CACHE_TTL_MS) return null;
-  return hit.brief;
+type BriefCacheEntry = { at: number; brief: string; model?: string };
+const gCache = globalThis as unknown as {
+  __wg_ai_brief?: Map<string, BriefCacheEntry>;
+};
+
+function cacheGetFresh(symbol: string): BriefCacheEntry | null {
+  const hit = (gCache.__wg_ai_brief ??= new Map()).get(symbol);
+  if (!hit || Date.now() - hit.at > CACHE_TTL_MS) return null;
+  return hit;
 }
 
-/** Hasil kadaluarsa (≤24 jam) — dipakai sebagai benteng saat LLM mentok 429. */
-function cacheGetStale(symbol: string): string | null {
-  const c = (gCache.__wg_ai_brief ??= new Map());
-  const hit = c.get(symbol);
-  if (!hit) return null;
-  if (Date.now() - hit.at > STALE_TTL_MS) return null;
-  return hit.brief;
+/** Hasil kadaluarsa (maksimal 24 jam), sebagai fallback terakhir. */
+function cacheGetStale(symbol: string): BriefCacheEntry | null {
+  const hit = (gCache.__wg_ai_brief ??= new Map()).get(symbol);
+  if (!hit || Date.now() - hit.at > STALE_TTL_MS) return null;
+  return hit;
 }
 
-function cachePut(symbol: string, brief: string): void {
-  const c = (gCache.__wg_ai_brief ??= new Map());
-  if (c.size >= CACHE_MAX) {
-    const oldest = [...c.entries()].sort((a, b) => a[1].at - b[1].at)[0];
-    if (oldest) c.delete(oldest[0]);
+function cachePut(symbol: string, brief: string, model: string): void {
+  const cache = (gCache.__wg_ai_brief ??= new Map());
+  if (cache.size >= CACHE_MAX) {
+    const oldest = [...cache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+    if (oldest) cache.delete(oldest[0]);
   }
-  c.set(symbol, { at: Date.now(), brief });
+  cache.set(symbol, { at: Date.now(), brief, model });
 }
 
 const SYSTEM_PROMPT = `Kamu adalah "AI Analis WhaleGlass" — analis derivatif kripto yang disiplin dan hemat kata.
@@ -88,7 +83,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, reason: "bad-symbol" }, { status: 400 });
   }
 
-  // Gate Pro — sama seperti data terkunci di /api/token.
   const jar = await cookies();
   const pro = !!verifyProCookie(jar.get(PRO_COOKIE)?.value);
   if (!pro) return NextResponse.json({ ok: false, locked: true });
@@ -98,10 +92,17 @@ export async function GET(req: NextRequest) {
   }
 
   const cached = cacheGetFresh(symbol);
-  if (cached) return NextResponse.json({ ok: true, brief: cached, model: AI_MODEL, cached: true });
+  if (cached) {
+    return NextResponse.json({
+      ok: true,
+      brief: cached.brief,
+      model: cached.model || AI_MODEL,
+      cached: true,
+    });
+  }
   const stale = cacheGetStale(symbol);
 
-  // ---- kumpulkan DATA live (semua angka disiapkan di sini, bukan oleh LLM) ----
+  // Semua angka disiapkan server-side dari sumber data WhaleGlass.
   const lines: string[] = [];
   let okData = true;
   try {
@@ -109,7 +110,7 @@ export async function GET(req: NextRequest) {
       getTicker(symbol),
       getWhaleRatio(symbol, "5m", 2),
       getCrowdRatio(symbol, "5m", 2),
-      getOiHist(symbol, "5m", 24), // 24 titik @5m = 2 jam
+      getOiHist(symbol, "5m", 24),
     ]);
     const rise = tk.low24 > 0 ? ((tk.price - tk.low24) / tk.low24) * 100 : 0;
     const oiNow = oi[oi.length - 1]?.oi ?? 0;
@@ -117,6 +118,7 @@ export async function GET(req: NextRequest) {
     const oiChg = oiNow > 0 && oi2h > 0 ? ((oiNow - oi2h) / oi2h) * 100 : null;
     const wl = wr[wr.length - 1]?.longPct ?? null;
     const cr = crr[crr.length - 1]?.longPct ?? null;
+
     lines.push(`KOIN: ${symbol} (Binance USDT-M futures)`);
     lines.push(
       `Harga sekarang: ${fmtPrice(tk.price)} (${rise >= 0 ? "+" : ""}${rise.toFixed(2)}% dari low 24 jam; low ${fmtPrice(tk.low24)}, high ${fmtPrice(tk.high24)})`
@@ -131,9 +133,10 @@ export async function GET(req: NextRequest) {
     if (wl !== null) lines.push(`Posisi top-trader (whale): ${wl.toFixed(1)}% long`);
     if (cr !== null) {
       lines.push(
-        `Kerumunan ritel: ${cr.toFixed(1)}% long${wl !== null ? ` (gap whale-kerumunan: ${(wl - cr >= 0 ? "+" : "")}${(wl - cr).toFixed(1)} poin)` : ""}`
+        `Kerumunan ritel: ${cr.toFixed(1)}% long${wl !== null ? ` (gap whale-kerumunan: ${wl - cr >= 0 ? "+" : ""}${(wl - cr).toFixed(1)} poin)` : ""}`
       );
     }
+
     try {
       const eps = await db.pumpEpisode.findMany({ where: { symbol, state: "alive" } });
       if (eps.length) {
@@ -149,14 +152,17 @@ export async function GET(req: NextRequest) {
     } catch {
       lines.push("Episode pump aktif: data tidak tersedia");
     }
+
     try {
       const od = (await getExchangeMeta()).onboard.get(symbol);
       if (od) {
-        const d = (Date.now() - od) / 86_400_000;
-        lines.push(`Umur koin di Binance: ${d >= 365 ? `${(d / 365).toFixed(1)} tahun` : `${Math.max(1, Math.floor(d))} hari`}`);
+        const ageDays = (Date.now() - od) / 86_400_000;
+        lines.push(
+          `Umur koin di Binance: ${ageDays >= 365 ? `${(ageDays / 365).toFixed(1)} tahun` : `${Math.max(1, Math.floor(ageDays))} hari`}`
+        );
       }
     } catch {
-      /* umur opsional */
+      // Umur listing bersifat opsional.
     }
   } catch {
     okData = false;
@@ -167,7 +173,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const r = await aiChat(
+    const result = await aiChat(
       [
         { role: "system", content: SYSTEM_PROMPT },
         {
@@ -177,15 +183,29 @@ export async function GET(req: NextRequest) {
       ],
       700
     );
-    cachePut(symbol, r.text);
-    return NextResponse.json({ ok: true, brief: r.text, model: r.model, cached: false });
-  } catch (e) {
-    console.warn("[ai/brief]", symbol, e instanceof Error ? e.message : e);
-    // Benteng terakhir: balas hasil sebelumnya (≤24 jam) daripada error.
+    cachePut(symbol, result.text, result.model);
+    return NextResponse.json({
+      ok: true,
+      brief: result.text,
+      model: result.model,
+      provider: result.provider,
+      cached: false,
+    });
+  } catch (error) {
+    console.warn("[ai/brief]", symbol, error instanceof Error ? error.message : error);
     if (stale) {
-      return NextResponse.json({ ok: true, brief: stale, model: AI_MODEL, cached: true, stale: true });
+      return NextResponse.json({
+        ok: true,
+        brief: stale.brief,
+        model: stale.model || AI_MODEL,
+        cached: true,
+        stale: true,
+      });
     }
-    const reason = e instanceof Error && e.message === "ai-not-configured" ? "ai-not-configured" : "ai-error";
+    const reason =
+      error instanceof Error && error.message === "ai-not-configured"
+        ? "ai-not-configured"
+        : "ai-error";
     return NextResponse.json({ ok: false, reason }, { status: 502 });
   }
 }
