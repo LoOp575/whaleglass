@@ -1,31 +1,17 @@
 /**
- * Klien AI (LLM) WhaleGlass — OpenRouter (endpoint chat-completions
- * OpenAI-style). Pola lama dipertahankan: fetch langsung, env-driven,
- * silent boundary di route.
+ * WhaleGlass AI provider chain:
+ * 1) OpenRouter (primary, model rotation)
+ * 2) Xiaomi MiMo Flash (fallback)
  *
- * Env produksi (Vercel):
- *   OPENROUTER_API_KEY  — Bearer key (prefix sk-or-v1-)
- *   LLM_BASE_URL        — default https://openrouter.ai/api/v1 (opsional)
- *   LLM_MODELS          — chain dipisah koma; kosong → DEFAULT_CHAIN
- *
- * Kenapa chain diputar (rotasi) tiap panggilan + alternasi model per attempt:
- * model free bisa kena 429 upstream sewaktu-waktu (sifat pool gratisan) —
- * model yang sehat dapat giliran cepat tanpa mubazir di model yang rusuh.
- * Retry HANYA untuk 429 / 5xx / error jaringan; error fatal (401/402/403/400)
- * langsung naik supaya route cepat fallback ke cache stale.
- *
- * Model reasoning dibungkam via reasoning:{enabled:false} (dihormati
- * OpenRouter utk Nemotron) — konten langsung, tanpa boros token mikir.
- * Batas akun free OpenRouter: 50 req/hari utk model :free (account-wide)
- * dan 20 req/menit per model — jangan spam.
- *
- * Env belum lengkap → aiConfigured() false → route menjawab
- * "ai-not-configured" dengan rapi (fitur tampil nonaktif, lainnya aman).
+ * One shared deadline keeps both providers inside the route's Vercel
+ * maxDuration=60s. No provider failure can break the caller's stale-cache path.
  */
-const BASE = (process.env.LLM_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
-const KEY = process.env.OPENROUTER_API_KEY ?? "";
+const OPENROUTER_BASE = (process.env.LLM_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
+const OPENROUTER_KEY = process.env.OPENROUTER_API_KEY ?? "";
+const MIMO_BASE = (process.env.MIMO_BASE_URL || "https://api.xiaomimimo.com/v1").replace(/\/+$/, "");
+const MIMO_KEY = process.env.MIMO_API_KEY ?? "";
+const MIMO_MODEL = process.env.MIMO_MODEL || "mimo-v2.6-flash";
 
-/** Urutan = prioritas. Diuji live 2025-10: sub-detik, brief ID rapi, angka akurat. */
 const DEFAULT_CHAIN =
   "nvidia/nemotron-3-ultra-550b-a55b:free," +
   "nvidia/nemotron-3-super-120b-a12b:free," +
@@ -38,16 +24,17 @@ function chainModels(): string[] {
     .filter(Boolean);
 }
 
-/** Anggaran waktu total untuk SELURUH aiChat (termasuk semua retry) —
- *  boot + fetch data + ini harus tetap di bawah maxDuration=60. */
-const DEADLINE_MS = 48_000;
+const TOTAL_DEADLINE_MS = 42_000;
+const OPENROUTER_PHASE_MS = 25_000;
 
 export function aiConfigured(): boolean {
-  return Boolean(BASE && KEY && chainModels().length);
+  return Boolean((OPENROUTER_KEY && chainModels().length) || MIMO_KEY);
 }
 
-/** Model utama — hanya label utk respons cache (bukan jaminan yang menjawab). */
-export const AI_MODEL = chainModels()[0] ?? "";
+/** Default/primary model label; actual responding model is returned per request. */
+export const AI_MODEL = OPENROUTER_KEY
+  ? (chainModels()[0] ?? "")
+  : (MIMO_KEY ? MIMO_MODEL : "");
 
 export interface AiMsg {
   role: "system" | "user" | "assistant";
@@ -56,99 +43,134 @@ export interface AiMsg {
 
 export interface AiResult {
   text: string;
-  model: string; // model yang benar-benar menjawab
+  model: string;
+  provider: "openrouter" | "mimo";
 }
 
-/** Status HTTP yang layak dicoba lagi dengan model berikutnya. */
-function retryableStatus(status: number): boolean {
-  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**
- * Chat-completions dengan ketahanan 429 — chain rotasi model:
- * attempt ke-i memakai chain[(rot + i) % n], jeda 0/4/8/14/22/30 dtk,
- * dipotong deadline 48 dtk. `rot` naik tiap panggilan supaya beban &
- * kegagalan gak selalu menimpa model pertama.
+ * OpenRouter is always attempted first when configured. If all bounded
+ * attempts fail, MiMo is tried with the remaining shared time budget.
  */
 export async function aiChat(messages: AiMsg[], maxTokens = 700): Promise<AiResult> {
   if (!aiConfigured()) throw new Error("ai-not-configured");
-  const chain = chainModels();
-  const deadline = Date.now() + DEADLINE_MS;
-  const delays = [0, 4_000, 8_000, 14_000, 22_000, 30_000];
 
-  const g = globalThis as unknown as { __wg_llm_rot?: number };
-  const rot = (g.__wg_llm_rot ?? Math.floor(Math.random() * chain.length)) % chain.length;
-  g.__wg_llm_rot = (rot + 1) % chain.length;
+  const deadline = Date.now() + TOTAL_DEADLINE_MS;
+  let primaryError: unknown = new Error("openrouter-not-configured");
 
-  let lastErr: unknown = new Error("ai-unknown");
-  for (let i = 0; i < delays.length; i++) {
-    if (Date.now() >= deadline) break;
-    const wait = Math.min(delays[i], Math.max(0, deadline - Date.now()));
-    if (i > 0) {
-      if (wait <= 0) break;
-      await new Promise((r) => setTimeout(r, wait));
-    }
-    if (Date.now() >= deadline) break;
-    const model = chain[(rot + i) % chain.length];
-    try {
-      const text = await aiChatOnce(model, messages, maxTokens, deadline);
-      return { text, model };
-    } catch (e) {
-      lastErr = e;
-      const msg = e instanceof Error ? e.message : "";
-      // Fatal (bukan 429/5xx/jaringan) → jangan buang waktu, raise sekarang.
-      if (!/^ai-(http-(429|5\d\d)|timeout|net|empty)/.test(msg)) throw e;
+  if (OPENROUTER_KEY && chainModels().length) {
+    const chain = chainModels();
+    const g = globalThis as unknown as { __wg_llm_rot?: number };
+    const rot = (g.__wg_llm_rot ?? Math.floor(Math.random() * chain.length)) % chain.length;
+    g.__wg_llm_rot = (rot + 1) % chain.length;
+    const phaseDeadline = Math.min(deadline, Date.now() + OPENROUTER_PHASE_MS);
+    const delays = [0, 1_200, 2_400];
+
+    for (let i = 0; i < delays.length; i++) {
+      const wait = delays[i];
+      if (i > 0) {
+        if (Date.now() + wait >= phaseDeadline) break;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+      const remaining = phaseDeadline - Date.now();
+      if (remaining < 1_000) break;
+
+      const model = chain[(rot + i) % chain.length];
+      try {
+        const text = await requestChat({
+          url: `${OPENROUTER_BASE}/chat/completions`,
+          headers: {
+            Authorization: `Bearer ${OPENROUTER_KEY}`,
+            "HTTP-Referer": "https://whaleglass.vercel.app",
+            "X-Title": "WhaleGlass",
+          },
+          body: {
+            model,
+            messages,
+            reasoning: { enabled: false },
+            max_tokens: maxTokens,
+            temperature: 0.4,
+          },
+          timeoutMs: Math.min(7_000, remaining),
+        });
+        return { text, model, provider: "openrouter" };
+      } catch (error) {
+        primaryError = error;
+      }
     }
   }
-  throw lastErr;
+
+  if (MIMO_KEY && Date.now() < deadline - 500) {
+    try {
+      const text = await requestChat({
+        url: `${MIMO_BASE}/chat/completions`,
+        headers: { "api-key": MIMO_KEY },
+        body: {
+          model: MIMO_MODEL,
+          messages,
+          thinking: { type: "disabled" },
+          max_completion_tokens: maxTokens,
+          temperature: 0.4,
+        },
+        timeoutMs: Math.min(14_000, deadline - Date.now()),
+      });
+      return { text, model: MIMO_MODEL, provider: "mimo" };
+    } catch (fallbackError) {
+      throw new Error(
+        `ai-providers-failed: openrouter=${errorMessage(primaryError).slice(0, 180)}; mimo=${errorMessage(fallbackError).slice(0, 180)}`
+      );
+    }
+  }
+
+  throw primaryError instanceof Error ? primaryError : new Error(errorMessage(primaryError));
 }
 
-async function aiChatOnce(
-  model: string,
-  messages: AiMsg[],
-  maxTokens: number,
-  deadline: number
-): Promise<string> {
-  const ctrl = new AbortController();
-  const budget = Math.min(45_000, Math.max(1_000, deadline - Date.now()));
-  const timer = setTimeout(() => ctrl.abort(), budget);
+async function requestChat(args: {
+  url: string;
+  headers: Record<string, string>;
+  body: Record<string, unknown>;
+  timeoutMs: number;
+}): Promise<string> {
+  const controller = new AbortController();
+  const timeoutMs = Math.max(500, args.timeoutMs);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
   try {
-    const res = await fetch(`${BASE}/chat/completions`, {
+    const response = await fetch(args.url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${KEY}`,
-        "HTTP-Referer": "https://whaleglass.vercel.app",
-        "X-Title": "WhaleGlass",
+        ...args.headers,
       },
-      body: JSON.stringify({
-        model,
-        messages,
-        reasoning: { enabled: false }, // bungkam model reasoning (hemat token & waktu)
-        max_tokens: maxTokens,
-        temperature: 0.4,
-      }),
-      signal: ctrl.signal,
+      body: JSON.stringify(args.body),
+      signal: controller.signal,
     });
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      throw new Error(`ai-http-${res.status}: ${body.slice(0, 300)}`);
+
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      throw new Error(`ai-http-${response.status}: ${body.slice(0, 240)}`);
     }
-    const j = (await res.json()) as {
-      choices?: { message?: { content?: string } }[];
+
+    const payload = (await response.json()) as {
+      model?: string;
+      choices?: { message?: { content?: string | null } }[];
     };
-    const txt = j?.choices?.[0]?.message?.content;
-    if (typeof txt !== "string" || !txt.trim()) throw new Error("ai-empty");
-    return txt.trim();
-  } catch (e) {
-    if (e instanceof Error && e.name === "AbortError") {
-      // timeout per-attempt → perlakukan spt masalah jaringan: coba model lain
+    const content = payload?.choices?.[0]?.message?.content;
+    if (typeof content !== "string" || !content.trim()) {
+      throw new Error("ai-empty-response");
+    }
+    return content.trim();
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
       throw new Error("ai-timeout");
     }
-    if (e instanceof Error && /fetch failed|network|ECONN|EAI_AGAIN/i.test(e.message)) {
-      throw new Error("ai-net: " + e.message);
+    if (error instanceof Error && /fetch failed|network|ECONN|EAI_AGAIN/i.test(error.message)) {
+      throw new Error(`ai-network: ${error.message}`);
     }
-    throw e;
+    throw error;
   } finally {
     clearTimeout(timer);
   }
