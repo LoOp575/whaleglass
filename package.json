@@ -8,7 +8,7 @@
     "start": "NODE_ENV=production node .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit --skipLibCheck -p tsconfig.app.json",
-    "test:unit": "npx --yes tsx scripts/test_pro.ts && npx --yes tsx scripts/test_pumprate.ts && npx --yes tsx scripts/test_pumprate_v2.ts && npx --yes tsx scripts/test_gateflow.ts && npx --yes tsx scripts/test_formulas.ts && npx --yes tsx scripts/test_scanner_lease.ts && npx --yes tsx scripts/test_binance_dedupe.ts && npx --yes tsx scripts/test_receipt.ts && npx --yes tsx scripts/test_audit.ts && npx --yes tsx scripts/test_episode_lifecycle.ts",
+    "test:unit": "npx --yes tsx scripts/test_pro.ts && npx --yes tsx scripts/test_pumprate.ts && npx --yes tsx scripts/test_pumprate_v2.ts && npx --yes tsx scripts/test_gateflow.ts && npx --yes tsx scripts/test_formulas.ts && npx --yes tsx scripts/test_scanner_lease.ts && npx --yes tsx scripts/test_binance_dedupe.ts && npx --yes tsx scripts/test_receipt.ts && npx --yes tsx scripts/test_audit.ts && npx --yes tsx scripts/test_episode_lifecycle.ts && npx --yes tsx scripts/test_quantitative.ts",
     "test": "npm run test:unit",
     "postinstall": "prisma generate",
     "db:push": "prisma db push --accept-data-loss",
@@ -21,7 +21,8 @@
     "replay:microstructure": "node services/microstructure-collector/replay.mjs",
     "label:microstructure": "node services/microstructure-collector/label-builder.mjs",
     "split:microstructure": "node services/microstructure-collector/chronological-split.mjs",
-    "duel:microstructure": "node services/microstructure-collector/model-duel.mjs"
+    "duel:microstructure": "node services/microstructure-collector/model-duel.mjs",
+    "test:quantitative": "npx --yes tsx scripts/test_quantitative.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
