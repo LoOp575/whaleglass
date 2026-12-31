@@ -355,7 +355,7 @@ async function evalAlerts(snap: Snap, market: Awaited<ReturnType<typeof getKline
     // 192 candle: Pump Rate cukup 96, tetapi gate2 butuh 96 candle statistik
     // SEBELUM candle spike + jendela pindai 8 candle. Satu fetch untuk semua
     // lintasan (weight kline 96→192 naik 1→2, masih jauh di bawah limit).
-    const { klines, stale } = market;
+    const { klines } = market;
     const now = Math.floor(Date.now() / 1000);
     const closed = klines.filter((x) => x.time + 900 <= now);
     if (closed.length >= 32) {
