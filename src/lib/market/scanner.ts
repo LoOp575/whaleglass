@@ -383,13 +383,6 @@ async function evalAlerts(snap: Snap, market: Awaited<ReturnType<typeof getKline
         }
       }
     }
-    // PUMP GATE FLOW (source "gate2"): spike jual ≥3× median → MFI<30 →
-    // reclaim beli ≥60% dalam ≤45 mnt. Gate lama (rise 2%) tetap berjalan
-    // sebagai kontrol; keduanya lintasan independen.
-    await gateFlowStep(snap.symbol, klines, stale, {
-      detectedTs: snap.ts,
-      detectedPrice: snap.price,
-    });
   } catch {
     /* klines tak tersedia (mis. rate-limit) — lewati cek entry */
   }
@@ -643,6 +636,10 @@ async function scanSymbol(symbol: string, bulkTicker?: BulkTicker): Promise<bool
                   oiUsd: oiNow * tk.price,
                   mfi,
                 });
+                // Gate Flow hanya menginvestigasi kandidat yang benar-benar
+                // lahir dari Pump Catcher / Pump Gate. Gagal lolos tidak
+                // membuat baris alert Gate Flow.
+                await gateFlowStep(sig, tk.quoteVol);
               } else {
                 // instance lain sudah melahirkan episode utk (koin, sumber) ini —
                 // hapus sinyal duplikat dari DB dan memory proses ini.
