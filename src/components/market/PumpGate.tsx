@@ -38,16 +38,14 @@ interface PumpRow {
   mfi: number | null; // MFI 15m live (pengamat) — null = n/a
   mfiBorn: number | null; // MFI saat episode lahir
   gateFlow?: {
-    tier: "WATCH" | "ALERT" | "HOT";
-    tierUp: boolean;
-    mfi: number;
-    zBuy: number;
-    zSell: number;
-    sellMult: number;
-    ratio: number;
-    regainPct: number;
-    lagCandles: number;
-    lagSec: number;
+    source: "catcher" | "gate";
+    score: number;
+    buyShare7d: number;
+    buyShare1h: number;
+    cvd1hUsd: number;
+    relVol1h: number;
+    oiChange1hPct: number;
+    priceStructure: boolean;
   } | null;
 }
 
@@ -72,12 +70,11 @@ interface PumpMeta {
   duel?: { catcher: EpStats; gate: EpStats };
   duelGate2?: { classic: EpStats; flow: EpStats };
   gateFlow?: {
-    sellMult: number;
-    mfiMax: number;
-    reclaimPct: number;
-    maxChasePct: number;
-    waitMin: number;
-    zTierUp: number;
+    historyCandles: number;
+    minOiPoints: number;
+    minBuyShare7dPct: number;
+    minRelativeVolume1h: number;
+    minScore: number;
     cooldownMin: number;
     minVolUsd: number;
     minAgeDays: number;
@@ -195,7 +192,7 @@ export default function PumpGate({
           {(
             [
               { id: "gate" as const, label: "GATE KLASIK · kontrol" },
-              { id: "gate2" as const, label: "GATE FLOW · baru" },
+              { id: "gate2" as const, label: "GATE FLOW · reversal" },
             ]
           ).map((t) => (
             <button
@@ -234,25 +231,16 @@ export default function PumpGate({
         </details>
         ) : (
         <details className="mt-2" open>
-          <summary className="cursor-pointer text-xs font-semibold text-[#8A928A]">Rumus lintasan baru (flow absorption) — apa yang diukur</summary>
+          <summary className="cursor-pointer text-xs font-semibold text-[#8A928A]">Rumus Gate Flow · pemeriksaan reversal kandidat</summary>
           <p className="mt-2 font-sans text-sm text-[#C9CEC6] leading-relaxed">
-          Lintasan ini <b className="text-[#96E75B]">tidak</b> menunggu harga naik dulu. Yang dicari:
-          penjual sudah kehabisan tenaga, lalu pembeli agresif masuk. Empat syarat di TF 15 menit —
-          <b className="text-[#E7C75B]"> (1)</b> volume jual satu candle ≥ {meta?.gateFlow?.sellMult ?? 3}× median
-          24 jam koin itu sendiri (bukan ambang dolar, supaya adil untuk koin besar dan kecil);
-          <b className="text-[#E7C75B]"> (2)</b> MFI(14) di candle itu &lt; {meta?.gateFlow?.mfiMax ?? 30} (oversold);
-          <b className="text-[#E7C75B]"> (3)</b> dalam ≤ {meta?.gateFlow?.waitMin ?? 45} menit sesudahnya volume beli
-          ≥ {meta?.gateFlow?.reclaimPct ?? 60}% dari volume jual tadi;
-          <b className="text-[#E7C75B]"> (4)</b> harga close berbalik naik tapi belum lari &gt; {meta?.gateFlow?.maxChasePct ?? 1}% (anti-chase).
-          Tier WATCH/ALERT/HOT mengikuti kedalaman MFI (30/20/10); Z-score volume beli hanya menaikkan tier
-          bila ≥ {meta?.gateFlow?.zTierUp ?? 2} — <b>skor, bukan gerbang</b>.
-          Cooldown {meta?.gateFlow?.cooldownMin ?? 120} menit. Gate klasik tetap berjalan sebagai kontrol,
-          jadi kedua lintasan bisa dibandingkan di Track Record.
-          <br />
-          <span className="text-[#8A928A]">Bukti simulasi (86 koin, 5 hari, 1m asli): target +5% dalam 24 jam tercapai
-          57,7% vs 29,6% untuk koin yang sama di hari yang sama (lift 1,95×, n=26 → margin lebar). Di 2 jam
-          hampir tidak ada yang menyentuh +5% — ini radar 24 jam, bukan alat scalping. Tanpa syarat MFI,
-          pola ini justru <b className="text-[#F2555A]">di bawah</b> koin sembarang, jadi MFI bukan hiasan.</span>
+          Gate Flow <b className="text-[#96E75B]">tidak mencari koin sendiri</b>. Ia hanya menerima alert Pump Catcher atau Pump Gate,
+          lalu memeriksa histori 7 hari ({meta?.gateFlow?.historyCandles ?? 672} candle 15m) dan histori OI 1 jam.
+          Koin hanya muncul bila data lengkap, umur ≥ {meta?.gateFlow?.minAgeDays ?? 10} hari, volume 24 jam ≥ {fmtUsd(meta?.gateFlow?.minVolUsd ?? 1_000_000)},
+          skor ≥ {meta?.gateFlow?.minScore ?? 80}/100, pembelian organik 7 hari ≥ {meta?.gateFlow?.minBuyShare7dPct ?? 52.5}%,
+          CVD 1 jam positif, struktur harga membaik, serta volume relatif ≥ {meta?.gateFlow?.minRelativeVolume1h ?? 1.15}× atau OI tidak turun tajam.
+          OI dibaca sebagai konteks kontrak terbuka, bukan bukti bahwa posisi long mendominasi.
+          Hanya kandidat yang lulus seluruh gerbang wajib yang membuat alert Gate Flow. Kandidat gagal atau datanya kurang tidak ditampilkan.
+          Cooldown antar alert koin: {meta?.gateFlow?.cooldownMin ?? 120} menit.
           </p>
         </details>
         )}
@@ -327,7 +315,7 @@ export default function PumpGate({
                 <tr>
                   <td colSpan={10} className="py-10 text-center text-[#8A928A] text-sm">
                     {lane === "gate2"
-                      ? "Belum ada setup flow-absorption. Syaratnya: spike jual ≥3× median + MFI<30 + pembeli menyerap ≥60% dalam 45 menit."
+                      ? "Belum ada koin yang lolos pemeriksaan reversal Gate Flow dari alert Pump Catcher atau Pump Gate."
                       : `Belum ada alert lolos gate. Koin berkualitas yang naik ≥ ${meta?.threshold ?? 2}% dari low 24 jam akan muncul di sini.`}
                   </td>
                 </tr>
@@ -385,24 +373,18 @@ export default function PumpGate({
                       </Badge>
                     )}
                     {r.gateFlow && (
-                      <Badge
-                        className={`ml-2 border bg-transparent font-bold text-[10px] ${
-                          r.gateFlow.tier === "HOT"
-                            ? "border-[#96E75B]/60 text-[#96E75B] hover:bg-[#96E75B]/10"
-                            : r.gateFlow.tier === "ALERT"
-                              ? "border-[#E7C75B]/60 text-[#E7C75B] hover:bg-[#E7C75B]/10"
-                              : "border-[#3A423A] text-[#8A928A] hover:bg-[#3A423A]/20"
-                        }`}
-                        title="Kedalaman MFI saat candle jual: WATCH <30 · ALERT <20 · HOT <10"
-                      >
-                        {r.gateFlow.tier}
-                        {r.gateFlow.tierUp ? " · beli kuat" : ""}
+                      <Badge className="ml-2 border border-[#96E75B]/60 bg-transparent text-[#96E75B] hover:bg-[#96E75B]/10 font-bold text-[10px]">
+                        REVERSAL · {r.gateFlow.score}/100
                       </Badge>
                     )}
                     {r.gateFlow && !rowLocked && (
                       <div className="mt-0.5 font-sans text-[10px] font-normal text-[#7E887E]">
-                        MFI {Math.round(r.gateFlow.mfi)} · jual {r.gateFlow.sellMult.toFixed(1)}× median ·
-                        beli {Math.round(r.gateFlow.ratio * 100)}% · pantul +{r.gateFlow.regainPct.toFixed(2)}%
+                        Sumber {r.gateFlow.source === "catcher" ? "Pump Catcher" : "Pump Gate"} ·
+                        buy 7D {(r.gateFlow.buyShare7d * 100).toFixed(1)}% ·
+                        CVD 1J {fmtUsd(r.gateFlow.cvd1hUsd)} ·
+                        OI 1J {r.gateFlow.oiChange1hPct >= 0 ? "+" : ""}{r.gateFlow.oiChange1hPct.toFixed(2)}% ·
+                        volume {r.gateFlow.relVol1h.toFixed(2)}× ·
+                        {r.gateFlow.priceStructure ? "higher-low" : "structure n/a"}
                       </div>
                     )}
                   </td>

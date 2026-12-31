@@ -16,14 +16,13 @@ import { PR_MAX_LATE_SEC } from "@/lib/market/pumprate";
 import { PR2_MAX_LATE_SEC, PR2_MIN_SCORE } from "@/lib/market/pumprate-v2";
 import {
   GF_COOLDOWN_SEC,
-  GF_MAX_CHASE,
-  GF_MFI_MAX,
   GF_MIN_AGE_DAYS,
+  GF_MIN_BUY_SHARE_7D,
+  GF_MIN_REL_VOLUME_1H,
+  GF_MIN_OI_POINTS,
+  GF_MIN_SCORE,
   GF_MIN_VOL24_USD,
-  GF_RECLAIM,
-  GF_SELL_MULT,
-  GF_WAIT,
-  GF_Z_TIER_UP,
+  GF_HISTORY_CANDLES,
 } from "@/lib/market/gateflow";
 import { db } from "@/lib/db";
 import { PRO_COOKIE, verifyProCookie } from "@/lib/market/pro";
@@ -62,16 +61,19 @@ interface RateV2Meta {
 
 /** Rincian setup Pump Gate flow (source gate2) dari TrackEvent "gateflow". */
 interface GateFlowMeta {
-  tier: "WATCH" | "ALERT" | "HOT";
-  tierUp: boolean;
-  mfi: number;
-  zBuy: number;
-  zSell: number;
-  sellMult: number;
-  ratio: number;
-  regainPct: number;
-  lagCandles: number;
-  lagSec: number;
+  source: "catcher" | "gate";
+  score: number;
+  buyShare7d: number;
+  buyShare1h: number;
+  cvd1hUsd: number;
+  relVol1h: number;
+  oiChange1hPct: number;
+  priceStructure: boolean;
+  volumePass: boolean;
+  organicPass: boolean;
+  cvdPass: boolean;
+  oiPass: boolean;
+  structurePass: boolean;
 }
 
 interface PumpRow extends Omit<PumpSig, "price" | "low24" | "high24"> {
@@ -340,23 +342,30 @@ export async function GET(req: Request) {
             signalId?: string;
           };
           if (m.p !== "born" || !m.signalId || bySignal.has(m.signalId)) continue;
-          if (typeof m.mfi !== "number" || typeof m.tier !== "string") continue;
+          if (typeof m.score !== "number" || typeof m.buyShare7d !== "number") continue;
+          if (m.source !== "catcher" && m.source !== "gate") continue;
           bySignal.set(m.signalId, {
-            tier: m.tier === "HOT" || m.tier === "ALERT" ? m.tier : "WATCH",
-            tierUp: m.tierUp === true,
-            mfi: Number(m.mfi),
-            zBuy: Number(m.zBuy ?? 0),
-            zSell: Number(m.zSell ?? 0),
-            sellMult: Number(m.sellMult ?? 0),
-            ratio: Number(m.ratio ?? 0),
-            regainPct: Number(m.regainPct ?? 0),
-            lagCandles: Number(m.lagCandles ?? 0),
-            lagSec: Number(m.lagSec ?? 0),
+            source: m.source,
+            score: Number(m.score),
+            buyShare7d: Number(m.buyShare7d),
+            buyShare1h: Number(m.buyShare1h ?? 0),
+            cvd1hUsd: Number(m.cvd1hUsd ?? 0),
+            relVol1h: Number(m.relVol1h ?? 0),
+            oiChange1hPct: Number(m.oiChange1hPct ?? 0),
+            priceStructure: m.priceStructure === true,
+            volumePass: m.volumePass === true,
+            organicPass: m.organicPass === true,
+            cvdPass: m.cvdPass === true,
+            oiPass: m.oiPass === true,
+            structurePass: m.structurePass === true,
           });
         } catch { /* meta rusak — lewati */ }
       }
       for (const r of rows) r.gateFlow = r.id ? bySignal.get(r.id) ?? null : null;
-    } catch { /* rincian n/a — feed tetap hidup */ }
+      // Gate Flow lama memakai rumus kandidat mandiri. Sembunyikan record
+      // legacy yang tidak memiliki bukti kelolosan dari reversal scanner baru.
+      rows = rows.filter((r) => !!r.gateFlow);
+    } catch { /* tanpa metadata terverifikasi, jangan tampilkan alert Gate Flow */ rows = []; }
   }
 
   // ---- Paywall server-side (tier "PRO tease") ---------------------------
@@ -444,12 +453,11 @@ export async function GET(req: Request) {
       gateFlow:
         source === "gate2"
           ? {
-              sellMult: GF_SELL_MULT,
-              mfiMax: GF_MFI_MAX,
-              reclaimPct: Math.round(GF_RECLAIM * 100),
-              maxChasePct: Math.round(GF_MAX_CHASE * 10000) / 100,
-              waitMin: GF_WAIT * 15,
-              zTierUp: GF_Z_TIER_UP,
+              historyCandles: GF_HISTORY_CANDLES,
+              minOiPoints: GF_MIN_OI_POINTS,
+              minBuyShare7dPct: Math.round(GF_MIN_BUY_SHARE_7D * 1000) / 10,
+              minRelativeVolume1h: GF_MIN_REL_VOLUME_1H,
+              minScore: GF_MIN_SCORE,
               cooldownMin: GF_COOLDOWN_SEC / 60,
               minVolUsd: GF_MIN_VOL24_USD,
               minAgeDays: GF_MIN_AGE_DAYS,
