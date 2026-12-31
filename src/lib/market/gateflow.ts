@@ -227,6 +227,40 @@ export async function gateFlowStep(candidate: PumpSig, vol24Usd: number): Promis
         return false;
       }
 
+      // Metadata is required by the Gate Flow feed. If it cannot be
+      // persisted, roll back the candidate instead of leaving an invisible row.
+      try {
+        await db.trackEvent.create({
+          data: {
+            name: "gateflow",
+            path: "/gate2",
+            ts: now,
+            meta: JSON.stringify({
+              p: "born",
+              signalId: row.id,
+              symbol: key,
+              source: candidate.source,
+              score: result.score,
+              buyShare7d: result.buyShare7d,
+              buyShare1h: result.buyShare1h,
+              cvd1hUsd: result.cvd1hUsd,
+              relVol1h: result.relVol1h,
+              oiChange1hPct: result.oiChange1hPct,
+              priceStructure: result.priceStructure,
+              volumePass: result.volumePass,
+              organicPass: result.organicPass,
+              cvdPass: result.cvdPass,
+              oiPass: result.oiPass,
+              structurePass: result.structurePass,
+            }),
+          },
+        });
+      } catch {
+        await db.pumpSignal.delete({ where: { id: row.id } }).catch(() => {});
+        removePump(sig);
+        return false;
+      }
+
       const born = await bornEpisode({
         symbol: key,
         source: GF_SOURCE,
@@ -242,31 +276,6 @@ export async function gateFlowStep(candidate: PumpSig, vol24Usd: number): Promis
         return false;
       }
 
-      await db.trackEvent.create({
-        data: {
-          name: "gateflow",
-          path: "/gate2",
-          ts: now,
-          meta: JSON.stringify({
-            p: "born",
-            signalId: row.id,
-            symbol: key,
-            source: candidate.source,
-            score: result.score,
-            buyShare7d: result.buyShare7d,
-            buyShare1h: result.buyShare1h,
-            cvd1hUsd: result.cvd1hUsd,
-            relVol1h: result.relVol1h,
-            oiChange1hPct: result.oiChange1hPct,
-            priceStructure: result.priceStructure,
-            volumePass: result.volumePass,
-            organicPass: result.organicPass,
-            cvdPass: result.cvdPass,
-            oiPass: result.oiPass,
-            structurePass: result.structurePass,
-          }),
-        },
-      }).catch(() => {});
       st.fired.set(key, now);
       return true;
     } catch {
