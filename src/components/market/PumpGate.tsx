@@ -192,7 +192,7 @@ export default function PumpGate({
           {(
             [
               { id: "gate" as const, label: "GATE KLASIK · kontrol" },
-              { id: "gate2" as const, label: "GATE FLOW · baru" },
+              { id: "gate2" as const, label: "GATE FLOW · reversal" },
             ]
           ).map((t) => (
             <button
