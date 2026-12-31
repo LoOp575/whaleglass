@@ -362,7 +362,10 @@ export async function GET(req: Request) {
         } catch { /* meta rusak — lewati */ }
       }
       for (const r of rows) r.gateFlow = r.id ? bySignal.get(r.id) ?? null : null;
-    } catch { /* rincian n/a — feed tetap hidup */ }
+      // Gate Flow lama memakai rumus kandidat mandiri. Sembunyikan record
+      // legacy yang tidak memiliki bukti kelolosan dari reversal scanner baru.
+      rows = rows.filter((r) => !!r.gateFlow);
+    } catch { /* tanpa metadata terverifikasi, jangan tampilkan alert Gate Flow */ rows = []; }
   }
 
   // ---- Paywall server-side (tier "PRO tease") ---------------------------
