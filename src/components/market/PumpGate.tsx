@@ -382,7 +382,9 @@ export default function PumpGate({
                         Sumber {r.gateFlow.source === "catcher" ? "Pump Catcher" : "Pump Gate"} ·
                         buy 7D {(r.gateFlow.buyShare7d * 100).toFixed(1)}% ·
                         CVD 1J {fmtUsd(r.gateFlow.cvd1hUsd)} ·
-                        volume {r.gateFlow.relVol1h.toFixed(2)}×
+                        OI 1J {r.gateFlow.oiChange1hPct >= 0 ? "+" : ""}{r.gateFlow.oiChange1hPct.toFixed(2)}% ·
+                        volume {r.gateFlow.relVol1h.toFixed(2)}× ·
+                        {r.gateFlow.priceStructure ? "higher-low" : "structure n/a"}
                       </div>
                     )}
                   </td>
