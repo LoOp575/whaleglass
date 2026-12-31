@@ -291,7 +291,7 @@ async function evalAlerts(snap: Snap, market: Awaited<ReturnType<typeof getKline
             side: flip ? "long" : "short",
             usd: null,
             price: snap.price,
-            ts: snap.ts,
+            ts: scanTs,
             text: flip
               ? `Whale berbalik LONG — ${snap.wl}% posisi long (sebelumnya ${prev.wl}%)`
               : `Whale berbalik SHORT — hanya ${snap.wl}% long (sebelumnya ${prev.wl}%)`,
@@ -523,23 +523,15 @@ async function scanSymbol(symbol: string, bulkTicker?: BulkTicker): Promise<bool
       });
     }
 
-    if (!wr.length || !crr.length) return false;
     const wrLast = wr[wr.length - 1];
     const crLast = crr[crr.length - 1];
-    // Ratio 5m dan harga live tidak boleh diam-diam dicampur bila salah
-    // satunya basi atau kedua seri tidak sejajar waktunya.
-    if (
-      scanTs - wrLast.ts > 900 ||
-      scanTs - crLast.ts > 900 ||
-      Math.abs(wrLast.ts - crLast.ts) > 300
-    ) {
-      return false;
-    }
-    const wl = wrLast.longPct;
-    const cr = crLast.longPct;
+    const ratiosFresh = !!wrLast && !!crLast &&
+      scanTs - wrLast.ts <= 900 &&
+      scanTs - crLast.ts <= 900 &&
+      Math.abs(wrLast.ts - crLast.ts) <= 300;
 
-    // OI change selalu horizon dua titik 5m dari endpoint, bukan jarak
-    // kunjungan scanner yang berubah-ubah antar-instance.
+    // OI snapshot tetap tersedia untuk konteks episode meski ratio whale/crowd
+    // sedang kosong. OI sendiri tidak menentukan arah posisi.
     const oiFirst = oi[0];
     const oiLast = oi[oi.length - 1];
     const oiNow = oiLast?.oi ?? 0;
@@ -548,24 +540,32 @@ async function scanSymbol(symbol: string, bulkTicker?: BulkTicker): Promise<bool
         ? oiFirst.oi
         : 0;
     const oiChg = prevOi > 0 ? ((oiNow - prevOi) / prevOi) * 100 : 0;
-    const snap: Snap = {
-      symbol,
-      price: tk.price,
-      ch24: tk.ch24,
-      wl: Math.round(wl * 10) / 10,
-      cr: Math.round(cr * 10) / 10,
-      gap: Math.round(Math.abs(wl - cr) * 10) / 10,
-      oi: oiNow,
-      oiChg: Math.round(oiChg * 100) / 100,
-      ts: scanTs,
-    };
 
-    await hydrateSymbolHistory(symbol, scanTs);
-    pushSnap(snap);
+    // Whale/Crowd snapshot dan alert rasio hanya berjalan saat dua seri segar.
+    // Pump Catcher, Pump Gate, dan Gate Flow tidak boleh ikut mati karena
+    // endpoint rasio sedang kosong atau timestamp-nya tidak sejajar.
+    if (ratiosFresh && wrLast && crLast) {
+      const wl = wrLast.longPct;
+      const cr = crLast.longPct;
+      const snap: Snap = {
+        symbol,
+        price: tk.price,
+        ch24: tk.ch24,
+        wl: Math.round(wl * 10) / 10,
+        cr: Math.round(cr * 10) / 10,
+        gap: Math.round(Math.abs(wl - cr) * 10) / 10,
+        oi: oiNow,
+        oiChg: Math.round(oiChg * 100) / 100,
+        ts: scanTs,
+      };
 
-    // Di serverless, promise fire-and-forget dapat dibekukan setelah respon
-    // selesai. Evaluasi alert harus menjadi bagian dari tick yang di-await.
-    if (market) await evalAlerts(snap, market).catch(() => {});
+      await hydrateSymbolHistory(symbol, scanTs);
+      pushSnap(snap);
+
+      // Di serverless, promise fire-and-forget dapat dibekukan setelah respon
+      // selesai. Evaluasi alert harus menjadi bagian dari tick yang di-await.
+      if (market) await evalAlerts(snap, market).catch(() => {});
+    }
 
     // Pump Catcher + Pump Gate: rise dari rolling 24h low per lintasan
     // (catcher 3% semua koin; gate 2% hanya koin lolos gate kualitas)
