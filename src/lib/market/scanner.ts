@@ -585,7 +585,7 @@ async function scanSymbol(symbol: string, bulkTicker?: BulkTicker): Promise<bool
             price: tk.price,
             low24: tk.low24,
             high24: tk.high24,
-            ts: snap.ts,
+            ts: scanTs,
             source: tr.source,
           };
           // keputusan episode bersifat final → lewati dedupe memory 4j supaya
